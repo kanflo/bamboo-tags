@@ -12,9 +12,9 @@ Server is on port 31313:
 
 curl -v "http://192.0.2.146:31313/led/green/1/on"
 
-curl -v "http://192.0.2.146:31313/writetag/0/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FCrimson%20Red%2Fff0000ff%2F220%2F50%2FEND%2F"
+curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FCrimson%20Red%2Fff0000ff%2F220%2F50%2FEND%2F"
 
-curl -v "http://192.0.2.146:31313/writetag/0/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
+curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
 """
 
 from mfrc522 import MFRC522
@@ -202,7 +202,7 @@ class RestServer:
         return (200, "OK", body)
 
     def handle_led_request(self, resources: list[str]) -> tuple[int, str]:
-        # GET /led/<color>/<index>/<state>
+        # GET /led/<color>/<slot index>/<state>
         if len(resources) != 3:
             return (404, "Incomplete request")
         else:
@@ -218,9 +218,11 @@ class RestServer:
                 state = LEDState.FLASH_SLOW
             elif state_str == "blinkfast":
                 state = LEDState.FLASH_FAST
-            if state is None:
+            else:
                 return (404, "Illegal LED state")
-            elif index < 0 or index >= slot_count:
+            if index < 0:
+                return (404, "Illegal LED index, slots start at 1")
+            elif index >= slot_count:
                 return (404, "Illegal LED index")
             else:
                 if color == "green":
@@ -232,7 +234,10 @@ class RestServer:
             return (200, "OK")
 
     def handle_write_tag_request(self, resources: list[str]) -> tuple[int, str]:
-        index = int(resources[0])
+        # GET /writetag/<slot index>/<data>
+        index = int(resources[0]) - 1
+        if index < 0:
+            return (404, "Slot index starts at 1")
         data = resources[1]
         data = unquote(data).decode("utf'8")
         res = self._reader.writeTag(data)
@@ -286,10 +291,10 @@ class RestServer:
                     code, response, body = self.handle_default_request()
                 elif resources[0] == "led":
                     code, response = self.handle_led_request(resources[1:])
-                elif resources[0] == "tags":  # GET /tags/<index>
+                elif resources[0] == "tags":  # GET /tags/<slot index>
                     code = "404"
                     response = "Not implemented"
-                elif resources[0] == "writetag":  # GET /writetag/<index>/<data>
+                elif resources[0] == "writetag":
                     code, response = self.handle_write_tag_request(resources[1:])
                 else:
                     code = 404
