@@ -7,6 +7,16 @@
 # rst   GP14 (pin 19)   orange
 # 3V3        (pin 36)   red
 
+"""
+Server is on port 31313:
+
+curl -v "http://192.0.2.146:31313/led/green/1/on"
+
+curl -v "http://192.0.2.146:31313/writetag/0/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FCrimson%20Red%2Fff0000ff%2F220%2F50%2FEND%2F"
+
+curl -v "http://192.0.2.146:31313/writetag/0/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
+"""
+
 from mfrc522 import MFRC522
 import utime
 import math
@@ -16,6 +26,7 @@ import uasyncio as asyncio
 import socket
 import time
 import random
+import sys
 from machine import Pin
 import _thread
 
@@ -55,6 +66,7 @@ mosi_pin: int = 19
 rst_pin: int = 14
 
 
+# Currently not used
 html = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -165,10 +177,97 @@ class FilamentTag(MFRC522):
         return MFRC522.OK
 
 
-class ClientContext:
+class RestServer:
     def __init__(self, reader: FilamentTag):
         self._reader = reader
         self._lock = asyncio.Lock()
+
+    def handle_default_request(self) -> tuple[int, str, str]:
+        global filament_status1
+        body: str = "<h1>Status</h1>\n"
+        body += "<b>Green LEDs</b><br>\n"
+        for i in range(slot_count):
+            body += f"{i+1} : "
+            state = green_states[0]
+            if state == LEDState.ON:
+                body += "on"
+            elif state == LEDState.OFF:
+                body += "off"
+            elif state == LEDState.BLINK_SLOW:
+                body += "blink slow"
+            elif state == LEDState.BLINK_FAST:
+                body += "blink fast"
+            body += "<br>\n"
+
+        return (200, "OK", body)
+
+    def handle_led_request(self, resources: list[str]) -> tuple[int, str]:
+        # GET /led/<color>/<index>/<state>
+        if len(resources) != 3:
+            return (404, "Incomplete request")
+        else:
+            color: str = resources[0]
+            index: int = int(resources[1]) - 1
+            state_str: str = resources[2]
+            state : LEDState|None = None
+            if state_str == "on":
+                state = LEDState.ON
+            elif state_str == "off":
+                state = LEDState.OFF
+            elif state_str == "blinkslow":
+                state = LEDState.FLASH_SLOW
+            elif state_str == "blinkfast":
+                state = LEDState.FLASH_FAST
+            if state is None:
+                return (404, "Illegal LED state")
+            elif index < 0 or index >= slot_count:
+                return (404, "Illegal LED index")
+            else:
+                if color == "green":
+                    green_states[index] = state
+                elif color == "red":
+                    red_states[index] = state
+                else:
+                    return (404, "Illegal LED color")
+            return (200, "OK")
+
+    def handle_write_tag_request(self, resources: list[str]) -> tuple[int, str]:
+        index = int(resources[0])
+        data = resources[1]
+        data = unquote(data).decode("utf'8")
+        res = self._reader.writeTag(data)
+        print(f"Write tag, slot {index} data '{data}' res {res}")
+        if res == MFRC522.OK:
+            return (200, "OK")
+        else:
+            return (503, "Tag write failed")
+
+    def parse_request(self, request_line: bytes) -> tuple[int|None, str|None, list[str]|None]:
+        """Parse the incoming request
+
+        Args:
+            request_line (bytes): Request from the client
+
+        Returns:
+            tuple[
+                int|None : HTTP response code, None if legal request
+                str|None : HTTP response, None if legal request
+                list[str]|None : Request (None if illegal request)
+            ]
+        """
+        request = request_line.decode("utf-8").rstrip()
+        request_parts: list[str] = request.split(" ")
+        print(f"Request : '{request_parts}'")
+        if len(request_parts) < 3:
+            return (400, "Illegal request", None)
+        elif request_parts[0] != "GET":
+            return (400, f"Method {request_parts[0]} not supported", None)
+        else:  # Seems legit
+            if request_parts[1][0] == "/":
+                request_parts[1] = request_parts[1][1:]
+            resources: list[str] = request_parts[1].split("/")
+            return (None, None, resources)
+
 
     async def handle_client(self, reader, writer):
         global filament_status1
@@ -179,94 +278,34 @@ class ClientContext:
         while await reader.readline() != b"\r\n":
             pass
 
-        request = request_line.decode("utf-8").rstrip()
-        print(f"Request : '{request}'")
-        request_parts: list[str] = request.split(" ")
-        print(request_parts)
-        if len(request_parts) < 3:
-            writer.write(f"HTTP/1.0 400 Illegal request\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-            print("<NOK, Illegal request>")
-        elif request_parts[0] != "GET":
-            writer.write(f"HTTP/1.0 400 {request_parts[0]} not supported\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-            print(f"<NOK, {request_parts[0]} not supported>")
-        else:  # Seems legit
-            if request_parts[1][0] == "/":
-                request_parts[1] = request_parts[1][1:]
-
-            resorces: list[str] = request_parts[1].split("/")
-            print(resorces)
-
-            if resorces[0] == "led":  # GET /led/<color>/<index>/<state>
-                if len(resorces) != 4:
-                    writer.write(f"HTTP/1.0 404 Incomplete request\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-                    print("<NOK, Incomplete request>")
+        try:
+            body: str = ""
+            (code, response, resources) = self.parse_request(request_line)
+            if code is None and response is None and resources is not None:
+                if resources[0] == "":  # GET /
+                    code, response, body = self.handle_default_request()
+                elif resources[0] == "led":
+                    code, response = self.handle_led_request(resources[1:])
+                elif resources[0] == "tags":  # GET /tags/<index>
+                    code = "404"
+                    response = "Not implemented"
+                elif resources[0] == "writetag":  # GET /writetag/<index>/<data>
+                    code, response = self.handle_write_tag_request(resources[1:])
                 else:
-                    color: str = resorces[1]
-                    index: int = int(resorces[2]) - 1
-                    state_str: str = resorces[3]
-                    state : LEDState|None = None
-                    if state_str == "on":
-                        state = LEDState.ON
-                    elif state_str == "off":
-                        state = LEDState.OFF
-                    elif state_str == "blinkslow":
-                        state = LEDState.FLASH_SLOW
-                    elif state_str == "blinkfast":
-                        state = LEDState.FLASH_FAST
-                    if state is None:
-                        writer.write(f"HTTP/1.0 404 Illegal LED state\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-                        print("<NOK, Illegal LED state>")
-                    elif index < 0 or index >= slot_count:
-                        writer.write(f"HTTP/1.0 404 Illegal LED index\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-                        print("<NOK, Illegal LED index>")
-                    else:
-                        if color == "green":
-                            green_states[index] = state
-                            writer.write('HTTP/1.0 200 OK\r\nContent-type: text/html\r\n\r\n')  # Write HTTP response header
-                            writer.write("<OK>")
-                        elif color == "red":
-                            red_states[index] = state
-                            writer.write('HTTP/1.0 200 OK\r\nContent-type: text/html\r\n\r\n')  # Write HTTP response header
-                            writer.write("<OK>")
-                        else:
-                            writer.write(f"HTTP/1.0 404 Illegal LED color\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-                            print("<NOK, Illegal LED color>")
+                    code = 404
+                    response = f"{resources[0]} not found"
+        except Exception as e:
+            sys.print_exception(e)
+            code = 503
+            response = f"Server error: {e}"
 
-            elif resorces[0] == "tags":  # GET /tags/<index>
-                pass
-            elif resorces[0] == "writetag":  # GET /writetag/<index>/<data>
-                index = int(resorces[1])
-                data = resorces[2]
-                data = unquote(data).decode("utf'8")
-                res = self._reader.writeTag(data)
-                print(f"Write tag, slot {index} data '{data}' res {res}")
-                if res == MFRC522.OK:
-                    writer.write('HTTP/1.0 200 OK\r\nContent-type: text/html\r\n\r\n')
-                    writer.write(f"<OK>")
-                else:
-                    writer.write('HTTP/1.0 503 OK\r\nContent-type: text/html\r\n\r\n')
-                    writer.write(f"<NOK, {res}>")
-
-            elif resorces[0] == "state":  # GET /state
-                writer.write('HTTP/1.0 200 OK\r\nContent-type: text/html\r\n\r\n')  # Write HTTP response header
-                response: str = ""
-                response += "<b>Green LEDs</b><br>\n"
-                for i in range(slot_count):
-                    response += f"{i+1} : "
-                    state = green_states[0]
-                    if state == LEDState.ON:
-                        response += "on"
-                    elif state == LEDState.OFF:
-                        response += "off"
-                    elif state == LEDState.BLINK_SLOW:
-                        response += "blink slow"
-                    elif state == LEDState.BLINK_FAST:
-                        response += "blink fast"
-                    response += "<br>\n"
-                writer.write(response)  # Write HTML response
-            else:
-                writer.write(f"HTTP/1.0 404 {resorces[0]} not supported\r\nContent-type: text/html\r\n\r\n")  # Write HTTP response header
-                print(f"<NOK, {resorces[0]} not supported>")
+        if code == 200:
+            print(f"<<OK, {code}, {response}>>")
+        else:
+            print(f"<<NOK, {code}, {response}>>")
+        writer.write(f"HTTP/1.0 {code} {response}\r\nContent-type: text/html\r\n\r\n")
+        if len(body) > 0:
+            writer.write(body)
 
         await writer.drain()     # Drain the writer buffer
         await writer.wait_closed()  # Wait until writer is closed
@@ -388,7 +427,7 @@ async def led_task():
             #red_leds[i].value(state == LEDState.ON)
         await asyncio.sleep(0.25)
 
-async def filament_task(reader):
+async def nfc_reader_task(reader):
     global filament_status1
 
     print("")
@@ -445,7 +484,7 @@ async def main():
 
 
     reader = FilamentTag(spi_id=0, sck=sck_pin, miso=miso_pin, mosi=mosi_pin, cs=reader_chip_selects, rst=rst_pin)
-    ctx = ClientContext(reader)
+    ctx = RestServer(reader)
 
     if True:
         asyncio.create_task(led_task())
@@ -453,15 +492,14 @@ async def main():
         # Not possible to halt the board if starting a thread.
         new_thread = _thread.start_new_thread(led_thread, ())
 
-    asyncio.create_task(filament_task(reader))
-    asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", 31313))  # Start the web server
+    asyncio.create_task(nfc_reader_task(reader))
+    asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", 31313))
 
     while True:  # Loop to continuously check Wi-Fi connection
         #if not wlan.isconnected():  # If not connected to Wi-Fi
         #    wlan.disconnect()       # Disconnect from current Wi-Fi network
         #    connect_to_network()    # Reconnect to Wi-Fi network
         await asyncio.sleep(0.1)   # Sleep for 0.1 seconds
-
 
 
 if __name__ == "__main__":
