@@ -4,6 +4,15 @@ This is the firmware for the tag reader. It is written in Micro Python and you n
 
 WIP!
 
+Starta Thonny
+
+Tools > Manage Packages
+
+Sök på umqtt > installera
+ - micropython-umqtt.robust
+ - micropython-umqtt.simple
+
+
 umqtt/robust.py
 umqtt/simple.py
 urequests
