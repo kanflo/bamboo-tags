@@ -32,6 +32,10 @@ try:
 except ImportError:
     _missing_imports.append("flask")
 try:
+    import requests
+except ImportError:
+    _missing_imports.append("requests")
+try:
     from peewee import *
     from playhouse.shortcuts import *
 except ImportError:
@@ -46,6 +50,8 @@ import logging
 import datetime
 import json
 from filamentchange import FilamentChanger
+from urllib.parse import unquote
+from threading import Thread
 
 app = Flask(__name__)
 
@@ -176,6 +182,38 @@ def filament_by_tag(tag_id: str) -> str:
         else:
             abort(404)
 
+
+def filament_update_thread(client_ip: str, color: str) -> None:
+    requests.get(f"http://{client_ip}:31313/led/green/1/blinkslow")
+    device_type = "P1S"
+    serial = "<printer serial>"
+    host = "<printer IP address>"
+    access_code = "<printer access code>"
+    c = FilamentChanger(device_type, serial, host, access_code)
+    success = c.change_filament(0, "GFL99", "PLA", color, 190, 240, 0)
+    if success:
+        print("Success")
+        requests.get(f"http://{client_ip}:31313/led/green/1/on")
+    else:
+        print("Failed")
+        requests.get(f"http://{client_ip}:31313/led/green/1/blinkfast")
+
+
+@app.route("/ams/slot/<int:ams_index>", methods = ['GET'])
+#@app.route("/ams/slot/<int:ams_index>/?tag_id=0x...'&tag_data=...", methods = ['GET'])
+def filament_ams_set(ams_index: int) -> str:
+    tag_id = request.args.get('tag_id')
+    tag_data = request.args.get('tag_data')
+    if tag_id is None or tag_data is None:
+        abort(400)
+    else:
+        tag_data = unquote(tag_data)
+        tag_data = tag_data.split("/")
+        logger.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
+        t = threading.Thread(target=filament_update_thread, args=(request.remote_addr, tag_data[7].upper(),))
+        t.start()
+        return "OK"
+
 # https://stackoverflow.com/questions/56554159/typeerror-object-of-type-datetime-is-not-json-serializable-with-serialize-fu
 class DateTimeEncoder(json.JSONEncoder):
     def default(self, z):
@@ -187,7 +225,7 @@ class DateTimeEncoder(json.JSONEncoder):
 
 if __name__ == "__main__":
 #    level = logging.INFO # causes every HTTP op to be logged...
-    level = logging.WARN
+    level = logging.INFO
     logger = logging.getLogger()
     handler = logging.StreamHandler()
     log_formatter = logging.Formatter('%(asctime)s %(levelname)s %(funcName)s(%(lineno)d) %(message)s')
