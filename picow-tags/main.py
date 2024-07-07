@@ -1,3 +1,7 @@
+# Install
+# - micropython-url_encode
+# - urequests
+
 # cs    GP15 (pin 20)   yellow
 # sck   GP18 (pin 24)   white
 # mosi  GP19 (pin 25)   grey
@@ -29,8 +33,10 @@ import random
 import sys
 from machine import Pin
 import _thread
+from Url_encode import url_encode
 
 
+url = url_encode()
 
 
 def enum(**enums: int):
@@ -210,6 +216,8 @@ class RestServer:
             index: int = int(resources[1]) - 1
             state_str: str = resources[2]
             state : LEDState|None = None
+            if index < 0:
+                return (404, "Slot index starts at 1")
             if state_str == "on":
                 state = LEDState.ON
             elif state_str == "off":
@@ -218,11 +226,9 @@ class RestServer:
                 state = LEDState.FLASH_SLOW
             elif state_str == "blinkfast":
                 state = LEDState.FLASH_FAST
-            else:
+            if state is None:
                 return (404, "Illegal LED state")
-            if index < 0:
-                return (404, "Illegal LED index, slots start at 1")
-            elif index >= slot_count:
+            elif index < 0 or index >= slot_count:
                 return (404, "Illegal LED index")
             else:
                 if color == "green":
@@ -451,22 +457,21 @@ async def nfc_reader_task(reader):
                 PreviousCard = uid
                 uid_str = hex(int.from_bytes(bytes(uid), 'little', False)).lower()
                 print(f"Card detected {uid_str}")
+                # TODO: Handle unformatted tags
+                # TODO: Handle tag removal
+                # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
                 err, tag_data = reader.readTag()
-                print(f"Read error: {err}")
+                print(f"Read status: {err}")
                 filament_status1 = f"{uid_str} {tag_data}"
                 if tag_data is not None:
                     print(f"Found tag: {tag_data}")
                     try:
-                        data = requests.get(f"http://{FILAMENT_SERVER}/filament/{uid_str}")
+                        data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uid_str)}&tag_data={url.encode('/'.join(tag_data))}")
                         if data.status_code == 200:
-                            try:
-                                data=data.json()
-                                print(f"Filament server: {data}")
-                            except ValueError:
-                                print(f"Not JSON: {data.text}")
-                            data.close()
-                        elif data.status_code == 404:
-                            print("Filament not found in DB")
+                            print("OK")
+                        else:
+                            print(f"AMS set caused {data.status_code}")
+                            # TODO: LED indication
                     except OSError as e:
                         print(f"Request caused exception: {e}")
 
@@ -513,3 +518,4 @@ if __name__ == "__main__":
     finally:
         asyncio.new_event_loop() #Create a new event loop
     print("Exited")
+
