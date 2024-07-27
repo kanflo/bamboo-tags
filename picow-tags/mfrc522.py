@@ -5,6 +5,31 @@ from machine import Pin, SPI
 from os import uname
 
 
+class SPIBus:
+    def __init__(self, sck: int, mosi: int, miso: int, baudrate=1000000, spi_id=0):
+        self.sck = Pin(sck, Pin.OUT)
+        self.mosi = Pin(mosi, Pin.OUT)
+        self.miso = Pin(miso, Pin.IN, Pin.PULL_DOWN)
+
+        board = uname()[0]
+        print(f"SPI init for {board}")
+
+        if board == "WiPy" or board == "LoPy" or board == "FiPy":
+            self.spi = SPI(0)
+            self.spi.init(SPI.MASTER, baudrate=1000000, pins=(self.sck, self.mosi, self.miso))
+        elif (board == "esp8266") or (board == "esp32"):
+            self.spi = SPI(baudrate=100000, polarity=0, phase=0, sck=self.sck, mosi=self.mosi, miso=self.miso)
+            self.spi.init()
+        elif board == "rp2":
+            self.spi = SPI(spi_id, baudrate=baudrate, sck=self.sck, mosi=self.mosi, miso=self.miso)
+        else:
+            raise RuntimeError("Unsupported platform")
+
+        # TODO: Why?
+        from time import sleep
+        sleep(0.1)
+
+
 class MFRC522:
 
     DEBUG = False
@@ -22,56 +47,29 @@ class MFRC522:
     PICC_ANTICOLL3 = 0x97
 
 
-    def __init__(self, sck: int, mosi: int, miso: int, rst: int, cs: list[int]|int, baudrate=1000000, spi_id=0):
-        self.sck = Pin(sck, Pin.OUT)
-        self.mosi = Pin(mosi, Pin.OUT)
-        self.miso = Pin(miso, Pin.IN, Pin.PULL_DOWN)
+    def __init__(self, bus: SPIBus, rst: int, cs: int):
+        self.bus = bus
         self.rst = Pin(rst, Pin.OUT)
-        if isinstance(cs, list):
-            self.cs = [Pin(cs_pin, Pin.OUT) for cs_pin in cs]
-        else:
-            self.cs = [Pin(cs, Pin.OUT)]
-        self.current_device = 0
-
+        self.cs = Pin(cs, Pin.OUT)
         self.rst.value(0)
-        for i in range(len(self.cs)):
-            self.cs[i].value(1)
-
-        board = uname()[0]
-        print(f"SPI init for {board}")
-
-        if board == 'WiPy' or board == 'LoPy' or board == 'FiPy':
-            self.spi = SPI(0)
-            self.spi.init(SPI.MASTER, baudrate=1000000, pins=(self.sck, self.mosi, self.miso))
-        elif (board == 'esp8266') or (board == 'esp32'):
-            self.spi = SPI(baudrate=100000, polarity=0, phase=0, sck=self.sck, mosi=self.mosi, miso=self.miso)
-            self.spi.init()
-        elif board == 'rp2':
-            self.spi = SPI(spi_id,baudrate=baudrate,sck=self.sck, mosi= self.mosi, miso= self.miso)
-        else:
-            raise RuntimeError("Unsupported platform")
-
-        from time import sleep
-        sleep(0.1)
-
+        self.cs.value(1)
         self.rst.value(1)
         self.init()
 
     def _wreg(self, reg: int, val: int):
-        self.cs[self.current_device].value(0)
-        self.spi.write(b'%c' % int(0xff & ((reg << 1) & 0x7e)))
-        self.spi.write(b'%c' % int(0xff & val))
-        self.cs[self.current_device].value(1)
+        self.cs.value(0)
+        self.bus.spi.write(b"%c" % int(0xff & ((reg << 1) & 0x7e)))
+        self.bus.spi.write(b"%c" % int(0xff & val))
+        self.cs.value(1)
 
     def _rreg(self, reg: int):
-        self.cs[self.current_device].value(0)
-        self.spi.write(b'%c' % int(0xff & (((reg << 1) & 0x7e) | 0x80)))
-        val = self.spi.read(1)
-        self.cs[self.current_device].value(1)
+        self.cs.value(0)
+        self.bus.spi.write(b"%c" % int(0xff & (((reg << 1) & 0x7e) | 0x80)))
+        val = self.bus.spi.read(1)
+        self.cs.value(1)
         return val[0]
 
-    def sw_version(self, index):
-        self.current_device = index
+    def sw_version(self):
         return self._rreg(0x37)  # SW Version register
 
     def enable_irq(self):
@@ -164,38 +162,32 @@ class MFRC522:
         return [self._rreg(0x22), self._rreg(0x21)]
 
     def init(self):
-        for i in range(len(self.cs)):
-            self.current_device = i
-            self.reset(i)
-            self._wreg(0x2A, 0x8D)
-            self._wreg(0x2B, 0x3E)
-            self._wreg(0x2D, 30)
-            self._wreg(0x2C, 0)
-            self._wreg(0x15, 0x40)
-            self._wreg(0x11, 0x3D)
-            self.antenna_on(i)
+        self.reset()
+        self._wreg(0x2A, 0x8D)
+        self._wreg(0x2B, 0x3E)
+        self._wreg(0x2D, 30)
+        self._wreg(0x2C, 0)
+        self._wreg(0x15, 0x40)
+        self._wreg(0x11, 0x3D)
+        self.antenna_on()
 
-    def reset(self, index: int):
-        self.current_device = index
+    def reset(self):
         self._wreg(0x01, 0x0F)
 
-    def antenna_on(self, index: int, on: bool = True):
-        self.current_device = index
+    def antenna_on(self, on: bool = True):
         if on and ~(self._rreg(0x14) & 0x03):
             self._sflags(0x14, 0x03)
         else:
             self._cflags(0x14, 0x03)
 
-    def request(self, index: int, mode: int):
-        self.current_device = index
+    def request(self, mode: int):
         self._wreg(0x0D, 0x07)
         (stat, recv, bits) = self._tocard(0x0C, [mode])
         if (stat != self.OK) | (bits != 0x10):
             stat = self.ERR
         return stat, bits
 
-    def anticoll(self, index: int, anticolN: int):
-        self.current_device = index
+    def anticoll(self, anticolN: int):
         ser_chk = 0
         ser = [anticolN, 0x20]
 
@@ -213,8 +205,7 @@ class MFRC522:
 
         return stat, recv
 
-    def PcdSelect(self, index: int, serNum, anticolN: int):
-        self.current_device = index
+    def PcdSelect(self, serNum, anticolN: int):
         backData = []
         buf = []
         buf.append(anticolN)
@@ -235,8 +226,7 @@ class MFRC522:
         else:
             return 0
 
-    def SelectTag(self, index: int, uid: list[int]):
-        self.current_device = index
+    def SelectTag(self, uid: list[int]):
         byte5 = 0
         #(status,puid)= self.anticoll(self.PICC_ANTICOLL1)
         #print("uid",uid,"puid",puid)
@@ -244,7 +234,7 @@ class MFRC522:
             byte5 = byte5 ^ i
         puid = uid + [byte5]
 
-        if self.PcdSelect(index, puid, self.PICC_ANTICOLL1) == 0:
+        if self.PcdSelect(puid, self.PICC_ANTICOLL1) == 0:
             return (self.ERR,[])
         return (self.OK , uid)
 
@@ -257,16 +247,15 @@ class MFRC522:
         s = s + "]"
         return s
 
-    def SelectTagSN(self, index: int):
-        self.current_device = index
+    def SelectTagSN(self):
         valid_uid=[]
-        (status,uid)= self.anticoll(index, self.PICC_ANTICOLL1)
+        (status,uid)= self.anticoll(self.PICC_ANTICOLL1)
         #print("Select Tag 1:",self.tohexstring(uid))
         if status != self.OK:
             return  (self.ERR,[])
 
         if self.DEBUG:   print("anticol(1) {}".format(uid))
-        if self.PcdSelect(index, uid, self.PICC_ANTICOLL1) == 0:
+        if self.PcdSelect(uid, self.PICC_ANTICOLL1) == 0:
             return (self.ERR,[])
         if self.DEBUG:   print("pcdSelect(1) {}".format(uid))
 
@@ -274,12 +263,12 @@ class MFRC522:
         if uid[0] == 0x88 :
             #ok we have another type of card
             valid_uid.extend(uid[1:4])
-            (status,uid)=self.anticoll(index, self.PICC_ANTICOLL2)
+            (status,uid)=self.anticoll(self.PICC_ANTICOLL2)
             #print("Select Tag 2:",self.tohexstring(uid))
             if status != self.OK:
                 return (self.ERR,[])
             if self.DEBUG: print("Anticol(2) {}".format(uid))
-            rtn =  self.PcdSelect(index, uid, self.PICC_ANTICOLL2)
+            rtn =  self.PcdSelect(uid, self.PICC_ANTICOLL2)
             if self.DEBUG: print("pcdSelect(2) return={} uid={}".format(rtn,uid))
             if rtn == 0:
                 return (self.ERR,[])
@@ -287,12 +276,12 @@ class MFRC522:
             #now check again if uid[0] is 0x88
             if uid[0] == 0x88 :
                 valid_uid.extend(uid[1:4])
-                (status , uid) = self.anticoll(index, self.PICC_ANTICOLL3)
+                (status , uid) = self.anticoll(self.PICC_ANTICOLL3)
                 #print("Select Tag 3:",self.tohexstring(uid))
                 if status != self.OK:
                     return (self.ERR,[])
                 if self.DEBUG: print("Anticol(3) {}".format(uid))
-                if self.PcdSelect(index, uid, self.PICC_ANTICOLL3) == 0:
+                if self.PcdSelect(uid, self.PICC_ANTICOLL3) == 0:
                     return (self.ERR,[])
                 if self.DEBUG: print("PcdSelect(3) {}".format(uid))
         valid_uid.extend(uid[0:5])
@@ -302,15 +291,13 @@ class MFRC522:
         return (self.OK , valid_uid[:len(valid_uid)-1])
         #return (self.OK , valid_uid)
 
-    def read(self, index: int, addr: int):
-        self.current_device = index
+    def read(self, addr: int):
         data = [0x30, addr]
         data += self._crc(data)
         (stat, recv, _) = self._tocard(0x0C, data)
         return stat, recv
 
-    def write(self, index: int, addr: int, data: bytes):
-        self.current_device = index
+    def write(self, addr: int, data: bytes):
         buf = [0xA0, addr]  # COMPATIBILITY_WRITE
         buf += self._crc(buf)
         (stat, recv, bits) = self._tocard(0x0C, buf)

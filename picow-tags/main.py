@@ -2,6 +2,13 @@
 # - micropython-url_encode
 # - urequests
 
+# Replace the following with your WIFI Credentials
+SSID = "<wifi ssid>"
+SSID_PASSWORD = "<wifi password>"
+MQTT_BROKER = "192.0.2.100"
+FILAMENT_SERVER = "192.0.2.138:31313"
+
+
 # cs    GP15 (pin 20)   yellow
 # sck   GP18 (pin 24)   white
 # mosi  GP19 (pin 25)   grey
@@ -21,7 +28,7 @@ curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2F
 curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
 """
 
-from mfrc522 import MFRC522
+from mfrc522 import MFRC522, SPIBus
 import utime
 import math
 import urequests as requests
@@ -39,17 +46,7 @@ from Url_encode import url_encode
 url = url_encode()
 
 
-def enum(**enums: int):
-    return type('Enum', (), enums)
 
-LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4)
-
-
-# Replace the following with your WIFI Credentials
-SSID = "<wifi ssid>"
-SSID_PASSWORD = "<wifi password>"
-MQTT_BROKER = "192.0.2.100"
-FILAMENT_SERVER = "192.0.2.138:31313"
 
 # Number of slots we are monitoring (equals to number of readers)
 slot_count: int = 1
@@ -60,8 +57,8 @@ reader_chip_selects: list[int] = [15]
 # Green and red LEDS for all slots. Must match `slot_count`
 green_leds: list[Pin] = [Pin("LED", Pin.OUT, value=0)]
 red_leds: list[Pin] = [Pin("LED", Pin.OUT, value=0)]
-green_states = [LEDState.OFF for x in range(len(green_leds))]
-red_states = [LEDState.OFF for x in range(len(red_leds))]
+green_states = [LEDState.OFF for _ in range(len(green_leds))]
+red_states = [LEDState.OFF for _ in range(len(red_leds))]
 
 filament_status: list[str|None] = [None for _ in range(slot_count)]
 
@@ -128,16 +125,15 @@ html = """<!DOCTYPE html>
 class FilamentTag(MFRC522):
     tag_sector_start = 1
     tag_block_start = 0
-    def __init__(self, sck: int, mosi: int, miso: int, rst: int, cs : int|list[int], baudrate: int=1000000, spi_id: int=0):
-        super().__init__(sck, mosi, miso, rst, cs, baudrate, spi_id)
+
+    def __init__(self, bus: SPIBus, rst: int, cs: int):
+        super().__init__(bus, rst, cs)
         self.start_block: int = 4
         self.burst_size: int = 4
         self.block_size: int = 4
         self.block_count: int = 0x2c
         self.max_size: int = self.block_size * self.block_count
 
-
-    # TODO: Add reader index
     def readTag(self) -> List[int, list[str]|None]:
         tag: str = ""
         err: int = 0
@@ -150,7 +146,7 @@ class FilamentTag(MFRC522):
                 for x in data:
                     if x == 0:
                         break
-                    temp += chr(x if x > 31 and x < 128 else ord('.'))
+                    temp += chr(x if x > 31 and x < 128 else ord("."))
                 #print(temp)
                 tag += temp
         parts = tag.split("/")
@@ -245,7 +241,7 @@ class RestServer:
         if index < 0:
             return (404, "Slot index starts at 1")
         data = resources[1]
-        data = unquote(data).decode("utf'8")
+        data = unquote(data).decode("utf-8")
         res = self._reader.writeTag(data)
         print(f"Write tag, slot {index} data '{data}' res {res}")
         if res == MFRC522.OK:
@@ -326,18 +322,18 @@ class RestServer:
 # https://forum.micropython.org/viewtopic.php?t=3076
 _hextobyte_cache = None
 def unquote(string):
-    """unquote('abc%20def') -> b'abc def'."""
+    """unquote("abc%20def") -> b"abc def"."""
     global _hextobyte_cache
 
     # Note: strings are encoded as UTF-8. This is only an issue if it contains
     # unescaped non-ASCII characters, which URIs should not.
     if not string:
-        return b''
+        return b""
 
     if isinstance(string, str):
-        string = string.encode('utf-8')
+        string = string.encode("utf-8")
 
-    bits = string.split(b'%')
+    bits = string.split(b"%")
     if len(bits) == 1:
         return string
 
@@ -358,10 +354,10 @@ def unquote(string):
             append(char)
             append(item[2:])
         except KeyError:
-            append(b'%')
+            append(b"%")
             append(item)
 
-    return b''.join(res)
+    return b"".join(res)
 
 # TODO: https://randomnerdtutorials.com/raspberry-pi-pico-w-asynchronous-web-server-micropython/
 def wifi_connect():
@@ -374,7 +370,7 @@ def wifi_connect():
             print(f"Attemp {counter} to connect to {SSID}...")
             utime.sleep(1)
             counter += 1
-    print('Connected! Network config:', sta_if.ifconfig())
+    print(f"Connected, network config: {sta_if.ifconfig()}")
 
 def led_thread():
     while True:
@@ -455,7 +451,7 @@ async def nfc_reader_task(reader):
             (stat, uid) = reader.SelectTagSN(0)
             if stat == reader.OK and uid != PreviousCard:
                 PreviousCard = uid
-                uid_str = hex(int.from_bytes(bytes(uid), 'little', False)).lower()
+                uid_str = hex(int.from_bytes(bytes(uid), "little", False)).lower()
                 print(f"Card detected {uid_str}")
                 # TODO: Handle unformatted tags
                 # TODO: Handle tag removal
