@@ -3,6 +3,7 @@
 
 from machine import Pin, SPI
 from os import uname
+from typing import Union
 
 
 class SPIBus:
@@ -32,19 +33,19 @@ class SPIBus:
 
 class MFRC522:
 
-    DEBUG = False
-    OK = 0
-    NOTAGERR = 1
-    ERR = 2
+    DEBUG: bool = False
+    OK: int = 0
+    NOTAGERR: int = 1
+    ERR: int = 2
 
-    REQIDL = 0x26
-    REQALL = 0x52
-    AUTHENT1A = 0x60
-    AUTHENT1B = 0x61
+    REQIDL: int = 0x26
+    REQALL: int = 0x52
+    AUTHENT1A: int = 0x60
+    AUTHENT1B: int = 0x61
 
-    PICC_ANTICOLL1 = 0x93
-    PICC_ANTICOLL2 = 0x95
-    PICC_ANTICOLL3 = 0x97
+    PICC_ANTICOLL1: int = 0x93
+    PICC_ANTICOLL2: int = 0x95
+    PICC_ANTICOLL3: int = 0x97
 
 
     def __init__(self, bus: SPIBus, rst: int, cs: int):
@@ -247,12 +248,12 @@ class MFRC522:
         s = s + "]"
         return s
 
-    def SelectTagSN(self):
+    def SelectTagSN(self) -> Union[int, list[int]]:
         valid_uid=[]
         (status,uid)= self.anticoll(self.PICC_ANTICOLL1)
         #print("Select Tag 1:",self.tohexstring(uid))
         if status != self.OK:
-            return  (self.ERR,[])
+            return  (self.ERR, [])
 
         if self.DEBUG:   print("anticol(1) {}".format(uid))
         if self.PcdSelect(uid, self.PICC_ANTICOLL1) == 0:
@@ -263,10 +264,10 @@ class MFRC522:
         if uid[0] == 0x88 :
             #ok we have another type of card
             valid_uid.extend(uid[1:4])
-            (status,uid)=self.anticoll(self.PICC_ANTICOLL2)
+            (status, uid) = self.anticoll(self.PICC_ANTICOLL2)
             #print("Select Tag 2:",self.tohexstring(uid))
             if status != self.OK:
-                return (self.ERR,[])
+                return (self.ERR, [])
             if self.DEBUG: print("Anticol(2) {}".format(uid))
             rtn =  self.PcdSelect(uid, self.PICC_ANTICOLL2)
             if self.DEBUG: print("pcdSelect(2) return={} uid={}".format(rtn,uid))

@@ -1,0 +1,77 @@
+from typing import Union
+from machine import Pin
+from mfrc522 import MFRC522, SPIBus
+from tag import FilamentTag
+
+def enum(**enums: int):
+    return type("Enum", (), enums)
+
+LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4, FLASH_ALTERNATE=5)
+
+class Slot:
+    def __init__(self, bus: SPIBus, rst: int, cs: int, green_led: int|None = None, red_led: int|None = None):
+        self.tag = FilamentTag(bus, rst, cs)
+        self.green_led_state = LEDState.OFF
+        self.red_led_state = LEDState.OFF
+        self.previous_uuid: str|None = None
+        self.current_uuid: str|None = None
+        if green_led:
+            self.green_led = Pin(green_led, Pin.OUT, value=0)
+        else:
+            self.green_led = Pin("LED", Pin.OUT, value=0)
+        if red_led:
+            self.red_led = Pin(red_led, Pin.OUT, value=0)
+        else:
+            self.red_led = None
+
+    def readTag(self) -> Union[str|None, str|None]:
+        """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
+
+        Returns:
+            Union[str|None, str|None]: _description_
+        """
+        self.previous_uuid = self.current_uuid
+        (stat, uuid, tag_data) = self.tag.readTag()
+        if stat == self.tag.OK:
+            if tag_data is None:
+                self.setGreenState(LEDState.FLASH_ALTERNATE)
+                self.setRedState(LEDState.FLASH_ALTERNATE)
+            else:
+                self.setGreenState(LEDState.FLASH_SLOW)
+                self.setRedState(LEDState.OFF)
+        else:
+            self.setGreenState(LEDState.OFF)
+            self.setRedState(LEDState.FLASH_SLOW)
+        self.current_uuid = uuid
+        return (uuid, tag_data)
+
+    def isNewTag(self) -> bool:
+        """Return True if the current read tag is a different one than the previous read
+
+        Returns:
+            bool: True if we just read a new tag
+        """
+        return self.previous_uuid != self.current_uuid
+
+    def writeTag(self, tag: str) -> int:
+        return self.tag.writeTag(tag)
+
+    def setGreenLed(self, on: bool) -> None:
+        if self.green_led is not None:
+            self.green_led.value(on)
+
+    def setGreenState(self, state: LEDState) -> None:
+        self.green_led_state = state
+
+    def getGreenState(self) -> LEDState:
+        return self.green_led_state
+
+    def setRedLed(self, on: bool) -> None:
+        if self.red_led is not None:
+            self.red_led.value(on)
+
+    def setRedState(self, state: LEDState) -> None:
+        self.red_led_state = state
+
+    def getRedState(self) -> LEDState:
+        return self.red_led_state

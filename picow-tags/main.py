@@ -28,7 +28,6 @@ curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2F
 curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
 """
 
-from mfrc522 import MFRC522, SPIBus
 import utime
 import math
 import urequests as requests
@@ -42,23 +41,16 @@ from machine import Pin
 import _thread
 from Url_encode import url_encode
 
+from mfrc522 import SPIBus
+from slot import Slot, LEDState
 
 url = url_encode()
 
 
-
+slots: list[Slot] = []
 
 # Number of slots we are monitoring (equals to number of readers)
 slot_count: int = 1
-
-# SPI chip selects for all slots. Must match `slot_count`
-reader_chip_selects: list[int] = [15]
-
-# Green and red LEDS for all slots. Must match `slot_count`
-green_leds: list[Pin] = [Pin("LED", Pin.OUT, value=0)]
-red_leds: list[Pin] = [Pin("LED", Pin.OUT, value=0)]
-green_states = [LEDState.OFF for _ in range(len(green_leds))]
-red_states = [LEDState.OFF for _ in range(len(red_leds))]
 
 filament_status: list[str|None] = [None for _ in range(slot_count)]
 
@@ -66,7 +58,8 @@ filament_status: list[str|None] = [None for _ in range(slot_count)]
 sck_pin: int = 18
 miso_pin: int = 16
 mosi_pin: int = 19
-rst_pin: int = 14
+rst_pin1: int = 14
+cs_pin1: int = 15
 
 
 # Currently not used
@@ -122,66 +115,12 @@ html = """<!DOCTYPE html>
 """
 
 
-class FilamentTag(MFRC522):
-    tag_sector_start = 1
-    tag_block_start = 0
 
-    def __init__(self, bus: SPIBus, rst: int, cs: int):
-        super().__init__(bus, rst, cs)
-        self.start_block: int = 4
-        self.burst_size: int = 4
-        self.block_size: int = 4
-        self.block_count: int = 0x2c
-        self.max_size: int = self.block_size * self.block_count
-
-    def readTag(self) -> List[int, list[str]|None]:
-        tag: str = ""
-        err: int = 0
-        for block in range(self.start_block, self.block_count - 1 - self.burst_size, self.burst_size):
-            err, data = self.read(0, block)
-            if err != MFRC522.OK:
-                  return err, None
-            temp = ""
-            if data is not None:
-                for x in data:
-                    if x == 0:
-                        break
-                    temp += chr(x if x > 31 and x < 128 else ord("."))
-                #print(temp)
-                tag += temp
-        parts = tag.split("/")
-        try:
-            end_index: int = parts.index("END")
-        except ValueError:
-            return err, ""
-        parts = parts[:end_index+1]
-        print(parts)
-        if parts[0] == "FLMNT" and parts[-1] == "END":
-            return err, parts
-        else:
-            return err, ""
-
-    # TODO: Add reader index
-    def writeTag(self, tag: str) -> int:
-        tag_data: bytes = tag.encode("utf-8")
-        if tag_data[-1] != 0:
-            tag_data += b"\x00"
-        if len(tag_data) > self.max_size:
-            return MFRC522.ERR
-        print(f"Writing {tag}")
-        for block in range(0, math.ceil(len(tag) / self.block_size)):
-            chunk = tag_data[self.block_size * block: self.block_size * (block + 1)]
-            chunk += b"." * (16 - len(chunk))
-            #print(f"{block} {chunk}")
-            err = self.write(0, self.start_block + block, chunk)
-            if err != MFRC522.OK:
-                return err
-        return MFRC522.OK
 
 
 class RestServer:
-    def __init__(self, reader: FilamentTag):
-        self._reader = reader
+    def __init__(self, slots: list[Slot]):
+        self._slots = slots
         self._lock = asyncio.Lock()
 
     def handle_default_request(self) -> tuple[int, str, str]:
@@ -374,95 +313,81 @@ def wifi_connect():
 
 def led_thread():
     while True:
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
         time.sleep(0.25)
 
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
         time.sleep(0.25)
 
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_FAST)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_FAST)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
         time.sleep(0.25)
 
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON)
         time.sleep(0.25)
 
 
 
 async def led_task():
     while True:
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
         await asyncio.sleep(0.25)
 
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_SLOW)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
         await asyncio.sleep(0.25)
 
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_FAST)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON or state == LEDState.FLASH_FAST)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
         await asyncio.sleep(0.25)
 
-        for i in range(slot_count):
-            state = green_states[i]
-            green_leds[i].value(state == LEDState.ON)
-            #state = red_states[i]
-            #red_leds[i].value(state == LEDState.ON)
+        for slot in slots:
+            state: LEDState = slot.getGreenState()
+            slot.setGreenLed(state == LEDState.ON)
+            state = slot.getRedState()
+            slot.setRedLed(state == LEDState.ON)
         await asyncio.sleep(0.25)
 
 async def nfc_reader_task(reader):
     global filament_status1
 
     print("")
-    print("Place card into reader")
+    print("Reader ready")
     print("")
-    no_card_counter = 0
-    no_card_threshold = 3
-    PreviousCard = [0]
 
     while True:
-        reader.init()
-        (stat, tag_type) = reader.request(0, reader.REQIDL)
-        if stat == reader.OK:
-            (stat, uid) = reader.SelectTagSN(0)
-            if stat == reader.OK and uid != PreviousCard:
-                PreviousCard = uid
-                uid_str = hex(int.from_bytes(bytes(uid), "little", False)).lower()
-                print(f"Card detected {uid_str}")
-                # TODO: Handle unformatted tags
-                # TODO: Handle tag removal
-                # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
-                err, tag_data = reader.readTag()
-                print(f"Read status: {err}")
-                filament_status1 = f"{uid_str} {tag_data}"
-                if tag_data is not None:
+        for slot in slots:
+            (uuid, tag_data) = slot.readTag()
+            if uuid is not None and tag_data is not None:
+                if slot.isNewTag():
                     print(f"Found tag: {tag_data}")
                     try:
-                        data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uid_str)}&tag_data={url.encode('/'.join(tag_data))}")
+                        data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
                         if data.status_code == 200:
                             print("OK")
                         else:
@@ -470,27 +395,17 @@ async def nfc_reader_task(reader):
                             # TODO: LED indication
                     except OSError as e:
                         print(f"Request caused exception: {e}")
-
-                #data = "FLMNT/v1/Kalle Kula/0001/Polyterra/PLA/Crimson Red/ff0000ff/220/50/END/"
-                #err = reader.writeTag(data)
-                #print(f"Write error:{err}")
-            else:
-                #print("Same card")
-                pass
-        else:
-            no_card_counter += 1
-            if no_card_counter == no_card_threshold:
-                filament_status1 = None
-                no_card_counter = 0
-                PreviousCard=[0]
         await asyncio.sleep(0.050)
+
 
 async def main():
     wifi_connect()
 
-
-    reader = FilamentTag(spi_id=0, sck=sck_pin, miso=miso_pin, mosi=mosi_pin, cs=reader_chip_selects, rst=rst_pin)
-    ctx = RestServer(reader)
+    spi: SPIBus = SPIBus(sck_pin, mosi_pin, miso_pin)
+    slot = Slot(spi, rst_pin1, cs_pin1, "LED")
+    slots.append(slot§)
+    reader #= FilamentTag(spi_id=0, sck=sck_pin, miso=miso_pin, mosi=mosi_pin, cs=reader_chip_selects, rst=rst_pin)
+    ctx = RestServer(slots)
 
     if True:
         asyncio.create_task(led_task())
@@ -498,7 +413,7 @@ async def main():
         # Not possible to halt the board if starting a thread.
         new_thread = _thread.start_new_thread(led_thread, ())
 
-    asyncio.create_task(nfc_reader_task(reader))
+    asyncio.create_task(nfc_reader_task(slots))
     asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", 31313))
 
     while True:  # Loop to continuously check Wi-Fi connection
