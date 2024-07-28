@@ -37,7 +37,9 @@ class Slot:
             Union[str|None, str|None]: _description_
         """
         self.previous_uuid = self.current_uuid
-        (stat, uuid, tag_data) = self.tag.readTag()
+        # Sometimes reads fail so we make a few attempts before determining
+        # the tag was removed from the reader.
+        (stat, uuid, tag_data) = self.tag.readTag(2 if self.current_uuid is None else 3)
         if stat == self.tag.OK:
             if tag_data is None:
                 self.setGreenState(LEDState.FLASH_ALTERNATE)

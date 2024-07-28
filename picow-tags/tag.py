@@ -14,9 +14,6 @@ class FilamentTag(MFRC522):
         self.block_size: int = 4
         self.block_count: int = 0x2c
         self.max_size: int = self.block_size * self.block_count
-        # Sometimes reads fail so we make a few attempts before determining
-        # the tag was removed from the reader.
-        self.read_attempts: int = 3
         self.previous_uuid: bytes = b""
 
 
@@ -47,13 +44,14 @@ class FilamentTag(MFRC522):
         else:
             return err, ""
 
-    def readTag(self) -> list[int, str|None, str|None]:
+    def readTag(self, num_retries: int = 1) -> list[int, str|None, str|None]:
         """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
 
         Returns:
             list[int, str|None, str|None]: Error code
         """
-        for _ in range(self.read_attempts):
+        # TODO: read_attempts should be a parameter
+        for _ in range(num_retries):
             self.init()
             (stat, tag_type) = self.request(self.REQIDL)
             if stat == self.OK:
@@ -67,9 +65,10 @@ class FilamentTag(MFRC522):
                     # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
                     err, tag_data = self.readTagData()
                     #print(f"Read status: {err}")
-                    if err != self.OK:
+                    if err == self.ERR:
                         self.previous_uuid = b""
-                        return (err, None, None)
+                        continue
+                        #return (err, None, None)
                     if tag_data is not None:
                         #print(f"Found tag: {tag_data}")
                         return (self.OK, uid_str, tag_data)
