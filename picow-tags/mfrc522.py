@@ -3,7 +3,7 @@
 
 from machine import Pin, SPI
 from os import uname
-from typing import Union
+#from typing import Union
 
 
 class SPIBus:
@@ -13,7 +13,7 @@ class SPIBus:
         self.miso = Pin(miso, Pin.IN, Pin.PULL_DOWN)
 
         board = uname()[0]
-        print(f"SPI init for {board}")
+        print(f"SPI init for {board} sck:{sck} mosi:{mosi} miso:{miso}")
 
         if board == "WiPy" or board == "LoPy" or board == "FiPy":
             self.spi = SPI(0)
@@ -162,9 +162,11 @@ class MFRC522:
 
         return [self._rreg(0x22), self._rreg(0x21)]
 
-    def init(self):
+    def init(self) -> bool:
         self.reset()
         self._wreg(0x2A, 0x8D)
+#        if self._rreg(0x2A) == 0:
+#            print("Error initializing MFCR522")
         self._wreg(0x2B, 0x3E)
         self._wreg(0x2D, 30)
         self._wreg(0x2C, 0)
@@ -248,7 +250,7 @@ class MFRC522:
         s = s + "]"
         return s
 
-    def SelectTagSN(self) -> Union[int, list[int]]:
+    def SelectTagSN(self) -> list[int, list[int]]:
         valid_uid=[]
         (status,uid)= self.anticoll(self.PICC_ANTICOLL1)
         #print("Select Tag 1:",self.tohexstring(uid))
@@ -317,3 +319,4 @@ class MFRC522:
                 print(f"Write error: tocard2 failed, stat={stat}")
                 stat = self.ERR
         return stat
+

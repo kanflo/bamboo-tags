@@ -1,5 +1,5 @@
 import math
-from typing import Union
+#from typing import Union
 from mfrc522 import MFRC522, SPIBus
 
 
@@ -17,6 +17,7 @@ class FilamentTag(MFRC522):
         # Sometimes reads fail so we make a few attempts before determining
         # the tag was removed from the reader.
         self.read_attempts: int = 3
+        self.previous_uuid: bytes = b""
 
 
     def readTagData(self) -> list[int, list[str]|None]:
@@ -40,17 +41,17 @@ class FilamentTag(MFRC522):
         except ValueError:
             return err, ""
         parts = parts[:end_index+1]
-        print(parts)
+        #print(parts)
         if parts[0] == "FLMNT" and parts[-1] == "END":
             return err, parts
         else:
             return err, ""
 
-    def readTag(self) -> Union[int, str|None, str|None]:
+    def readTag(self) -> list[int, str|None, str|None]:
         """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
 
         Returns:
-            Union[int, str|None, str|None]: Error code
+            list[int, str|None, str|None]: Error code
         """
         for _ in range(self.read_attempts):
             self.init()
@@ -65,11 +66,12 @@ class FilamentTag(MFRC522):
                     # TODO: Handle tag removal
                     # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
                     err, tag_data = self.readTagData()
-                    print(f"Read status: {err}")
+                    #print(f"Read status: {err}")
                     if err != self.OK:
+                        self.previous_uuid = b""
                         return (err, None, None)
                     if tag_data is not None:
-                        print(f"Found tag: {tag_data}")
+                        #print(f"Found tag: {tag_data}")
                         return (self.OK, uid_str, tag_data)
                     return (self.OK, uid_str, None)  # Unformatted tag
 

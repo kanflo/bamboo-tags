@@ -1,4 +1,4 @@
-from typing import Union
+#from typing import Union
 from machine import Pin
 from mfrc522 import MFRC522, SPIBus
 from tag import FilamentTag
@@ -6,25 +6,31 @@ from tag import FilamentTag
 def enum(**enums: int):
     return type("Enum", (), enums)
 
-LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4, FLASH_ALTERNATE=5)
+LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4, FLASH_ALTERNATE=5, CRITICAL_ERROR=6)
 
 class Slot:
-    def __init__(self, bus: SPIBus, rst: int, cs: int, green_led: int|None = None, red_led: int|None = None):
+    def __init__(self, slot_index: int, bus: SPIBus, rst: int, cs: int, green_led: int|None = None, red_led: int|None = None):
+        self.slot_index = slot_index
         self.tag = FilamentTag(bus, rst, cs)
-        self.green_led_state = LEDState.OFF
-        self.red_led_state = LEDState.OFF
+        if self.tag.sw_version() == 0:
+            print("Error initializing tag reader")
+            self.green_led_state = LEDState.CRITICAL_ERROR
+            self.red_led_state = LEDState.CRITICAL_ERROR
+        else:
+            self.green_led_state = LEDState.OFF
+            self.red_led_state = LEDState.OFF
         self.previous_uuid: str|None = None
         self.current_uuid: str|None = None
-        if green_led:
-            self.green_led = Pin(green_led, Pin.OUT, value=0)
-        else:
-            self.green_led = Pin("LED", Pin.OUT, value=0)
+        print(f"New slot, rst:{rst} cs:{cs}")
+        self.green_led = Pin(green_led, Pin.OPEN_DRAIN)
+        self.green_led.high()
         if red_led:
-            self.red_led = Pin(red_led, Pin.OUT, value=0)
+            self.red_led = Pin(red_led, Pin.OPEN_DRAIN)
+            self.red_led.high()
         else:
             self.red_led = None
 
-    def readTag(self) -> Union[str|None, str|None]:
+    def readTag(self): # -> Union[str|None, str|None]:
         """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
 
         Returns:
@@ -58,7 +64,7 @@ class Slot:
 
     def setGreenLed(self, on: bool) -> None:
         if self.green_led is not None:
-            self.green_led.value(on)
+            self.green_led.value(0 if on else 1)
 
     def setGreenState(self, state: LEDState) -> None:
         self.green_led_state = state
@@ -68,7 +74,7 @@ class Slot:
 
     def setRedLed(self, on: bool) -> None:
         if self.red_led is not None:
-            self.red_led.value(on)
+            self.red_led.value(0 if on else 1)
 
     def setRedState(self, state: LEDState) -> None:
         self.red_led_state = state

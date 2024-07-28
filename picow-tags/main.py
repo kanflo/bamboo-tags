@@ -1,6 +1,7 @@
 # Install
 # - micropython-url_encode
 # - urequests
+# - micropython-typing
 
 # Replace the following with your WIFI Credentials
 SSID = "<wifi ssid>"
@@ -9,13 +10,13 @@ MQTT_BROKER = "192.0.2.100"
 FILAMENT_SERVER = "192.0.2.138:31313"
 
 
-# cs    GP15 (pin 20)   yellow
+# cs1   GP13 (pin 17)   yellow
 # sck   GP18 (pin 24)   white
 # mosi  GP19 (pin 25)   grey
 # miso  GP16 (pin 21)   purple
 # irq   GP5  (pin  7)   green (can be skipped)
 # GND        (pin  3)   black
-# rst   GP14 (pin 19)   orange
+# rst   GP15 (pin 20)   orange
 # 3V3        (pin 36)   red
 
 """
@@ -49,17 +50,23 @@ url = url_encode()
 
 slots: list[Slot] = []
 
-# Number of slots we are monitoring (equals to number of readers)
-slot_count: int = 1
-
-filament_status: list[str|None] = [None for _ in range(slot_count)]
-
 # You shouldn't have to change these
 sck_pin: int = 18
 miso_pin: int = 16
 mosi_pin: int = 19
-rst_pin1: int = 14
-cs_pin1: int = 15
+rst_pin: int = 15
+
+cs1_pin: int = 13
+led_green1: int = 9
+
+cs2_pin: int = 12
+led_green2: int = 8
+
+cs3_pin: int = 11
+led_green3: int = 7
+
+cs4_pin: int = 10
+led_green4: int = 6
 
 
 # Currently not used
@@ -311,6 +318,7 @@ def wifi_connect():
             counter += 1
     print(f"Connected, network config: {sta_if.ifconfig()}")
 
+# TODO: Use second core: https://github.com/raspberrypi/pico-micropython-examples/blob/master/multicore/multicore.py
 def led_thread():
     while True:
         for slot in slots:
@@ -382,19 +390,21 @@ async def nfc_reader_task(reader):
 
     while True:
         for slot in slots:
+            slot.setGreenLed(True)
             (uuid, tag_data) = slot.readTag()
             if uuid is not None and tag_data is not None:
                 if slot.isNewTag():
-                    print(f"Found tag: {tag_data}")
-                    try:
-                        data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
-                        if data.status_code == 200:
-                            print("OK")
-                        else:
-                            print(f"AMS set caused {data.status_code}")
-                            # TODO: LED indication
-                    except OSError as e:
-                        print(f"Request caused exception: {e}")
+                    print(f"{slot.slot_index} : {tag_data}")
+                    #try:
+                    #    data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
+                    #    if data.status_code == 200:
+                    #        print("OK")
+                    #    else:
+                    #        print(f"AMS set caused {data.status_code}")
+                    #        # TODO: LED indication
+                    #except OSError as e:
+                    #    print(f"Request caused exception: {e}")
+            slot.setGreenLed(False)
         await asyncio.sleep(0.050)
 
 
@@ -402,16 +412,17 @@ async def main():
     wifi_connect()
 
     spi: SPIBus = SPIBus(sck_pin, mosi_pin, miso_pin)
-    slot = Slot(spi, rst_pin1, cs_pin1, "LED")
-    slots.append(slot§)
-    reader #= FilamentTag(spi_id=0, sck=sck_pin, miso=miso_pin, mosi=mosi_pin, cs=reader_chip_selects, rst=rst_pin)
+    slots.append(Slot(1, spi, rst_pin, cs1_pin, led_green1))
+    slots.append(Slot(2, spi, rst_pin, cs2_pin, led_green2))
+    slots.append(Slot(3, spi, rst_pin, cs3_pin, led_green3))
+    slots.append(Slot(4, spi, rst_pin, cs4_pin, led_green4))
     ctx = RestServer(slots)
 
-    if True:
-        asyncio.create_task(led_task())
-    else:
-        # Not possible to halt the board if starting a thread.
-        new_thread = _thread.start_new_thread(led_thread, ())
+    #if True:
+    #    asyncio.create_task(led_task())
+    #else:
+    #    # Not possible to halt the board if starting a thread.
+    #    new_thread = _thread.start_new_thread(led_thread, ())
 
     asyncio.create_task(nfc_reader_task(slots))
     asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", 31313))
@@ -429,4 +440,3 @@ if __name__ == "__main__":
     finally:
         asyncio.new_event_loop() #Create a new event loop
     print("Exited")
-
