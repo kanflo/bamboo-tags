@@ -189,7 +189,7 @@ class RestServer:
         data = resources[1]
         data = unquote(data).decode("utf-8")
         res = self._reader.writeTag(data)
-        print(f"Write tag, slot {index} data '{data}' res {res}")
+        print(f"[main] Write tag, slot {index} data '{data}' res {res}")
         if res == MFRC522.OK:
             return (200, "OK")
         else:
@@ -210,7 +210,7 @@ class RestServer:
         """
         request = request_line.decode("utf-8").rstrip()
         request_parts: list[str] = request.split(" ")
-        print(f"Request : '{request_parts}'")
+        print(f"[main] Request : '{request_parts}'")
         if len(request_parts) < 3:
             return (400, "Illegal request", None)
         elif request_parts[0] != "GET":
@@ -225,7 +225,7 @@ class RestServer:
     async def handle_client(self, reader, writer):
         global filament_status1
 
-        print("Client connected")  # Print message when client is connected
+        print("[main] Client connected")  # Print message when client is connected
         request_line = await reader.readline()  # Read the HTTP request line
         # Skip HTTP request headers
         while await reader.readline() != b"\r\n":
@@ -253,16 +253,16 @@ class RestServer:
             response = f"Server error: {e}"
 
         if code == 200:
-            print(f"<<OK, {code}, {response}>>")
+            print(f"[main] <<OK, {code}, {response}>>")
         else:
-            print(f"<<NOK, {code}, {response}>>")
+            print(f"[main] <<NOK, {code}, {response}>>")
         writer.write(f"HTTP/1.0 {code} {response}\r\nContent-type: text/html\r\n\r\n")
         if len(body) > 0:
             writer.write(body)
 
         await writer.drain()     # Drain the writer buffer
         await writer.wait_closed()  # Wait until writer is closed
-        print("Client disconnected")  # Print message when client is disconnected
+        print("[main] Client disconnected")  # Print message when client is disconnected
 
 
 # https://forum.micropython.org/viewtopic.php?t=3076
@@ -313,10 +313,10 @@ def wifi_connect():
         sta_if.active(True)
         sta_if.connect(SSID, SSID_PASSWORD)
         while not sta_if.isconnected():
-            print(f"Attemp {counter} to connect to {SSID}...")
+            print(f"[main] Attemp {counter} to connect to {SSID}...")
             utime.sleep(1)
             counter += 1
-    print(f"Connected, network config: {sta_if.ifconfig()}")
+    print(f"[main] Connected, network config: {sta_if.ifconfig()}")
 
 # TODO: Use second core: https://github.com/raspberrypi/pico-micropython-examples/blob/master/multicore/multicore.py
 def led_thread():
@@ -385,7 +385,7 @@ async def nfc_reader_task(reader):
     global filament_status1
 
     print("")
-    print("Reader ready")
+    print("[main] Reader task ready")
     print("")
 
     while True:
@@ -394,16 +394,16 @@ async def nfc_reader_task(reader):
             (uuid, tag_data) = slot.readTag()
             if uuid is not None and tag_data is not None:
                 if slot.isNewTag():
-                    print(f"{slot.slot_index} : {tag_data}")
+                    print(f"[main] {slot.slot_index} : {tag_data}")
                     #try:
                     #    data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
                     #    if data.status_code == 200:
-                    #        print("OK")
+                    #        print("[main] OK")
                     #    else:
-                    #        print(f"AMS set caused {data.status_code}")
+                    #        print(f"[main] AMS set caused {data.status_code}")
                     #        # TODO: LED indication
                     #except OSError as e:
-                    #    print(f"Request caused exception: {e}")
+                    #    print(f"[main] Request caused exception: {e}")
             slot.setGreenLed(False)
         await asyncio.sleep(0.050)
 
@@ -439,4 +439,4 @@ if __name__ == "__main__":
         asyncio.run(main())  # Run the main asynchronous function
     finally:
         asyncio.new_event_loop() #Create a new event loop
-    print("Exited")
+    print("[main] Exited")

@@ -13,7 +13,7 @@ class Slot:
         self.slot_index = slot_index
         self.tag = FilamentTag(bus, rst, cs)
         if self.tag.sw_version() == 0:
-            print("Error initializing tag reader")
+            print("[slot] Error initializing tag reader")
             self.green_led_state = LEDState.CRITICAL_ERROR
             self.red_led_state = LEDState.CRITICAL_ERROR
         else:
@@ -21,7 +21,7 @@ class Slot:
             self.red_led_state = LEDState.OFF
         self.previous_uuid: str|None = None
         self.current_uuid: str|None = None
-        print(f"New slot, rst:{rst} cs:{cs}")
+        print(f"[slot] Slot {self.slot_index}, rst:{rst} cs:{cs}")
         self.green_led = Pin(green_led, Pin.OPEN_DRAIN)
         self.green_led.high()
         if red_led:

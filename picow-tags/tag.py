@@ -36,13 +36,13 @@ class FilamentTag(MFRC522):
         try:
             end_index: int = parts.index("END")
         except ValueError:
-            return err, ""
+            return err, None
         parts = parts[:end_index+1]
         #print(parts)
         if parts[0] == "FLMNT" and parts[-1] == "END":
             return err, parts
         else:
-            return err, ""
+            return err, None
 
     def readTag(self, num_retries: int = 1) -> list[int, str|None, str|None]:
         """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
@@ -59,7 +59,7 @@ class FilamentTag(MFRC522):
                 if stat == self.OK and uid != self.previous_uuid:
                     self.previous_uuid = uid
                     uid_str = hex(int.from_bytes(bytes(uid), "little", False)).lower()
-                    print(f"Card detected {uid_str}")
+                    print(f"[tag ] Tag detected {uid_str}")
                     # TODO: Handle unformatted tags
                     # TODO: Handle tag removal
                     # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
@@ -69,14 +69,17 @@ class FilamentTag(MFRC522):
                         self.previous_uuid = b""
                         continue
                         #return (err, None, None)
-                    if tag_data is not None:
-                        #print(f"Found tag: {tag_data}")
-                        return (self.OK, uid_str, tag_data)
-                    return (self.OK, uid_str, None)  # Unformatted tag
+                    if False:
+                        if tag_data is None:
+                            print("[tag ] Found unformatted tag")
+                        else:
+                            print(f"[tag ] Found tag: {tag_data}")
+                        #return (self.OK, uid_str, tag_data)
+                    return (self.OK, uid_str, tag_data)
 
                     #data = "FLMNT/v1/Kalle Kula/0001/Polyterra/PLA/Crimson Red/ff0000ff/220/50/END/"
                     #err = self.writeTag(data)
-                    #print(f"Write error:{err}")
+                    #print(f"[tag ] Write error:{err}")
             # TODO: Sleep here for scheduling?
             #await asyncio.sleep(0.050)
 
@@ -88,11 +91,11 @@ class FilamentTag(MFRC522):
             tag_data += b"\x00"
         if len(tag_data) > self.max_size:
             return MFRC522.ERR
-        print(f"Writing {data}")
+        print(f"[tag ] Writing {data}")
         for block in range(0, math.ceil(len(tag) / self.block_size)):
             chunk = tag_data[self.block_size * block: self.block_size * (block + 1)]
             chunk += b"." * (16 - len(chunk))
-            #print(f"{block} {chunk}")
+            #print(f"[tag ] {block} {chunk}")
             err = self.write(self.start_block + block, chunk)
             if err != MFRC522.OK:
                 return err
