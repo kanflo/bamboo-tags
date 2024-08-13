@@ -35,14 +35,23 @@ class FilamentTag(MFRC522):
     tag_sector_start = 1
     tag_block_start = 0
 
-    def __init__(self, bus: SPIBus, rst: int, cs: int):
+    TAG_ERROR: int = -1 # Reader returned error
+    OLD: int = 0   # Read successful, old tag
+    NEW: int = 1  # Read successful, new tag
+    UNFORMATTED: int = 2  # Read successful, unformatted tag
+    REMOVED: int = 3  # Tag removed
+    NONE: int = 4  # No tag found
+
+    def __init__(self, bus: SPIBus, rst: int, cs: int, slot_index: int):
         super().__init__(bus, rst, cs)
         self.start_block: int = 4
         self.burst_size: int = 4
         self.block_size: int = 4
         self.block_count: int = 0x2c
         self.max_size: int = self.block_size * self.block_count
-        self.previous_uuid: bytes = b""
+        self.previous_uuid_str: str|None = None
+        self.previous_tag_data: str|None = None
+        self.slot_index: int = slot_index
 
 
     def readTagData(self) -> list[int, list[str]|None]:
@@ -82,37 +91,52 @@ class FilamentTag(MFRC522):
         # TODO: read_attempts should be a parameter
         for _ in range(num_retries):
             self.init()
-            (stat, tag_type) = self.request(self.REQIDL)
-            if stat == self.OK:
-                (stat, uid) = self.SelectTagSN()
-                if stat == self.OK and uid != self.previous_uuid:
-                    self.previous_uuid = uid
+            (request_stat, tag_type) = self.request(self.REQIDL)
+            if request_stat == self.OK:
+                (select_stat, uid) = self.SelectTagSN()
+                if select_stat != self.OK:
+                    print(f"[tag{self.slot_index}] Select status: {select_stat}")
+                else:
                     uid_str = hex(int.from_bytes(bytes(uid), "little", False)).lower()
-                    print(f"[tag ] Tag detected {uid_str}")
-                    # TODO: Handle unformatted tags
-                    # TODO: Handle tag removal
-                    # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
-                    err, tag_data = self.readTagData()
-                    #print(f"Read status: {err}")
-                    if err == self.ERR:
-                        self.previous_uuid = b""
-                        continue
-                        #return (err, None, None)
-                    if False:
-                        if tag_data is None:
-                            print("[tag ] Found unformatted tag")
-                        else:
-                            print(f"[tag ] Found tag: {tag_data}")
-                        #return (self.OK, uid_str, tag_data)
-                    return (self.OK, uid_str, tag_data)
+                    if uid_str == self.previous_uuid_str:
+                        return (self.OLD, self.previous_uuid_str, self.previous_tag_data)
+                    else:
+                        self.previous_uuid_str = uid_str
+                        print(f"[tag{self.slot_index}] Tag detected {uid_str}")
+                        # TODO: Handle unformatted tags
+                        # TODO: Handle tag removal
+                        # TODO: Handle tag read "debounce" where a placed tag suddenly gets read again
+                        err, tag_data = self.readTagData()
+                        #print(f"Read status: {err}")
+                        if err == self.ERR:
+                            self.previous_uuid_str = None
+                            self.previous_tag_data = None
+                            continue
+                            #return (err, None, None)
+                        if True:
+                            if tag_data is None:
+                                tag_status = self.UNFORMATTED
+                                #print("[tag{self.slot_index}] Found unformatted tag")
+                            else:
+                                tag_status = self.NEW
+                                #print(f"[tag{self.slot_index}] Found tag: {tag_data}")
+                            #return (self.OK, uid_str, tag_data)
+                        self.previous_tag_data = tag_data
+                        return (tag_status, uid_str, tag_data)
 
                     #data = "FLMNT/v1/Kalle Kula/0001/Polyterra/PLA/Crimson Red/ff0000ff/220/50/END/"
                     #err = self.writeTag(data)
-                    #print(f"[tag ] Write error:{err}")
+                    #print(f"[tag{self.slot_index}] Write error:{err}")
             # TODO: Sleep here for scheduling?
             #await asyncio.sleep(0.050)
 
-        return(stat, None, None)
+        if self.previous_uuid_str is not None:
+            print(f"[tag{self.slot_index}] Tag {self.previous_uuid_str} removed")
+            self.previous_uuid_str = None
+            self.previous_tag_data = None
+            return(self.REMOVED, None, None)
+        else:
+            return(self.NONE, None, None)
 
     def writeTag(self, data: str) -> int:
         # TODO: Tag data should not contain the start and end markers
@@ -122,11 +146,11 @@ class FilamentTag(MFRC522):
             tag_data += b"\x00"
         if len(tag_data) > self.max_size:
             return MFRC522.ERR
-        print(f"[tag ] Writing {data}")
+        print(f"[tag{self.slot_index}] Writing {data}")
         for block in range(0, math.ceil(len(tag) / self.block_size)):
             chunk = tag_data[self.block_size * block: self.block_size * (block + 1)]
             chunk += b"." * (16 - len(chunk))
-            #print(f"[tag ] {block} {chunk}")
+            #print(f"[tag{self.slot_index}] {block} {chunk}")
             err = self.write(self.start_block + block, chunk)
             if err != MFRC522.OK:
                 return err

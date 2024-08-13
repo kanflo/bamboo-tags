@@ -391,20 +391,39 @@ async def nfc_reader_task(reader):
     while True:
         for slot in slots:
             slot.setGreenLed(True)
-            (uuid, tag_data) = slot.readTag()
-            if uuid is not None and tag_data is not None:
-                if slot.isNewTag():
-                    print(f"[main] {slot.slot_index} : {tag_data}")
-                    #try:
-                    #    data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
-                    #    if data.status_code == 200:
-                    #        print("[main] OK")
-                    #    else:
-                    #        print(f"[main] AMS set caused {data.status_code}")
-                    #        # TODO: LED indication
-                    #except OSError as e:
-                    #    print(f"[main] Request caused exception: {e}")
-            slot.setGreenLed(False)
+            (tag_status, uuid, tag_data) = slot.readTag()
+            if tag_status == slot.tag.TAG_ERROR:
+                print(f"[main] Read {slot.slot_index} : Tag read error")
+            elif tag_status == slot.tag.NONE:
+                #print(f"[main] Read {slot.slot_index} : No tag found")
+                pass
+            elif tag_status == slot.tag.OLD:
+                #print(f"[main] Read {slot.slot_index} : Same old tag found")
+                pass
+            elif tag_status == slot.tag.NEW:
+                print(f"[main] slot{slot.slot_index} : New tag {uuid} {tag_data}")
+            elif tag_status == slot.tag.UNFORMATTED:
+                print(f"[main] slot{slot.slot_index} : New unformatted tag {uuid}")
+            elif tag_status == slot.tag.REMOVED:
+                print(f"[main] slot{slot.slot_index} : Removed tag")
+            else:
+                print(f"[main] slot{slot.slot_index} : Unknown read status {tag_status}")
+#            if uuid is not None:
+#                if slot.isNewTag():
+#                    if tag_data is None:
+#                        print(f"[main] {slot.slot_index} : New unformatted tag {uuid}")
+#                    else:
+#                        print(f"[main] {slot.slot_index} : New tag {uuid} {tag_data}")
+                        #try:
+                        #    data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
+                        #    if data.status_code == 200:
+                        #        print("[main] OK")
+                        #    else:
+                        #        print(f"[main] AMS set caused {data.status_code}")
+                        #        # TODO: LED indication
+                        #except OSError as e:
+                        #    print(f"[main] Request caused exception: {e}")
+                slot.setGreenLed(False)
         await asyncio.sleep(0.050)
 
 
@@ -440,3 +459,5 @@ if __name__ == "__main__":
     finally:
         asyncio.new_event_loop() #Create a new event loop
     print("[main] Exited")
+
+

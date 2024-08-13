@@ -11,9 +11,9 @@ LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4, FLASH_ALTERNATE=5, CRIT
 class Slot:
     def __init__(self, slot_index: int, bus: SPIBus, rst: int, cs: int, green_led: int|None = None, red_led: int|None = None):
         self.slot_index = slot_index
-        self.tag = FilamentTag(bus, rst, cs)
+        self.tag = FilamentTag(bus, rst, cs, slot_index)
         if self.tag.sw_version() == 0:
-            print("[slot] Error initializing tag reader")
+            print("[slot] Error initializing tag reader in slot {self.slot_index}")
             self.green_led_state = LEDState.CRITICAL_ERROR
             self.red_led_state = LEDState.CRITICAL_ERROR
         else:
@@ -30,17 +30,19 @@ class Slot:
         else:
             self.red_led = None
 
-    def readTag(self): # -> Union[str|None, str|None]:
+    def readTag(self): # -> Union[int, str|None, str|None]:
         """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
 
         Returns:
-            Union[str|None, str|None]: _description_
+            Union[int, str|None, str|None]: _description_
         """
+        #if self.previous_uuid != self.current_uuid:
+        #    print(f"[slot] N {self.slot_index} {self.current_uuid} -> {self.previous_uuid}")
         self.previous_uuid = self.current_uuid
         # Sometimes reads fail so we make a few attempts before determining
         # the tag was removed from the reader.
-        (stat, uuid, tag_data) = self.tag.readTag(2 if self.current_uuid is None else 3)
-        if stat == self.tag.OK:
+        (tag_status, uuid, tag_data) = self.tag.readTag(1 if self.current_uuid is None else 3)
+        if tag_status != self.tag.OK:
             if tag_data is None:
                 self.setGreenState(LEDState.FLASH_ALTERNATE)
                 self.setRedState(LEDState.FLASH_ALTERNATE)
@@ -50,8 +52,10 @@ class Slot:
         else:
             self.setGreenState(LEDState.OFF)
             self.setRedState(LEDState.FLASH_SLOW)
+        #if uuid != self.current_uuid:
+        #    print(f"[slot] O {self.slot_index} {uuid} -> {self.current_uuid}")
         self.current_uuid = uuid
-        return (uuid, tag_data)
+        return (tag_status, uuid, tag_data)
 
     def isNewTag(self) -> bool:
         """Return True if the current read tag is a different one than the previous read
@@ -83,3 +87,4 @@ class Slot:
 
     def getRedState(self) -> LEDState:
         return self.red_led_state
+
