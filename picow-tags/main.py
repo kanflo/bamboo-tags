@@ -69,6 +69,8 @@ cs4_pin: int = 10
 led_green4: int = 6
 
 
+REST_SERVER_PORT: int = 31313
+
 # Currently not used
 html = """<!DOCTYPE html>
 <html lang="en">
@@ -109,7 +111,7 @@ html = """<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <h1>Raspberry Pi Pico Web Server</h1>
+  <h1>Bamboo Tags</h1>
   <p>%s</p>
   <p>
     <a href="/led/on"><button class="button1">LED On</button></a>
@@ -126,6 +128,7 @@ html = """<!DOCTYPE html>
 
 
 class RestServer:
+    """A REST server running on port 31313"""
     def __init__(self, slots: list[Slot]):
         self._slots = slots
         self._lock = asyncio.Lock()
@@ -133,18 +136,18 @@ class RestServer:
     def handle_default_request(self) -> tuple[int, str, str]:
         global filament_status1
         body: str = "<h1>Status</h1>\n"
-        body += "<b>Green LEDs</b><br>\n"
-        for i in range(slot_count):
-            body += f"{i+1} : "
-            state = green_states[0]
-            if state == LEDState.ON:
-                body += "on"
-            elif state == LEDState.OFF:
-                body += "off"
-            elif state == LEDState.BLINK_SLOW:
-                body += "blink slow"
-            elif state == LEDState.BLINK_FAST:
-                body += "blink fast"
+#        body += "<b>Green LEDs</b><br>\n"
+        for slot in slots:
+            body += f"{slot.slot_index} : {slot.current_uuid}  {slot.tag_data}  errors:{slot.getErrorCounter()}, {slot.getGreenState()} {slot.getRedState()}"
+#            state = green_states[0]
+#            if state == LEDState.ON:
+#                body += "on"
+#            elif state == LEDState.OFF:
+#                body += "off"
+#            elif state == LEDState.BLINK_SLOW:
+#                body += "blink slow"
+#            elif state == LEDState.BLINK_FAST:
+#                body += "blink fast"
             body += "<br>\n"
 
         return (200, "OK", body)
@@ -170,13 +173,13 @@ class RestServer:
                 state = LEDState.FLASH_FAST
             if state is None:
                 return (404, "Illegal LED state")
-            elif index < 0 or index >= slot_count:
+            elif index < 0 or index >= len(slots):
                 return (404, "Illegal LED index")
             else:
                 if color == "green":
-                    green_states[index] = state
+                    slots[index].setGreenState(state)
                 elif color == "red":
-                    red_states[index] = state
+                    slots[index].setRedState(state)
                 else:
                     return (404, "Illegal LED color")
             return (200, "OK")
@@ -266,7 +269,7 @@ class RestServer:
 
 
 # https://forum.micropython.org/viewtopic.php?t=3076
-_hextobyte_cache = None
+_hextobyte_cache: dict = None
 def unquote(string):
     """unquote("abc%20def") -> b"abc def"."""
     global _hextobyte_cache
@@ -312,14 +315,18 @@ def wifi_connect():
     if not sta_if.isconnected():
         sta_if.active(True)
         sta_if.connect(SSID, SSID_PASSWORD)
+        slots[counter % len(slots)].setGreenLed(True)
         while not sta_if.isconnected():
             print(f"[main] Attemp {counter} to connect to {SSID}...")
-            utime.sleep(1)
+            slots[counter % len(slots)].setGreenLed(True)
+            utime.sleep(0.25)
+            slots[counter % len(slots)].setGreenLed(False)
             counter += 1
     print(f"[main] Connected, network config: {sta_if.ifconfig()}")
 
 # TODO: Use second core: https://github.com/raspberrypi/pico-micropython-examples/blob/master/multicore/multicore.py
 def led_thread():
+    print("LED thread running")
     while True:
         for slot in slots:
             state: LEDState = slot.getGreenState()
@@ -352,6 +359,7 @@ def led_thread():
 
 
 async def led_task():
+    print("[led ] LED task running")
     while True:
         for slot in slots:
             state: LEDState = slot.getGreenState()
@@ -390,7 +398,7 @@ async def nfc_reader_task(reader):
 
     while True:
         for slot in slots:
-            slot.setGreenLed(True)
+            #slot.setGreenLed(True)
             (tag_status, uuid, tag_data) = slot.readTag()
             if tag_status == slot.tag.TAG_ERROR:
                 print(f"[main] Read {slot.slot_index} : Tag read error")
@@ -402,10 +410,16 @@ async def nfc_reader_task(reader):
                 pass
             elif tag_status == slot.tag.NEW:
                 print(f"[main] slot{slot.slot_index} : New tag {uuid} {tag_data}")
+                slot.setGreenState(LEDState.FLASH_SLOW)
+                slot.setRedState(LEDState.OFF)
             elif tag_status == slot.tag.UNFORMATTED:
                 print(f"[main] slot{slot.slot_index} : New unformatted tag {uuid}")
+                slot.setGreenState(LEDState.FLASH_FAST)
+                slot.setRedState(LEDState.OFF)
             elif tag_status == slot.tag.REMOVED:
                 print(f"[main] slot{slot.slot_index} : Removed tag")
+                slot.setGreenState(LEDState.OFF)
+                slot.setRedState(LEDState.OFF)
             else:
                 print(f"[main] slot{slot.slot_index} : Unknown read status {tag_status}")
 #            if uuid is not None:
@@ -423,28 +437,29 @@ async def nfc_reader_task(reader):
                         #        # TODO: LED indication
                         #except OSError as e:
                         #    print(f"[main] Request caused exception: {e}")
-                slot.setGreenLed(False)
+                #slot.setGreenLed(False)
         await asyncio.sleep(0.050)
 
 
 async def main():
-    wifi_connect()
-
     spi: SPIBus = SPIBus(sck_pin, mosi_pin, miso_pin)
     slots.append(Slot(1, spi, rst_pin, cs1_pin, led_green1))
     slots.append(Slot(2, spi, rst_pin, cs2_pin, led_green2))
     slots.append(Slot(3, spi, rst_pin, cs3_pin, led_green3))
     slots.append(Slot(4, spi, rst_pin, cs4_pin, led_green4))
+
+    wifi_connect()
+
     ctx = RestServer(slots)
 
-    #if True:
-    #    asyncio.create_task(led_task())
-    #else:
-    #    # Not possible to halt the board if starting a thread.
-    #    new_thread = _thread.start_new_thread(led_thread, ())
+    if True:
+        asyncio.create_task(led_task())
+    else:
+        # Not possible to halt the board if starting a thread.
+        new_thread = _thread.start_new_thread(led_thread, ())
 
     asyncio.create_task(nfc_reader_task(slots))
-    asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", 31313))
+    asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", REST_SERVER_PORT))
 
     while True:  # Loop to continuously check Wi-Fi connection
         #if not wlan.isconnected():  # If not connected to Wi-Fi

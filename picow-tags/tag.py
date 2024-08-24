@@ -52,6 +52,7 @@ class FilamentTag(MFRC522):
         self.previous_uuid_str: str|None = None
         self.previous_tag_data: str|None = None
         self.slot_index: int = slot_index
+        self.error_counter: int = 0
 
 
     def readTagData(self) -> list[int, list[str]|None]:
@@ -60,7 +61,8 @@ class FilamentTag(MFRC522):
         for block in range(self.start_block, self.block_count - 1 - self.burst_size, self.burst_size):
             err, data = self.read(block)
             if err != MFRC522.OK:
-                  return err, None
+                self.error_counter += 1
+                return err, None
             temp = ""
             if data is not None:
                 for x in data:
@@ -77,6 +79,7 @@ class FilamentTag(MFRC522):
         parts = parts[:end_index+1]
         print(tag)
         #print(parts)
+        # TODO: Check CRC
         if parts[0] == "FLMNT" and parts[-1] == "END":
             return err, parts
         else:
@@ -96,6 +99,7 @@ class FilamentTag(MFRC522):
                 (select_stat, uid) = self.SelectTagSN()
                 if select_stat != self.OK:
                     print(f"[tag{self.slot_index}] Select status: {select_stat}")
+                    self.error_counter += 1
                 else:
                     uid_str = hex(int.from_bytes(bytes(uid), "little", False)).lower()
                     if uid_str == self.previous_uuid_str:
@@ -155,3 +159,8 @@ class FilamentTag(MFRC522):
             if err != MFRC522.OK:
                 return err
         return MFRC522.OK
+    
+    def getErrorCounter(self) -> int:
+        return self.error_counter
+
+
