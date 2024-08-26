@@ -1,6 +1,8 @@
 import math
 #from typing import Union
 from mfrc522 import MFRC522, SPIBus
+import binascii
+import hashlib
 
 
 """
@@ -18,17 +20,19 @@ The FLMNT and END markers are used to find the filament data
 <rgba color> : Color in hex, plain red would as you might guess FF0000FF
 <temperature> : Filament integer temperature in degrees Centigrade, optional
 <bed temperature> : Bed integer temperature in degrees Centigrade, optional
-<hash> The lower 8 characters of the MD5 sum of all data between FLMNT and the bed temperature slash. Makes sure we don't get any read errors and use PETG settings for a PLA print (try it, it's a great learning experience)
+<hash> The lower 8 characters of the MD5 sum of all data between FLMNT/ and the bed temperature. Makes sure we don't get any read errors and use PETG settings for a PLA print (try it, it's a great learning experience)
 
 or perhaps an example:
 
-FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/5764f547/END/
+FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/ec0066ab/END/
 
 and to make sure there are no ambiguities regarding the hash calculation:
 
->>> import hashlib
->>> print(hashlib.md5("/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/".encode("utf-8")).hexdigest()[-8:])
-5764f547
+>>> tag = "v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50"
+>>> hasher = hashlib.sha1()
+>>> hasher.update(tag.encode("utf-8"))
+>>> binascii.hexlify(hasher.digest()).decode("utf-8")[-8:]
+'ec0066ab'
 """
 
 class FilamentTag(MFRC522):
@@ -79,14 +83,14 @@ class FilamentTag(MFRC522):
         parts = parts[:end_index+1]
         print(tag)
         #print(parts)
-        # TODO: Check CRC
+        # TODO: Calculate and check CRC
         if parts[0] == "FLMNT" and parts[-1] == "END":
             return err, parts
         else:
             return err, None
 
     def readTag(self, num_retries: int = 1) -> list[int, str|None, str|None]:
-        """Read tag and if found return uuid and tag data or uuid and None if tag is unwritten
+        """Read tag and if found return uuid and tag data or if tag is unwritten return uuid and None
 
         Returns:
             list[int, str|None, str|None]: Error code
@@ -128,9 +132,6 @@ class FilamentTag(MFRC522):
                         self.previous_tag_data = tag_data
                         return (tag_status, uid_str, tag_data)
 
-                    #data = "FLMNT/v1/Kalle Kula/0001/Polyterra/PLA/Crimson Red/ff0000ff/220/50/END/"
-                    #err = self.writeTag(data)
-                    #print(f"[tag{self.slot_index}] Write error:{err}")
             # TODO: Sleep here for scheduling?
             #await asyncio.sleep(0.050)
 
@@ -143,24 +144,29 @@ class FilamentTag(MFRC522):
             return(self.NONE, None, None)
 
     def writeTag(self, data: str) -> int:
-        # TODO: Tag data should not contain the start and end markers
-        # TODO: Calculate hash
-        tag_data: bytes = data.encode("utf-8")
-        if tag_data[-1] != 0:
-            tag_data += b"\x00"
-        if len(tag_data) > self.max_size:
+        """Write tag data, eg. 'v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50' """
+        hasher = hashlib.sha1()
+        hasher.update(data.encode("utf-8"))
+        hash_str: str = binascii.hexlify(hasher.digest()).decode("utf-8")[-8:]
+        tag_data: str = f"FLMNT/{data}/{hash_str}/END/"
+        tag_bytes: bytes = tag_data.encode("utf-8")
+        if tag_bytes[-1] != 0:
+            tag_bytes += b"\x00"
+        if len(tag_bytes) > self.max_size:
             return MFRC522.ERR
-        print(f"[tag{self.slot_index}] Writing {data}")
-        for block in range(0, math.ceil(len(tag) / self.block_size)):
-            chunk = tag_data[self.block_size * block: self.block_size * (block + 1)]
+        print(f"[tag{self.slot_index}] Writing {tag_bytes}")
+        for block in range(0, math.ceil(len(tag_bytes) / self.block_size)):
+            chunk = tag_bytes[self.block_size * block: self.block_size * (block + 1)]
             chunk += b"." * (16 - len(chunk))
             #print(f"[tag{self.slot_index}] {block} {chunk}")
             err = self.write(self.start_block + block, chunk)
             if err != MFRC522.OK:
                 return err
         return MFRC522.OK
-    
+
+    def flush(self):
+        self.previous_uuid_str = None
+        self.previous_tag_data = None
+
     def getErrorCounter(self) -> int:
         return self.error_counter
-
-

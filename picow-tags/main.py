@@ -4,11 +4,14 @@
 # - micropython-typing
 
 # Replace the following with your WIFI Credentials
-SSID = "<wifi ssid>"
-SSID_PASSWORD = "<wifi password>"
-MQTT_BROKER = "192.0.2.100"
-FILAMENT_SERVER = "192.0.2.138:31313"
+SSID: str = "<wifi ssid>"
+SSID_PASSWORD: str = "<wifi password>"
+MQTT_BROKER: str = "192.0.2.100"
+FILAMENT_SERVER: str = "192.0.2.138:31313"
 
+# TODO: Current HW implementation causes LEDs to starve the readers :D
+NO_LEDS: bool = True
+DEBUGGABLE_LED_TASK: bool = True
 
 # cs1   GP13 (pin 17)   yellow
 # sck   GP18 (pin 24)   white
@@ -24,9 +27,9 @@ Server is on port 31313:
 
 curl -v "http://192.0.2.146:31313/led/green/1/on"
 
-curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FCrimson%20Red%2Fff0000ff%2F220%2F50%2FEND%2F"
+curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FGFL99%2FCrimson%20Red%2Fff0000ff%2F220%2F50%2FEND%2F"
 
-curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FPLA%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
+curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FGFL99%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
 """
 
 import utime
@@ -43,6 +46,7 @@ import _thread
 from Url_encode import url_encode
 
 from mfrc522 import SPIBus
+from tag import FilamentTag
 from slot import Slot, LEDState
 
 url = url_encode()
@@ -71,7 +75,10 @@ led_green4: int = 6
 
 REST_SERVER_PORT: int = 31313
 
-# Currently not used
+supported_tag_versions: list[str] = ["v1"]
+
+
+# TODO: Currently not used
 html = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -134,7 +141,6 @@ class RestServer:
         self._lock = asyncio.Lock()
 
     def handle_default_request(self) -> tuple[int, str, str]:
-        global filament_status1
         body: str = "<h1>Status</h1>\n"
 #        body += "<b>Green LEDs</b><br>\n"
         for slot in slots:
@@ -186,14 +192,22 @@ class RestServer:
 
     def handle_write_tag_request(self, resources: list[str]) -> tuple[int, str]:
         # GET /writetag/<slot index>/<data>
-        index = int(resources[0]) - 1
+        index: int = int(resources[0]) - 1
         if index < 0:
             return (404, "Slot index starts at 1")
-        data = resources[1]
-        data = unquote(data).decode("utf-8")
-        res = self._reader.writeTag(data)
-        print(f"[main] Write tag, slot {index} data '{data}' res {res}")
-        if res == MFRC522.OK:
+        if index >= len(slots):
+            return (404, f"Illegal slot index {index}")
+        data: bytes = resources[1]
+        data: str = unquote(data).decode("utf-8")
+        parts: list[str] = data.split("/")
+        if len(parts) != 9:
+            return (403, f"Bad tag format {data}")
+        if parts[0] not in supported_tag_versions:
+            return (403, f"Unsupported tag version {parts[0]}")
+        res = slots[index].writeTag(data)
+        print(f"[srv ] Write tag, slot {index} data '{data}' res {res}")
+        if res == FilamentTag.OK:
+            slots[index].flushTag()
             return (200, "OK")
         else:
             return (503, "Tag write failed")
@@ -213,7 +227,7 @@ class RestServer:
         """
         request = request_line.decode("utf-8").rstrip()
         request_parts: list[str] = request.split(" ")
-        print(f"[main] Request : '{request_parts}'")
+        print(f"[req ] Request : '{request_parts}'")
         if len(request_parts) < 3:
             return (400, "Illegal request", None)
         elif request_parts[0] != "GET":
@@ -226,9 +240,7 @@ class RestServer:
 
 
     async def handle_client(self, reader, writer):
-        global filament_status1
-
-        print("[main] Client connected")  # Print message when client is connected
+        print("[req ] Client connected")  # Print message when client is connected
         request_line = await reader.readline()  # Read the HTTP request line
         # Skip HTTP request headers
         while await reader.readline() != b"\r\n":
@@ -256,16 +268,16 @@ class RestServer:
             response = f"Server error: {e}"
 
         if code == 200:
-            print(f"[main] <<OK, {code}, {response}>>")
+            print(f"[req ] <<OK, {code}, {response}>>")
         else:
-            print(f"[main] <<NOK, {code}, {response}>>")
+            print(f"[req ] <<NOK, {code}, {response}>>")
         writer.write(f"HTTP/1.0 {code} {response}\r\nContent-type: text/html\r\n\r\n")
         if len(body) > 0:
             writer.write(body)
 
         await writer.drain()     # Drain the writer buffer
         await writer.wait_closed()  # Wait until writer is closed
-        print("[main] Client disconnected")  # Print message when client is disconnected
+        print("[req ] Client disconnected")  # Print message when client is disconnected
 
 
 # https://forum.micropython.org/viewtopic.php?t=3076
@@ -317,16 +329,16 @@ def wifi_connect():
         sta_if.connect(SSID, SSID_PASSWORD)
         slots[counter % len(slots)].setGreenLed(True)
         while not sta_if.isconnected():
-            print(f"[main] Attemp {counter} to connect to {SSID}...")
+            print(f"[wifi] Attemp {counter} to connect to {SSID}...")
             slots[counter % len(slots)].setGreenLed(True)
             utime.sleep(0.25)
             slots[counter % len(slots)].setGreenLed(False)
             counter += 1
-    print(f"[main] Connected, network config: {sta_if.ifconfig()}")
+    print(f"[wifi] Connected, network config: {sta_if.ifconfig()}")
 
 # TODO: Use second core: https://github.com/raspberrypi/pico-micropython-examples/blob/master/multicore/multicore.py
 def led_thread():
-    print("LED thread running")
+    print("[led ] LED thread running")
     while True:
         for slot in slots:
             state: LEDState = slot.getGreenState()
@@ -390,10 +402,8 @@ async def led_task():
         await asyncio.sleep(0.25)
 
 async def nfc_reader_task(reader):
-    global filament_status1
-
     print("")
-    print("[main] Reader task ready")
+    print("[nfc ] Reader task ready")
     print("")
 
     while True:
@@ -401,42 +411,42 @@ async def nfc_reader_task(reader):
             #slot.setGreenLed(True)
             (tag_status, uuid, tag_data) = slot.readTag()
             if tag_status == slot.tag.TAG_ERROR:
-                print(f"[main] Read {slot.slot_index} : Tag read error")
+                print(f"[nfc ] Read {slot.slot_index} : Tag read error")
             elif tag_status == slot.tag.NONE:
-                #print(f"[main] Read {slot.slot_index} : No tag found")
+                #print(f"[nfc ] Read {slot.slot_index} : No tag found")
                 pass
             elif tag_status == slot.tag.OLD:
-                #print(f"[main] Read {slot.slot_index} : Same old tag found")
+                #print(f"[nfc ] Read {slot.slot_index} : Same old tag found")
                 pass
             elif tag_status == slot.tag.NEW:
-                print(f"[main] slot{slot.slot_index} : New tag {uuid} {tag_data}")
+                print(f"[nfc ] slot{slot.slot_index} : New tag {uuid} {tag_data}")
                 slot.setGreenState(LEDState.FLASH_SLOW)
                 slot.setRedState(LEDState.OFF)
             elif tag_status == slot.tag.UNFORMATTED:
-                print(f"[main] slot{slot.slot_index} : New unformatted tag {uuid}")
+                print(f"[nfc ] slot{slot.slot_index} : New unformatted tag {uuid}")
                 slot.setGreenState(LEDState.FLASH_FAST)
                 slot.setRedState(LEDState.OFF)
             elif tag_status == slot.tag.REMOVED:
-                print(f"[main] slot{slot.slot_index} : Removed tag")
+                print(f"[nfc ] slot{slot.slot_index} : Removed tag")
                 slot.setGreenState(LEDState.OFF)
                 slot.setRedState(LEDState.OFF)
             else:
-                print(f"[main] slot{slot.slot_index} : Unknown read status {tag_status}")
+                print(f"[nfc ] slot{slot.slot_index} : Unknown read status {tag_status}")
 #            if uuid is not None:
 #                if slot.isNewTag():
 #                    if tag_data is None:
-#                        print(f"[main] {slot.slot_index} : New unformatted tag {uuid}")
+#                        print(f"[nfc ] {slot.slot_index} : New unformatted tag {uuid}")
 #                    else:
-#                        print(f"[main] {slot.slot_index} : New tag {uuid} {tag_data}")
+#                        print(f"[nfc ] {slot.slot_index} : New tag {uuid} {tag_data}")
                         #try:
                         #    data = requests.get(f"http://{FILAMENT_SERVER}/ams/slot/0?tag_id={url.encode(uuid)}&tag_data={url.encode('/'.join(tag_data))}")
                         #    if data.status_code == 200:
-                        #        print("[main] OK")
+                        #        print("[nfc ] OK")
                         #    else:
-                        #        print(f"[main] AMS set caused {data.status_code}")
+                        #        print(f"[nfc ] AMS set caused {data.status_code}")
                         #        # TODO: LED indication
                         #except OSError as e:
-                        #    print(f"[main] Request caused exception: {e}")
+                        #    print(f"[nfc ] Request caused exception: {e}")
                 #slot.setGreenLed(False)
         await asyncio.sleep(0.050)
 
@@ -452,11 +462,12 @@ async def main():
 
     ctx = RestServer(slots)
 
-    if True:
-        asyncio.create_task(led_task())
-    else:
-        # Not possible to halt the board if starting a thread.
-        new_thread = _thread.start_new_thread(led_thread, ())
+    if not NO_LEDS:
+        if DEBUGGABLE_LED_TASK:
+            asyncio.create_task(led_task())
+        else:
+            # Not possible to halt the board if starting a thread.
+            new_thread = _thread.start_new_thread(led_thread, ())
 
     asyncio.create_task(nfc_reader_task(slots))
     asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", REST_SERVER_PORT))
@@ -472,7 +483,5 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())  # Run the main asynchronous function
     finally:
-        asyncio.new_event_loop() #Create a new event loop
+        asyncio.new_event_loop() # Create a new event loop
     print("[main] Exited")
-
-

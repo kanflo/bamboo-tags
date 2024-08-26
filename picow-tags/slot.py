@@ -11,9 +11,10 @@ LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4, FLASH_ALTERNATE=5, CRIT
 class Slot:
     def __init__(self, slot_index: int, bus: SPIBus, rst: int, cs: int, green_led: int|None = None, red_led: int|None = None):
         self.slot_index = slot_index
+        self.tag_data: str|None = None
         self.tag = FilamentTag(bus, rst, cs, slot_index)
         if self.tag.sw_version() == 0:
-            print("[slot] Error initializing tag reader in slot {self.slot_index}")
+            print(f"[slt{self.slot_index} Error initializing tag reader in slot {self.slot_index}")
             self.green_led_state = LEDState.CRITICAL_ERROR
             self.red_led_state = LEDState.CRITICAL_ERROR
         else:
@@ -21,7 +22,7 @@ class Slot:
             self.red_led_state = LEDState.OFF
         self.previous_uuid: str|None = None
         self.current_uuid: str|None = None
-        print(f"[slot] Slot {self.slot_index}, rst:{rst} cs:{cs}")
+        print(f"[slt{self.slot_index} Slot {self.slot_index}, rst:{rst} cs:{cs}")
         self.green_led = Pin(green_led, Pin.OPEN_DRAIN)
         self.green_led.high()
         if red_led:
@@ -42,19 +43,23 @@ class Slot:
         # Sometimes reads fail so we make a few attempts before determining
         # the tag was removed from the reader.
         (tag_status, uuid, tag_data) = self.tag.readTag(1 if self.current_uuid is None else 3)
-        if tag_status != self.tag.OK:
-            if tag_data is None:
-                self.setGreenState(LEDState.FLASH_ALTERNATE)
-                self.setRedState(LEDState.FLASH_ALTERNATE)
-            else:
-                self.setGreenState(LEDState.FLASH_SLOW)
-                self.setRedState(LEDState.OFF)
-        else:
-            self.setGreenState(LEDState.OFF)
-            self.setRedState(LEDState.FLASH_SLOW)
+#        if tag_status != self.tag.OK:
+#            if uuid is None and self.previous_uuid is not None:
+#                self.setGreenState(LEDState.OFF)
+#                self.setRedState(LEDState.FLASH_SLOW)
+#            else:
+#                if tag_data is None:
+#                    # Unformatted tag
+#                    self.setGreenState(LEDState.FLASH_FAST)  # FLASH_ALTERNATE
+#                    self.setRedState(LEDState.FLASH_FAST)  # FLASH_ALTERNATE
+#                else:
+#                    # Formatted tag
+#                    self.setGreenState(LEDState.FLASH_SLOW)
+#                    self.setRedState(LEDState.OFF)
         #if uuid != self.current_uuid:
         #    print(f"[slot] O {self.slot_index} {uuid} -> {self.current_uuid}")
         self.current_uuid = uuid
+        self.tag_data = tag_data
         return (tag_status, uuid, tag_data)
 
     def isNewTag(self) -> bool:
@@ -68,11 +73,19 @@ class Slot:
     def writeTag(self, tag: str) -> int:
         return self.tag.writeTag(tag)
 
+    def flushTag(self):
+        self.previous_uuid = None
+        self.current_uuid = None
+        self.tag_data = None
+        self.tag.flush()
+        print(f"[slt{self.slot_index}] Flushed {self.previous_uuid}")
+
     def setGreenLed(self, on: bool) -> None:
         if self.green_led is not None:
             self.green_led.value(0 if on else 1)
 
     def setGreenState(self, state: LEDState) -> None:
+        print(f"[slt{self.slot_index}] Green LED state = {state}")
         self.green_led_state = state
 
     def getGreenState(self) -> LEDState:
@@ -88,3 +101,5 @@ class Slot:
     def getRedState(self) -> LEDState:
         return self.red_led_state
 
+    def getErrorCounter(self) -> int:
+        return self.tag.getErrorCounter()
