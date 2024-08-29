@@ -6,7 +6,6 @@
 # Replace the following with your WIFI Credentials
 SSID: str = "<wifi ssid>"
 SSID_PASSWORD: str = "<wifi password>"
-MQTT_BROKER: str = "192.0.2.100"
 FILAMENT_SERVER: str = "192.0.2.138:31313"
 
 # TODO: Current HW implementation causes LEDs to starve the readers :D
@@ -401,6 +400,21 @@ async def led_task():
             slot.setRedLed(state == LEDState.ON)
         await asyncio.sleep(0.25)
 
+
+def set_ams_slot(slot, uuid: str, tag_data: list[str]):
+    try:
+        ams_url: str = f"http://{FILAMENT_SERVER}/ams/slot/{slot.slot_index}?tag_id={url.encode(uuid)}&tag_data={url.encode("@".join(tag_data))}"
+        print(f"[nfc ] {ams_url}")
+        data = requests.get(ams_url)
+        if data.status_code == 200:
+            print("[nfc ] AMS set OK")
+        else:
+            print(f"[nfc ] AMS set caused {data.status_code}")
+            slot.setRedLed(LEDState.FLASH_SLOW)
+    except OSError as e:
+        print(f"[nfc ] AMS request caused exception: {e}")
+
+
 async def nfc_reader_task(reader):
     print("")
     print("[nfc ] Reader task ready")
@@ -422,6 +436,7 @@ async def nfc_reader_task(reader):
                 print(f"[nfc ] slot{slot.slot_index} : New tag {uuid} {tag_data}")
                 slot.setGreenState(LEDState.FLASH_SLOW)
                 slot.setRedState(LEDState.OFF)
+                set_ams_slot(slot, uuid, tag_data)
             elif tag_status == slot.tag.UNFORMATTED:
                 print(f"[nfc ] slot{slot.slot_index} : New unformatted tag {uuid}")
                 slot.setGreenState(LEDState.FLASH_FAST)
