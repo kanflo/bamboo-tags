@@ -183,34 +183,55 @@ def filament_by_tag(tag_id: str) -> str:
             abort(404)
 
 
-def filament_update_thread(client_ip: str, color: str) -> None:
-    requests.get(f"http://{client_ip}:31313/led/green/1/blinkslow")
+def filament_update_thread(client_ip: str, ams_index: int, tag_data: list[str]) -> None:
+    """Thread to update filament
+
+    Args:
+        client_ip (str): IP of shelf
+        ams_index (int): AMS index to change (1..4)
+        tag_data (list[str]): Tag data
+    """
+    requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/blinkslow")
     device_type = "P1S"
     serial = "<printer serial>"
     host = "<printer IP address>"
     access_code = "<printer access code>"
-    c = FilamentChanger(device_type, serial, host, access_code)
-    success = c.change_filament(0, "GFL99", "PLA", color, 190, 240, 0)
-    if success:
-        print("Success")
-        requests.get(f"http://{client_ip}:31313/led/green/1/on")
-    else:
-        print("Failed")
-        requests.get(f"http://{client_ip}:31313/led/green/1/blinkfast")
-
+    try:
+        c = FilamentChanger(device_type, serial, host, access_code)
+        # TODO: Loookup PLA below. What are the other valid settings?
+        logger.info(f">>>>>> {tag_data}")
+        bambu_type: str = tag_data[5]
+        color: str = tag_data[7].upper()
+        nozzle_temp_low: int = int(tag_data[8])
+        nozzle_temp_high: int = nozzle_temp_low + 20
+        logger.info(f"Setting type:{bambu_type} color:{color} low:{nozzle_temp_low} high:{nozzle_temp_high}")
+        success = c.change_filament(ams_index - 1, bambu_type, "PLA", color, nozzle_temp_low, nozzle_temp_high)
+        if success:
+            logger.info("Success")
+            requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/on")
+        else:
+            logger.error("Failed")
+            requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/off")
+            requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
+    except Exception as e:
+        logger.error("Failed setting AMS", exc_info=True)
+        requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
 
 @app.route("/ams/slot/<int:ams_index>", methods = ['GET'])
 #@app.route("/ams/slot/<int:ams_index>/?tag_id=0x...'&tag_data=...", methods = ['GET'])
 def filament_ams_set(ams_index: int) -> str:
-    tag_id = request.args.get('tag_id')
-    tag_data = request.args.get('tag_data')
+    tag_id = request.args.get("tag_id")
+    tag_data = request.args.get("tag_data")
     if tag_id is None or tag_data is None:
         abort(400)
     else:
+        logger.info(tag_data)
         tag_data = unquote(tag_data)
-        tag_data = tag_data.split("/")
+        logger.info(tag_data)
+        tag_data = tag_data.split("@")
+        logger.info(tag_data)
         logger.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
-        t = threading.Thread(target=filament_update_thread, args=(request.remote_addr, tag_data[7].upper(),))
+        t = threading.Thread(target=filament_update_thread, args=(request.remote_addr, ams_index, tag_data,))
         t.start()
         return "OK"
 
