@@ -238,6 +238,7 @@ def filament_change_worker(q: multiprocessing.Queue):
 
                 logging.info(f"🟠🟠🟠 Changing filament in slot {slot_index} to color {color} 🟠🟠🟠")
                 success = changer.change_filament(ams_index - 1, bambu_type, "PLA", color, nozzle_temp_low, nozzle_temp_high)
+                # TODO: As a ponential speedup we could keep the changer running for a while
                 changer.disconnect()
                 changer = None
                 if success:
