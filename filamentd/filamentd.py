@@ -83,7 +83,8 @@ class Filament(BaseModel):
     type = CharField()
     color_name = CharField(null = True)
     color_rgb = CharField()
-    temperature = IntegerField(null = True)
+    temperature_low = IntegerField(null = True)
+    temperature_high = IntegerField(null = True)
     bed_temperature = IntegerField(null = True)
 
 
@@ -199,9 +200,13 @@ def filament_ams_set(ams_index: int) -> str:
         logging.info(tag_data)
         tag_data = unquote(tag_data)
         tag_data = tag_data.split("@")
-        logging.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
-        filament_q.put({"remote_addr": request.remote_addr, "ams_index": ams_index, "tag_id": tag_id, "tag_data": tag_data})
-        return "OK"
+        if len(tag_data) != 13 or tag_data[0] != "FLMNT" or tag_data[-1] != "END":
+            logging.error(f"Illegal tag format {len(tag_data)}: {tag_data}")
+            abort(400)
+        else:
+            logging.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
+            filament_q.put({"remote_addr": request.remote_addr, "ams_index": ams_index, "tag_id": tag_id, "tag_data": tag_data})
+            return "OK"
 
 # https://stackoverflow.com/questions/56554159/typeerror-object-of-type-datetime-is-not-json-serializable-with-serialize-fu
 class DateTimeEncoder(json.JSONEncoder):
@@ -219,7 +224,7 @@ def filament_change_worker(q: multiprocessing.Queue):
         try:
             msg = q.get()
             if changer is None:
-                logging.info("Connecting to printer")
+                logging.debug("Connecting to printer")
                 changer = FilamentChanger(device_type, serial, host, access_code)
             client_ip = msg["remote_addr"]
             ams_index = msg["ams_index"]  # 1..4
@@ -232,12 +237,13 @@ def filament_change_worker(q: multiprocessing.Queue):
                 bambu_type: str = tag_data[5]
                 color: str = tag_data[7].upper()
                 nozzle_temp_low: int = int(tag_data[8])
-                nozzle_temp_high: int = nozzle_temp_low + 20
-                logging.info(f"Setting type:{bambu_type} color:{color} low:{nozzle_temp_low} high:{nozzle_temp_high}")
-                requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/blinkslow")
+                nozzle_temp_high: int = int(tag_data[9])
+                bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
-                logging.info(f"🟠🟠🟠 Changing filament in slot {slot_index} to color {color} 🟠🟠🟠")
-                success = changer.change_filament(ams_index - 1, bambu_type, "PLA", color, nozzle_temp_low, nozzle_temp_high)
+                logging.info(f"🟠🟠🟠 Changing filament in slot {slot_index} to {bambu_type}:{color} 🟠🟠🟠")
+                requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/blinkslow")
+                # TODO: Handle other materials besides PLA ;)
+                success = changer.change_filament(ams_index - 1, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                 # TODO: As a ponential speedup we could keep the changer running for a while
                 changer.disconnect()
                 changer = None

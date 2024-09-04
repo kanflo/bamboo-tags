@@ -9,7 +9,7 @@ SSID_PASSWORD: str = "<wifi password>"
 FILAMENT_SERVER: str = "192.0.2.138:31313"
 
 # TODO: Current HW implementation causes LEDs to starve the readers :D
-NO_LEDS: bool = True
+NO_LEDS: bool = False
 DEBUGGABLE_LED_TASK: bool = True
 
 # cs1   GP13 (pin 17)   yellow
@@ -21,15 +21,6 @@ DEBUGGABLE_LED_TASK: bool = True
 # rst   GP15 (pin 20)   orange
 # 3V3        (pin 36)   red
 
-"""
-Server is on port 31313:
-
-curl -v "http://192.0.2.146:31313/led/green/1/on"
-
-curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FGFL99%2FCrimson%20Red%2Fff0000ff%2F220%2F50%2FEND%2F"
-
-curl -v "http://192.0.2.146:31313/writetag/1/FLMNT%2Fv1%2FKalle%20Kula%2F0001%2FPolyterra%2FGFL99%2FForest%20Green%2F00ff00ff%2F220%2F50%2FEND%2F"
-"""
 
 import utime
 import math
@@ -199,7 +190,7 @@ class RestServer:
         data: bytes = resources[1]
         data: str = unquote(data).decode("utf-8")
         parts: list[str] = data.split("/")
-        if len(parts) != 9:
+        if len(parts) != 10:
             return (403, f"Bad tag format {data}")
         if parts[0] not in supported_tag_versions:
             return (403, f"Unsupported tag version {parts[0]}")
@@ -500,3 +491,5 @@ if __name__ == "__main__":
     finally:
         asyncio.new_event_loop() # Create a new event loop
     print("[main] Exited")
+
+
