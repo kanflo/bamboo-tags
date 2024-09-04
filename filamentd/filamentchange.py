@@ -71,7 +71,7 @@ class FilamentChanger:
                                 }
                             }
         self._ams_update_sent = True
-        logging.warning(SEND_AMS_FILAMENT)
+        logging.debug(SEND_AMS_FILAMENT)
         self._client.publish(SEND_AMS_FILAMENT)
 
     def change_filament(self, tray_id: int, code: str, type: str, color: str, nozzle_temp_min: int, nozzle_temp_max: int, k: float = 0.02) -> bool:
