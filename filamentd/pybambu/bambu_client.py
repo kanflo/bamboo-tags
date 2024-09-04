@@ -46,7 +46,7 @@ class WatchdogThread(threading.Thread):
         self._last_received_data = time.time()
 
     def run(self):
-        LOGGER.info("Watchdog thread started.")
+        LOGGER.debug("Watchdog thread started.")
         WATCHDOG_TIMER = 30
         while True:
             # Wait out the remainder of the watchdog delay or 1s, whichever is higher.
@@ -63,7 +63,7 @@ class WatchdogThread(threading.Thread):
             elif interval < WATCHDOG_TIMER:
                 self._watchdog_fired = False
 
-        LOGGER.info("Watchdog thread exited.")
+        LOGGER.debug("Watchdog thread exited.")
 
 
 class ChamberImageThread(threading.Thread):
@@ -230,7 +230,7 @@ class MqttThread(threading.Thread):
         self._stop_event.set()
 
     def run(self):
-        LOGGER.info("MQTT listener thread started.")
+        LOGGER.debug("MQTT listener thread started.")
         exceptionSeen = ""
         while True:
             try:
@@ -272,7 +272,7 @@ class MqttThread(threading.Thread):
 
             self._client.client.disconnect()
 
-        LOGGER.info("MQTT listener thread exited.")
+        LOGGER.debug("MQTT listener thread exited.")
 
 
 @dataclass
@@ -360,7 +360,7 @@ class BambuClient:
                    result_code: int,
                    properties: mqtt.Properties | None = None, ):
         """Handle connection"""
-        LOGGER.info("On Connect: Connected to Broker")
+        LOGGER.debug("On Connect: Connected to Broker")
         self._on_connect()
 
     def _on_connect(self):
@@ -396,19 +396,19 @@ class BambuClient:
                       userdata: None,
                       result_code: int):
         """Called when MQTT Disconnects"""
-        LOGGER.warn(f"On Disconnect: Disconnected from Broker: {result_code}")
+        LOGGER.debug(f"On Disconnect: Disconnected from Broker: {result_code}")
         self._on_disconnect()
     
     def _on_disconnect(self):
-        LOGGER.warn("_on_disconnect")
+        LOGGER.debug("_on_disconnect")
         self._connected = False
         self._device.info.set_online(False)
         if self._watchdog is not None:
-            LOGGER.warn("Stopping watchdog thread")
+            LOGGER.debug("Stopping watchdog thread")
             self._watchdog.stop()
             self._watchdog.join()
         if self._camera is not None:
-            LOGGER.warn("Stopping camera thread")
+            LOGGER.debug("Stopping camera thread")
             self._camera.stop()
             self._camera.join()
 
@@ -496,6 +496,7 @@ class BambuClient:
         if self.client is not None:
             self.client.disconnect()
             self.client = None
+        self._mqtt.stop()
 
     async def try_connection(self):
         """Test if we can connect to an MQTT broker."""
