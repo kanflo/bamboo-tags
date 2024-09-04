@@ -25,6 +25,11 @@
 # A microservice for serving filament information
 #
 
+device_type: str = "P1S"
+serial: str = "<printer serial>"
+host: str = "<printer IP address>"
+access_code: str = "<printer access code>"
+
 import sys
 _missing_imports = []
 try:
@@ -42,29 +47,27 @@ except ImportError:
     _missing_imports.append("peewee")
 if len(_missing_imports) > 0:
     print("Missing requirements")
-    print("sudo -H python3 -m pip install %s" % (" ".join(_missing_imports)))
+    print(f"sudo -H python3 -m pip install {' '.join(_missing_imports)}")
     sys.exit(1)
 import sys
 import datetime
 import logging
 import datetime
 import json
+import multiprocessing
+import queue
 from filamentchange import FilamentChanger
 from urllib.parse import unquote
-from threading import Thread
 
 app = Flask(__name__)
+filament_q = multiprocessing.Queue()  # writer() writes to qq from _this_ process
 
 if len(sys.argv) < 2:
-    print("Usage: %s <database> [port]" % sys.argv[0])
+    print(f"Usage: {sys.argv[0]} <database> [-v]")
     sys.exit(1)
 
 db = SqliteDatabase(sys.argv[1])
-
-if len(sys.argv) == 3:
-    port = int(sys.argv[2])
-else:
-    port = 31313
+port = 31313
 
 class BaseModel(Model):
     class Meta:
@@ -84,6 +87,7 @@ class Filament(BaseModel):
     bed_temperature = IntegerField(null = True)
 
 
+# TODO: Move someplace else
 db.connect()
 db.create_tables([Filament])
 
@@ -125,6 +129,7 @@ def update_filament(tag_id: str, post_dict: dict) -> bool:
         o['tag_id'] = tag_id
         obj = Filament(**o)
 
+    # TODO: Fix utcnow
     obj.updated_on = datetime.datetime.utcnow()
     try:
         obj.save()
@@ -183,40 +188,6 @@ def filament_by_tag(tag_id: str) -> str:
             abort(404)
 
 
-def filament_update_thread(client_ip: str, ams_index: int, tag_data: list[str]) -> None:
-    """Thread to update filament
-
-    Args:
-        client_ip (str): IP of shelf
-        ams_index (int): AMS index to change (1..4)
-        tag_data (list[str]): Tag data
-    """
-    requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/blinkslow")
-    device_type = "P1S"
-    serial = "<printer serial>"
-    host = "<printer IP address>"
-    access_code = "<printer access code>"
-    try:
-        c = FilamentChanger(device_type, serial, host, access_code)
-        # TODO: Loookup PLA below. What are the other valid settings?
-        logger.info(f">>>>>> {tag_data}")
-        bambu_type: str = tag_data[5]
-        color: str = tag_data[7].upper()
-        nozzle_temp_low: int = int(tag_data[8])
-        nozzle_temp_high: int = nozzle_temp_low + 20
-        logger.info(f"Setting type:{bambu_type} color:{color} low:{nozzle_temp_low} high:{nozzle_temp_high}")
-        success = c.change_filament(ams_index - 1, bambu_type, "PLA", color, nozzle_temp_low, nozzle_temp_high)
-        if success:
-            logger.info("Success")
-            requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/on")
-        else:
-            logger.error("Failed")
-            requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/off")
-            requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
-    except Exception as e:
-        logger.error("Failed setting AMS", exc_info=True)
-        requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
-
 @app.route("/ams/slot/<int:ams_index>", methods = ['GET'])
 #@app.route("/ams/slot/<int:ams_index>/?tag_id=0x...'&tag_data=...", methods = ['GET'])
 def filament_ams_set(ams_index: int) -> str:
@@ -225,14 +196,11 @@ def filament_ams_set(ams_index: int) -> str:
     if tag_id is None or tag_data is None:
         abort(400)
     else:
-        logger.info(tag_data)
+        logging.info(tag_data)
         tag_data = unquote(tag_data)
-        logger.info(tag_data)
         tag_data = tag_data.split("@")
-        logger.info(tag_data)
-        logger.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
-        t = threading.Thread(target=filament_update_thread, args=(request.remote_addr, ams_index, tag_data,))
-        t.start()
+        logging.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
+        filament_q.put({"remote_addr": request.remote_addr, "ams_index": ams_index, "tag_id": tag_id, "tag_data": tag_data})
         return "OK"
 
 # https://stackoverflow.com/questions/56554159/typeerror-object-of-type-datetime-is-not-json-serializable-with-serialize-fu
@@ -243,14 +211,70 @@ class DateTimeEncoder(json.JSONEncoder):
         else:
             return super().default(z)
 
+def filament_change_worker(q: multiprocessing.Queue):
+    """Read from the queue; this spawns as a separate Process"""
+    logging.debug(f"Worker running")
+    changer: FilamentChanger|None = None
+    while True:
+        try:
+            msg = q.get()
+            if changer is None:
+                logging.info("Connecting to printer")
+                changer = FilamentChanger(device_type, serial, host, access_code)
+            client_ip = msg["remote_addr"]
+            ams_index = msg["ams_index"]  # 1..4
+            slot_index: int = ams_index - 1  # 0..3
+            tag_data = msg["tag_data"]
+        except queue.Empty:
+            pass
+        else:
+            try:
+                bambu_type: str = tag_data[5]
+                color: str = tag_data[7].upper()
+                nozzle_temp_low: int = int(tag_data[8])
+                nozzle_temp_high: int = nozzle_temp_low + 20
+                logging.info(f"Setting type:{bambu_type} color:{color} low:{nozzle_temp_low} high:{nozzle_temp_high}")
+                requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/blinkslow")
+
+                logging.info(f"🟠🟠🟠 Changing filament in slot {slot_index} to color {color} 🟠🟠🟠")
+                success = changer.change_filament(ams_index - 1, bambu_type, "PLA", color, nozzle_temp_low, nozzle_temp_high)
+                changer.disconnect()
+                changer = None
+                if success:
+                    logging.info(f"🟢🟢🟢 Filament change in slot {slot_index} success 🟢🟢🟢")
+                    try:
+                        requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/on")
+                    except (OSError, requests.exceptions.ConnectionError) as e:
+                        logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
+                else:
+                    logging.error(f"🔴🔴🔴 Filament change in slot {slot_index} failed 🔴🔴🔴")
+                    try:
+                        requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/off")
+                        requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
+                    except (OSError, requests.exceptions.ConnectionError) as e:
+                        logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
+            except Exception as e:
+                logging.error(f"🔴🔴🔴 Failed setting slot {slot_index} 🔴🔴🔴", exc_info=e)
+                try:
+                    requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
+                except (OSError, requests.exceptions.ConnectionError) as e:
+                    logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
+                if changer is not None:
+                    changer.disconnect()
+                    changer = None
+
 
 if __name__ == "__main__":
-#    level = logging.INFO # causes every HTTP op to be logged...
-    level = logging.INFO
+    level = logging.DEBUG if "-v" in sys.argv else logging.INFO
     logger = logging.getLogger()
     handler = logging.StreamHandler()
     log_formatter = logging.Formatter('%(asctime)s %(levelname)s %(funcName)s(%(lineno)d) %(message)s')
     handler.setFormatter(log_formatter)
     logger.addHandler(handler)
     logger.setLevel(level)
+
+    filament_p = multiprocessing.Process(target=filament_change_worker, args=((filament_q),))
+    filament_p.daemon = True
+    filament_p.start()
+
     app.run(host = '0.0.0.0', port = port)
