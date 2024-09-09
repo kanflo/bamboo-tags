@@ -387,6 +387,7 @@ def set_ams_slot(slot, uuid: str, tag_data: list[str]):
             slot.setLedState(LEDState.AMS_ERROR)
     except OSError as e:
         print(f"[nfc ] AMS request caused exception: {e}")
+        slot.setLedState(LEDState.AMS_ERROR)
 
 
 async def nfc_reader_task(reader):
