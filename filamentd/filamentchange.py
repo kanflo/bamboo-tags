@@ -31,6 +31,7 @@ class FilamentChanger:
         self._ams_update_sent: bool = False
         self._ams_update_completed: bool = False
         self._ams_timeout_s = 30
+        self._client: pybambu.BambuClient|None = None
 
     def event_handler(self, event: str):
         if event == "event_printer_data_update":
@@ -107,7 +108,8 @@ class FilamentChanger:
         return self._ams_update_completed
 
     def disconnect(self):
-        self._client.disconnect()
+        if self._client:
+            self._client.disconnect()
 
 
 if __name__ == "__main__":
