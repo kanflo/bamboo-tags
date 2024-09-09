@@ -241,7 +241,7 @@ def filament_change_worker(q: multiprocessing.Queue):
                 bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
                 logging.info(f"🟠🟠🟠 Changing filament in slot {slot_index} to {bambu_type}:{color} 🟠🟠🟠")
-                requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/blinkslow")
+                requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amsupdating")
                 # TODO: Handle other materials besides PLA ;)
                 success = changer.change_filament(ams_index - 1, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                 # TODO: As a ponential speedup we could keep the changer running for a while
@@ -250,20 +250,19 @@ def filament_change_worker(q: multiprocessing.Queue):
                 if success:
                     logging.info(f"🟢🟢🟢 Filament change in slot {slot_index} success 🟢🟢🟢")
                     try:
-                        requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/on")
+                        requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/ok")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
                 else:
                     logging.error(f"🔴🔴🔴 Filament change in slot {slot_index} failed 🔴🔴🔴")
                     try:
-                        requests.get(f"http://{client_ip}:31313/led/green/{ams_index}/off")
-                        requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
+                        requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
             except Exception as e:
                 logging.error(f"🔴🔴🔴 Failed setting slot {slot_index} 🔴🔴🔴", exc_info=e)
                 try:
-                    requests.get(f"http://{client_ip}:31313/led/red/{ams_index}/blinkfast")
+                    requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                 except (OSError, requests.exceptions.ConnectionError) as e:
                     logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
                 if changer is not None:

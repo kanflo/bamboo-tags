@@ -1,12 +1,12 @@
 #from typing import Union
 from machine import Pin
-from mfrc522 import MFRC522, SPIBus
+from mfrc522 impofrt MFRC522, SPIBus
 from tag import FilamentTag
 
 def enum(**enums: int):
     return type("Enum", (), enums)
 
-LEDState = enum(OFF=1, ON=2, FLASH_SLOW=3, FLASH_FAST=4, FLASH_ALTERNATE=5, CRITICAL_ERROR=6)
+LEDState = enum(OFF=1, OK=2, UNFORMATTED=3, AMS_UPDATING=4, AMS_ERROR=5, FLASH_ALTERNATE=6, CRITICAL_ERROR=7)
 
 class Slot:
     def __init__(self, slot_index: int, bus: SPIBus, rst: int, cs: int, green_led: int|None = None, red_led: int|None = None):
@@ -15,11 +15,9 @@ class Slot:
         self.tag = FilamentTag(bus, rst, cs, slot_index)
         if self.tag.sw_version() == 0:
             print(f"[slt{self.slot_index} Error initializing tag reader in slot {self.slot_index}")
-            self.green_led_state = LEDState.CRITICAL_ERROR
-            self.red_led_state = LEDState.CRITICAL_ERROR
+            self.led_state = LEDState.CRITICAL_ERROR
         else:
-            self.green_led_state = LEDState.OFF
-            self.red_led_state = LEDState.OFF
+            self.led_state = LEDState.OFF
         self.previous_uuid: str|None = None
         self.current_uuid: str|None = None
         print(f"[slt{self.slot_index} Slot {self.slot_index}, rst:{rst} cs:{cs}")
@@ -43,19 +41,6 @@ class Slot:
         # Sometimes reads fail so we make a few attempts before determining
         # the tag was removed from the reader.
         (tag_status, uuid, tag_data) = self.tag.readTag(1 if self.current_uuid is None else 3)
-#        if tag_status != self.tag.OK:
-#            if uuid is None and self.previous_uuid is not None:
-#                self.setGreenState(LEDState.OFF)
-#                self.setRedState(LEDState.FLASH_SLOW)
-#            else:
-#                if tag_data is None:
-#                    # Unformatted tag
-#                    self.setGreenState(LEDState.FLASH_FAST)  # FLASH_ALTERNATE
-#                    self.setRedState(LEDState.FLASH_FAST)  # FLASH_ALTERNATE
-#                else:
-#                    # Formatted tag
-#                    self.setGreenState(LEDState.FLASH_SLOW)
-#                    self.setRedState(LEDState.OFF)
         #if uuid != self.current_uuid:
         #    print(f"[slot] O {self.slot_index} {uuid} -> {self.current_uuid}")
         self.current_uuid = uuid
@@ -80,26 +65,20 @@ class Slot:
         self.tag.flush()
         print(f"[slt{self.slot_index}] Flushed {self.previous_uuid}")
 
-    def setGreenLed(self, on: bool) -> None:
-        if self.green_led is not None:
-            self.green_led.value(0 if on else 1)
+    def setLedState(self, state: LEDState) -> None:
+        print(f"[slt{self.slot_index}] LED state = {state}")
+        self.led_state = state
 
-    def setGreenState(self, state: LEDState) -> None:
-        print(f"[slt{self.slot_index}] Green LED state = {state}")
-        self.green_led_state = state
-
-    def getGreenState(self) -> LEDState:
-        return self.green_led_state
+    def getLedState(self) -> LEDState:
+        return self.led_state
 
     def setRedLed(self, on: bool) -> None:
         if self.red_led is not None:
             self.red_led.value(0 if on else 1)
 
-    def setRedState(self, state: LEDState) -> None:
-        self.red_led_state = state
-
-    def getRedState(self) -> LEDState:
-        return self.red_led_state
+    def setGreenLed(self, on: bool) -> None:
+        if self.green_led is not None:
+            self.green_led.value(0 if on else 1)
 
     def getErrorCounter(self) -> int:
         return self.tag.getErrorCounter()

@@ -83,8 +83,9 @@ class FilamentTag(MFRC522):
         parts = parts[:end_index+1]
         print(tag)
         #print(parts)
+        # TODO: Handle other versions
         # TODO: Calculate and check CRC
-        if parts[0] == "FLMNT" and parts[-1] == "END":
+        if len(parts) == 13 and parts[0] == "FLMNT" and parts[1] == "v1" and parts[-1] == "END":
             return err, parts
         else:
             return err, None

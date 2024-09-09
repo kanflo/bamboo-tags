@@ -8,8 +8,6 @@ SSID: str = "<wifi ssid>"
 SSID_PASSWORD: str = "<wifi password>"
 FILAMENT_SERVER: str = "192.0.2.138:31313"
 
-# TODO: Current HW implementation causes LEDs to starve the readers :D
-NO_LEDS: bool = False
 DEBUGGABLE_LED_TASK: bool = True
 
 # cs1   GP13 (pin 17)   yellow
@@ -134,9 +132,9 @@ class RestServer:
         body: str = "<h1>Status</h1>\n"
 #        body += "<b>Green LEDs</b><br>\n"
         for slot in slots:
-            body += f"{slot.slot_index} : {slot.current_uuid}  {slot.tag_data}  errors:{slot.getErrorCounter()}, {slot.getGreenState()} {slot.getRedState()}"
+            body += f"{slot.slot_index} : {slot.current_uuid}  {slot.tag_data}  errors:{slot.getErrorCounter()}, {slot.getLedState()}}"
 #            state = green_states[0]
-#            if state == LEDState.ON:
+#            if state == LEDState.OK:
 #                body += "on"
 #            elif state == LEDState.OFF:
 #                body += "off"
@@ -148,36 +146,37 @@ class RestServer:
 
         return (200, "OK", body)
 
-    def handle_led_request(self, resources: list[str]) -> tuple[int, str]:
-        # GET /led/<color>/<slot index>/<state>
-        if len(resources) != 3:
+    def handle_led_state_request(self, resources: list[str]) -> tuple[int, str]:
+        # GET /ledstate/<slot index>/<state> (slot index: 1..4, state "ok", "off", "amsupdating", "amserror", "criticalerror", "flashalternate")
+        if len(resources) != 2:
             return (404, "Incomplete request")
         else:
-            color: str = resources[0]
-            index: int = int(resources[1]) - 1
-            state_str: str = resources[2]
+            index: int = int(resources[0]) - 1
+            state_str: str = resources[1]
             state : LEDState|None = None
             if index < 0:
                 return (404, "Slot index starts at 1")
-            if state_str == "on":
-                state = LEDState.ON
+            if state_str == "ok":
+                state = LEDState.OK
             elif state_str == "off":
                 state = LEDState.OFF
-            elif state_str == "blinkslow":
-                state = LEDState.FLASH_SLOW
-            elif state_str == "blinkfast":
-                state = LEDState.FLASH_FAST
+            elif state_str == "unformatted":
+                state = LEDState.UNFORMATTED
+            elif state_str == "amsupdating":
+                state = LEDState.AMS_UPDATING
+            elif state_str == "amserror":
+                state = LEDState.AMS_ERROR
+            elif state_str == "flashalternate":
+                state = LEDState.FLASH_ALTERNATE
+            elif state_str == "criticalerror":
+                state = LEDState.CRITICAL_ERROR
+
             if state is None:
                 return (404, "Illegal LED state")
             elif index < 0 or index >= len(slots):
                 return (404, "Illegal LED index")
             else:
-                if color == "green":
-                    slots[index].setGreenState(state)
-                elif color == "red":
-                    slots[index].setRedState(state)
-                else:
-                    return (404, "Illegal LED color")
+                slots[index].setLedState(state)
             return (200, "OK")
 
     def handle_write_tag_request(self, resources: list[str]) -> tuple[int, str]:
@@ -242,8 +241,8 @@ class RestServer:
             if code is None and response is None and resources is not None:
                 if resources[0] == "":  # GET /
                     code, response, body = self.handle_default_request()
-                elif resources[0] == "led":
-                    code, response = self.handle_led_request(resources[1:])
+                elif resources[0] == "ledstate":
+                    code, response = self.handle_led_state_request(resources[1:])
                 elif resources[0] == "tags":  # GET /tags/<slot index>
                     code = "404"
                     response = "Not implemented"
@@ -329,67 +328,51 @@ def wifi_connect():
 # TODO: Use second core: https://github.com/raspberrypi/pico-micropython-examples/blob/master/multicore/multicore.py
 def led_thread():
     print("[led ] LED thread running")
+    led_patterns: dict[str] = {
+        LEDState.OK :              "------------",
+        LEDState.OFF :             "____________",
+        LEDState.UNFORMATTED :     "--___--_____",
+        LEDState.AMS_UPDATING :    "-----_______",
+        LEDState.AMS_ERROR :       "--__--__--__",
+        LEDState.CRITICAL_ERROR :  "-_-_-_-_-_-_",
+        LEDState.FLASH_ALTERNATE : "____________",  # TODO: Need that red LED
+    }
+    pattern_duration: float = 1.0
+    pattern_length: int = len(led_patterns[LEDState.OK])
+    sleep_duration: float = pattern_duration / pattern_length
+
     while True:
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
-        time.sleep(0.25)
-
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
-        time.sleep(0.25)
-
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
-        time.sleep(0.25)
-
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON)
-        time.sleep(0.25)
+        for i in range(pattern_length):
+            for slot in slots:
+                state: LEDState = slot.getLedState()
+                pattern = led_patterns[state]
+                slot.setGreenLed(pattern[i] == "-")
+            time.sleep(sleep_duration)
 
 
 
 async def led_task():
     print("[led ] LED task running")
+    led_patterns: dict[str] = {
+        LEDState.OK :              "------------",
+        LEDState.OFF :             "____________",
+        LEDState.UNFORMATTED :     "--___--_____",
+        LEDState.AMS_UPDATING :    "-----_______",
+        LEDState.AMS_ERROR :       "--__--__--__",
+        LEDState.CRITICAL_ERROR :  "-_-_-_-_-_-_",
+        LEDState.FLASH_ALTERNATE : "____________",  # TODO: Need that red LED
+    }
+    pattern_duration: float = 1.0
+    pattern_length: int = len(led_patterns[LEDState.OK])
+    sleep_duration: float = pattern_duration / pattern_length
+
     while True:
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW or state == LEDState.FLASH_FAST)
-        await asyncio.sleep(0.25)
-
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_SLOW)
-        await asyncio.sleep(0.25)
-
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON or state == LEDState.FLASH_FAST)
-        await asyncio.sleep(0.25)
-
-        for slot in slots:
-            state: LEDState = slot.getGreenState()
-            slot.setGreenLed(state == LEDState.ON)
-            state = slot.getRedState()
-            slot.setRedLed(state == LEDState.ON)
-        await asyncio.sleep(0.25)
+        for i in range(pattern_length):
+            for slot in slots:
+                state: LEDState = slot.getLedState()
+                pattern = led_patterns[state]
+                slot.setGreenLed(pattern[i] == "-")
+            await asyncio.sleep(sleep_duration)
 
 
 def set_ams_slot(slot, uuid: str, tag_data: list[str]):
@@ -401,7 +384,7 @@ def set_ams_slot(slot, uuid: str, tag_data: list[str]):
             print("[nfc ] AMS set OK")
         else:
             print(f"[nfc ] AMS set caused {data.status_code}")
-            slot.setRedLed(LEDState.FLASH_SLOW)
+            slot.setLedState(LEDState.AMS_ERROR)
     except OSError as e:
         print(f"[nfc ] AMS request caused exception: {e}")
 
@@ -425,17 +408,14 @@ async def nfc_reader_task(reader):
                 pass
             elif tag_status == slot.tag.NEW:
                 print(f"[nfc ] slot{slot.slot_index} : New tag {uuid} {tag_data}")
-                slot.setGreenState(LEDState.FLASH_SLOW)
-                slot.setRedState(LEDState.OFF)
+                slot.setLedState(LEDState.AMS_UPDATING)
                 set_ams_slot(slot, uuid, tag_data)
             elif tag_status == slot.tag.UNFORMATTED:
                 print(f"[nfc ] slot{slot.slot_index} : New unformatted tag {uuid}")
-                slot.setGreenState(LEDState.FLASH_FAST)
-                slot.setRedState(LEDState.OFF)
+                slot.setLedState(LEDState.UNFORMATTED)
             elif tag_status == slot.tag.REMOVED:
                 print(f"[nfc ] slot{slot.slot_index} : Removed tag")
-                slot.setGreenState(LEDState.OFF)
-                slot.setRedState(LEDState.OFF)
+                slot.setLedState(LEDState.OFF)
             else:
                 print(f"[nfc ] slot{slot.slot_index} : Unknown read status {tag_status}")
 #            if uuid is not None:
@@ -468,12 +448,11 @@ async def main():
 
     ctx = RestServer(slots)
 
-    if not NO_LEDS:
-        if DEBUGGABLE_LED_TASK:
-            asyncio.create_task(led_task())
-        else:
-            # Not possible to halt the board if starting a thread.
-            new_thread = _thread.start_new_thread(led_thread, ())
+    if DEBUGGABLE_LED_TASK:
+        asyncio.create_task(led_task())
+    else:
+        # Not possible to halt the board if starting a thread.
+        new_thread = _thread.start_new_thread(led_thread, ())
 
     asyncio.create_task(nfc_reader_task(slots))
     asyncio.create_task(asyncio.start_server(ctx.handle_client, "0.0.0.0", REST_SERVER_PORT))
@@ -491,5 +470,3 @@ if __name__ == "__main__":
     finally:
         asyncio.new_event_loop() # Create a new event loop
     print("[main] Exited")
-
-
