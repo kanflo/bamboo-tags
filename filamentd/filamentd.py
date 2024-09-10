@@ -233,7 +233,6 @@ def filament_change_worker(q: multiprocessing.Queue):
 
                 logging.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
                 #requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amsupdating")
-                # TODO: Handle other materials besides PLA ;)
                 success = changer.change_filament(ams_index - 1, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                 if success:
                     logging.info(f"🟢 Filament change in slot {slot_index} success")
@@ -248,7 +247,7 @@ def filament_change_worker(q: multiprocessing.Queue):
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logging.error(f"Failed setting LED for slot {slot_index}")
             except Exception as e:
-                logging.error(f"🔴 Failed setting slot {slot_index}", exc_info=e)
+                logging.error(f"🔴🔴🔴 Failed setting slot {slot_index}", exc_info=e)
                 try:
                     requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                 except (OSError, requests.exceptions.ConnectionError) as e:
