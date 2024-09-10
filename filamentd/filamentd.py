@@ -197,7 +197,6 @@ def filament_ams_set(ams_index: int) -> str:
     if tag_id is None or tag_data is None:
         abort(400)
     else:
-        logging.info(tag_data)
         tag_data = unquote(tag_data)
         tag_data = tag_data.split("@")
         if len(tag_data) != 13 or tag_data[0] != "FLMNT" or tag_data[-1] != "END":
@@ -220,12 +219,12 @@ def filament_change_worker(q: multiprocessing.Queue):
     """Read from the queue; this spawns as a separate Process"""
     logging.debug(f"Worker running")
     changer: FilamentChanger|None = None
+    changer = FilamentChanger(device_type, serial, host, access_code)
     while True:
         try:
             msg = q.get()
             if changer is None:
                 logging.debug("Connecting to printer")
-                changer = FilamentChanger(device_type, serial, host, access_code)
             client_ip = msg["remote_addr"]
             ams_index = msg["ams_index"]  # 1..4
             slot_index: int = ams_index - 1  # 0..3
@@ -240,27 +239,27 @@ def filament_change_worker(q: multiprocessing.Queue):
                 nozzle_temp_high: int = int(tag_data[9])
                 bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
-                logging.info(f"🟠🟠🟠 Changing filament in slot {slot_index} to {bambu_type}:{color} 🟠🟠🟠")
+                logging.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
                 requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amsupdating")
                 # TODO: Handle other materials besides PLA ;)
                 success = changer.change_filament(ams_index - 1, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
-                # TODO: As a ponential speedup we could keep the changer running for a while
-                changer.disconnect()
-                changer = None
+                # TODO: As a potential speedup we could keep the changer running for a while
+                #changer.disconnect()
+                #changer = None
                 if success:
-                    logging.info(f"🟢🟢🟢 Filament change in slot {slot_index} success 🟢🟢🟢")
+                    logging.info(f"🟢 Filament change in slot {slot_index} success")
                     try:
                         requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/ok")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
                 else:
-                    logging.error(f"🔴🔴🔴 Filament change in slot {slot_index} failed 🔴🔴🔴")
+                    logging.error(f"🔴 Filament change in slot {slot_index} failed")
                     try:
                         requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
             except Exception as e:
-                logging.error(f"🔴🔴🔴 Failed setting slot {slot_index} 🔴🔴🔴", exc_info=e)
+                logging.error(f"🔴 Failed setting slot {slot_index}", exc_info=e)
                 try:
                     requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                 except (OSError, requests.exceptions.ConnectionError) as e:

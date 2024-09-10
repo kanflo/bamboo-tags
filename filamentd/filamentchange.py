@@ -28,10 +28,11 @@ class FilamentChanger:
         self._new_nozzle_temp_min: int = 0
         self._new_nozzle_temp_max: int = 0
         self._new_k: float = 0
-        self._ams_update_sent: bool = False
-        self._ams_update_completed: bool = False
+        self._ams_update_sent: bool = True
+        self._ams_update_completed: bool = True
         self._ams_timeout_s = 30
-        self._client: pybambu.BambuClient|None = None
+        self._client = pybambu.BambuClient(device_type = self._device_type, serial = self._serial, host = self._host, local_mqtt = self._local_mqtt, region = self._region, email = self._email, username = self._username, auth_token = self._auth_token, access_code = self._access_code)
+        self._client.connect(self.event_handler)
 
     def event_handler(self, event: str):
         if event == "event_printer_data_update":
@@ -47,9 +48,7 @@ class FilamentChanger:
                     logging.debug(f"🟢 {tray_id} : {t.empty} *{t.idx:2s}* {t.name:10s} {t.type:10s} {t.sub_brands:10s} {t.color:10s}")
                     if tray_id == self._tray_id and t.idx == self._new_code and t.type == self._new_type and t.color == self._new_color:
                         self._ams_update_completed = True
-                        logging.info(f"💥💥💥 Filament update completed for slot {tray_id} 💥💥💥")
-                if not self._ams_update_sent:
-                    self._send_ams_update()
+                        logging.info(f"💥 Filament update completed for slot {tray_id}")
 
     def _send_ams_update(self):
         SEND_AMS_FILAMENT = {"print":{
@@ -90,7 +89,6 @@ class FilamentChanger:
         Returns:
             bool: True if filament change was successful
         """
-        self._ams_update_sent = False
         self._tray_id = tray_id
         self._new_code = code
         self._new_type = type
@@ -98,11 +96,11 @@ class FilamentChanger:
         self._new_nozzle_temp_min = nozzle_temp_min
         self._new_nozzle_temp_max = nozzle_temp_max
         self._new_k = k
-        logging.debug(f"Changing filament, device_type:'{self._device_type}' serial:'{self._serial}' host:'{self._host}' local_mqtt:'{self._local_mqtt}' region:'{self._region}' email:'{self._email}' username:'{self._username}' auth_token:'{self._auth_token}' access_code:'{self._access_code}'")
-        self._client = pybambu.BambuClient(device_type = self._device_type, serial = self._serial, host = self._host, local_mqtt = self._local_mqtt, region = self._region, email = self._email, username = self._username, auth_token = self._auth_token, access_code = self._access_code)
-        self._client.connect(self.event_handler)
         start_time = time.time()
+        self._ams_update_sent = False
+        self._ams_update_completed = False
         # TODO: What happens when the printer is offline?
+        self._send_ams_update()
         while not self._ams_update_completed and time.time() < start_time + self._ams_timeout_s:
             time.sleep(0.5)
         return self._ams_update_completed
