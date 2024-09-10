@@ -207,14 +207,6 @@ def filament_ams_set(ams_index: int) -> str:
             filament_q.put({"remote_addr": request.remote_addr, "ams_index": ams_index, "tag_id": tag_id, "tag_data": tag_data})
             return "OK"
 
-# https://stackoverflow.com/questions/56554159/typeerror-object-of-type-datetime-is-not-json-serializable-with-serialize-fu
-class DateTimeEncoder(json.JSONEncoder):
-    def default(self, z):
-        if isinstance(z, datetime.datetime):
-            return (str(z))
-        else:
-            return super().default(z)
-
 def filament_change_worker(q: multiprocessing.Queue):
     """Read from the queue; this spawns as a separate Process"""
     logging.debug(f"Worker running")
@@ -240,33 +232,27 @@ def filament_change_worker(q: multiprocessing.Queue):
                 bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
                 logging.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
-                requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amsupdating")
+                #requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amsupdating")
                 # TODO: Handle other materials besides PLA ;)
                 success = changer.change_filament(ams_index - 1, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
-                # TODO: As a potential speedup we could keep the changer running for a while
-                #changer.disconnect()
-                #changer = None
                 if success:
                     logging.info(f"🟢 Filament change in slot {slot_index} success")
                     try:
                         requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/ok")
                     except (OSError, requests.exceptions.ConnectionError) as e:
-                        logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
+                        logging.error(f"Failed setting LED for slot {slot_index}")
                 else:
                     logging.error(f"🔴 Filament change in slot {slot_index} failed")
                     try:
                         requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                     except (OSError, requests.exceptions.ConnectionError) as e:
-                        logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
+                        logging.error(f"Failed setting LED for slot {slot_index}")
             except Exception as e:
                 logging.error(f"🔴 Failed setting slot {slot_index}", exc_info=e)
                 try:
                     requests.get(f"http://{client_ip}:31313/ledstate/{ams_index}/amserror")
                 except (OSError, requests.exceptions.ConnectionError) as e:
-                    logging.error(f"Failed setting LED for slot {slot_index}", exc_info=e)
-                if changer is not None:
-                    changer.disconnect()
-                    changer = None
+                    logging.error(f"Failed setting LED for slot {slot_index}")
 
 
 if __name__ == "__main__":
