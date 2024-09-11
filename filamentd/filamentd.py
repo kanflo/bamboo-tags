@@ -203,7 +203,7 @@ def filament_ams_set(ams_index: int) -> str:
             logging.error(f"Illegal tag format {len(tag_data)}: {tag_data}")
             abort(400)
         else:
-            logging.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data}")
+            logging.info(f"AMS slot: {ams_index}, tag id:{tag_id}, data:{tag_data} from:{request.remote_addr}")
             filament_q.put({"remote_addr": request.remote_addr, "ams_index": ams_index, "tag_id": tag_id, "tag_data": tag_data})
             return "OK"
 
