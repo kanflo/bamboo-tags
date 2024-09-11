@@ -8,7 +8,11 @@ SSID: str = "<wifi ssid>"
 SSID_PASSWORD: str = "<wifi password>"
 FILAMENT_SERVER: str = "192.0.2.138:31313"
 
-DEBUGGABLE_LED_TASK: bool = True
+DEBUGGABLE_LED_TASK: bool = False
+
+# Bugs:
+#  Don't allow setting LED state to OK if OFF
+#
 
 # cs1   GP13 (pin 17)   yellow
 # sck   GP18 (pin 24)   white
