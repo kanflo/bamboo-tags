@@ -7,9 +7,21 @@
 ./tag-writer.py 192.0.2.146 3 "v1/Bart Simpson/0003/Polyterra/GFL99/Orange Morange/ff8c00ff/190/240/50"
 ./tag-writer.py 192.0.2.146 4 "v1/Bart Simpson/0004/Polyterra/GFL99/Space Black/000000ff/190/240/50"
 
-See pybamby/const.py FILAMENT_NAMES for other filemant types.
+See pybamby/const.py FILAMENT_NAMES for other filemant types. We have the followng common types:
+
+    GFB99  Generic ABS
+    GFG99  Generic PETG
+    GFL99  Generic PLA
+    GFL95  Generic PLA-High Speed
+    GFL96  Generic PLA Silk
+    GFU99  Generic TPU
+    GFG60  PolyLite PETG
+    GFL00  PolyLite PLA
+    GFL01  PolyTerra PLA
 
 Among the other filament types we find "Prima Value PLA Basic" with the type code "P456ff1d"
+
+Color wheel here: https://www.rapidtables.com/web/color/color-wheel.html
 
 """
 
