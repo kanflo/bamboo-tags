@@ -6244,7 +6244,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Module_RaspberryPi_Pico:RaspberryPi_Pico_Original_SMD"
+		(property "Footprint" "Module_RaspberryPi_Pico:RaspberryPi_Pico_W_SMD_HandSolder"
 			(at 58.42 172.72 0)
 			(effects
 				(font
