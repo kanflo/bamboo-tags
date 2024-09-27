@@ -9441,8 +9441,8 @@
 		(layer "User.9")
 		(uuid "ff5e6123-23f4-4e4a-8c38-579cfe30f934")
 	)
-	(gr_text "[x] Protection diode\n[ ] Verify Protection diode footprint\n[x] Route\n[x] Mounting holes\n[ ] Verify footprint on the DC connector\n[ ] GND plane, top and bottom\n[ ] GND vias"
-		(at 25.4 272.415 0)
+	(gr_text "[x] Protection diode\n[ ] Verify Protection diode footprint\n[x] Route\n[x] Mounting holes\n[ ] Verify footprint on the DC connector\n[ ] GND plane, top and bottom\n[ ] GND vias\n[ ] Move LEDs to bottom of PCB, missing 8mm clearance for DC connector\n[ ] How to power the Pico using DC jack/USB"
+		(at 24.13 245.11 0)
 		(layer "User.9")
 		(uuid "633edc40-a771-44fd-b5e4-bf137e53231f")
 		(effects
