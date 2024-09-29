@@ -172,7 +172,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "16487302-8524-4edf-9b3e-884fcc7af995")
-		(at 335.595 79.2)
+		(at 335.225 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D7"
@@ -1005,7 +1005,7 @@
 		)
 		(fp_arc
 			(start 10.579676 25.189937)
-			(mid 10.494803 25.356771)
+			(mid 10.494812 25.356783)
 			(end 10.363318 25.49)
 			(stroke
 				(width 0.12)
@@ -3904,7 +3904,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "3c3b8859-8c63-4bdd-b287-3ca10a4c0096")
-		(at 147.245 79.2)
+		(at 146.725 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D3"
@@ -4687,7 +4687,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "3f479180-7e53-4346-b1e9-c3a80091f86a")
-		(at 341.06 79.2)
+		(at 341.725 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D8"
@@ -4929,7 +4929,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "42d80489-9303-41ac-9b75-a144a9fb6b8b")
-		(at 53.245 79.2)
+		(at 52.725 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D1"
@@ -5388,7 +5388,7 @@
 		(descr "Through hole straight socket strip, 1x08, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
 		(tags "Through hole socket strip THT 1x08 2.54mm single row")
 		(property "Reference" "J3"
-			(at 2.975 -0.65 360)
+			(at 2.975 -0.65 0)
 			(layer "F.SilkS")
 			(uuid "8a1d1eaf-498b-4475-ba51-d8ba0f7dcc8e")
 			(effects
@@ -5399,7 +5399,7 @@
 			)
 		)
 		(property "Value" "RC522 2"
-			(at 2.975 15.86 360)
+			(at 2.975 15.86 0)
 			(layer "F.Fab")
 			(uuid "e6cd357a-11cc-4513-acdf-907867ec6e81")
 			(effects
@@ -6117,16 +6117,16 @@
 			(uuid "eb1ebc77-5a32-46ab-8565-3060b1bdbac4")
 		)
 	)
-	(footprint "Diode_SMD:D_0805_2012Metric"
+	(footprint "Diode_SMD:D_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "8c1b677c-7125-447f-80f3-18c1a9b891c8")
 		(at 53.34 56.2125 -90)
-		(descr "Diode SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: https://docs.google.com/spreadsheets/d/1BsfQQcO9C6DZCsRaXUlFlo91Tg2WpOkGARC1WS5S8t0/edit?usp=sharing), generated with kicad-footprint-generator")
+		(descr "Diode SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: http://www.tortai-tech.com/upload/download/2011102023233369053.pdf), generated with kicad-footprint-generator")
 		(tags "diode")
 		(property "Reference" "D9"
-			(at 0 -1.65 90)
+			(at 0 -1.43 -90)
 			(layer "F.SilkS")
-			(uuid "95f1f335-1440-417d-ac74-f00cabaa6412")
+			(uuid "074d686c-62c2-4f76-8e64-a1d4bcafa940")
 			(effects
 				(font
 					(size 1 1)
@@ -6135,9 +6135,9 @@
 			)
 		)
 		(property "Value" "D"
-			(at 0 1.65 90)
+			(at 0 1.43 -90)
 			(layer "F.Fab")
-			(uuid "b0bca58d-8fc8-4ef9-92ee-695420c1d89b")
+			(uuid "c1f3c0f5-a471-4406-bc38-2c38acbda1ba")
 			(effects
 				(font
 					(size 1 1)
@@ -6145,12 +6145,12 @@
 				)
 			)
 		)
-		(property "Footprint" "Diode_SMD:D_0805_2012Metric"
+		(property "Footprint" "Diode_SMD:D_0603_1608Metric"
 			(at 0 0 -90)
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "fab98e84-21e4-4bbd-a192-c67c7e4e2bb5")
+			(uuid "4c08c87d-6742-4341-a87f-20b2aa6e50f8")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6163,7 +6163,7 @@
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "a3d5b0bb-fc9d-4494-a1c7-2b815aa1b4d1")
+			(uuid "b27c3777-b4ea-4e8f-8a31-5696172ec2ed")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6176,7 +6176,7 @@
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "9128fbfd-41db-4309-8479-6004b72ecfed")
+			(uuid "1cf18f25-24f7-443f-a55e-e58fe08f7e03")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6189,7 +6189,7 @@
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "c5592170-8dd5-45f1-8dc3-ee41431ed71a")
+			(uuid "d6070e51-863a-480c-a4ec-49da6fb8c71a")
 			(effects
 				(font
 					(size 1 1)
@@ -6202,7 +6202,7 @@
 			(unlocked yes)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "ba3a41a6-e94e-466d-8589-96b5f3e74218")
+			(uuid "d45b0dbe-77a4-4c7f-a7a1-6ab1ae1ab1f7")
 			(effects
 				(font
 					(size 1 1)
@@ -6216,157 +6216,157 @@
 		(sheetfile "filament-shelf.kicad_sch")
 		(attr smd)
 		(fp_line
-			(start -1.685 0.96)
-			(end 1 0.96)
+			(start -1.485 0.735)
+			(end 0.8 0.735)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "2d5731d1-f1bd-4b9b-a11b-3fd7c4603c86")
+			(uuid "355f958f-5e8a-46fb-b410-f4094e116fdc")
 		)
 		(fp_line
-			(start -1.685 -0.96)
-			(end -1.685 0.96)
+			(start -1.485 -0.735)
+			(end -1.485 0.735)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "53fbf904-a6b3-4613-a816-94dd228f20e5")
+			(uuid "e96d5745-2e33-4b99-ab62-7b141601a067")
 		)
 		(fp_line
-			(start 1 -0.96)
-			(end -1.685 -0.96)
+			(start 0.8 -0.735)
+			(end -1.485 -0.735)
 			(stroke
 				(width 0.12)
 				(type solid)
 			)
 			(layer "F.SilkS")
-			(uuid "9091ae18-847c-417b-a37c-4722b0fa66d4")
+			(uuid "48fcfca1-4c13-4384-bc33-2ab0d32b6c58")
 		)
 		(fp_line
-			(start -1.68 0.95)
-			(end -1.68 -0.95)
+			(start -1.48 0.73)
+			(end -1.48 -0.73)
 			(stroke
 				(width 0.05)
 				(type solid)
 			)
 			(layer "F.CrtYd")
-			(uuid "6090ff1e-8bdf-43ea-9644-a7230668e67a")
+			(uuid "9861a686-6d68-458a-b756-59dd5144b271")
 		)
 		(fp_line
-			(start 1.68 0.95)
-			(end -1.68 0.95)
+			(start 1.48 0.73)
+			(end -1.48 0.73)
 			(stroke
 				(width 0.05)
 				(type solid)
 			)
 			(layer "F.CrtYd")
-			(uuid "18a4cf21-4daa-49f2-b0cf-1fa7065b61b5")
+			(uuid "54dd1fad-2b65-4655-94ce-6fc6429c7af6")
 		)
 		(fp_line
-			(start -1.68 -0.95)
-			(end 1.68 -0.95)
+			(start -1.48 -0.73)
+			(end 1.48 -0.73)
 			(stroke
 				(width 0.05)
 				(type solid)
 			)
 			(layer "F.CrtYd")
-			(uuid "42b06749-fed6-4d45-94c9-c83a7fed6b8d")
+			(uuid "8f63c021-bcfb-4c69-ba52-b669b149061c")
 		)
 		(fp_line
-			(start 1.68 -0.95)
-			(end 1.68 0.95)
+			(start 1.48 -0.73)
+			(end 1.48 0.73)
 			(stroke
 				(width 0.05)
 				(type solid)
 			)
 			(layer "F.CrtYd")
-			(uuid "e4b5255d-b145-424f-b219-c23bc870a5c3")
+			(uuid "4d08eddc-261a-4f96-962f-03ad9693ca42")
 		)
 		(fp_line
-			(start -1 0.6)
-			(end 1 0.6)
+			(start -0.8 0.4)
+			(end 0.8 0.4)
 			(stroke
 				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "6e2028dc-c6c7-4b19-bc95-7d22c7a2660c")
+			(uuid "959e9979-496f-439d-ab23-36c85e9b03e8")
 		)
 		(fp_line
-			(start 1 0.6)
-			(end 1 -0.6)
+			(start 0.8 0.4)
+			(end 0.8 -0.4)
 			(stroke
 				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "3a217c9c-371b-41de-accf-257fd477d457")
+			(uuid "a2c83f8f-95fe-41e0-83a2-9cbcb20d1806")
 		)
 		(fp_line
-			(start -1 -0.3)
-			(end -1 0.6)
+			(start -0.8 -0.1)
+			(end -0.8 0.4)
 			(stroke
 				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "274536ea-f2a0-4f76-b48a-2793942d0a19")
+			(uuid "fd93c1d8-e475-46a9-a51d-3667866ca6a6")
 		)
 		(fp_line
-			(start -0.7 -0.6)
-			(end -1 -0.3)
+			(start -0.5 -0.4)
+			(end -0.8 -0.1)
 			(stroke
 				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "c2681b78-7984-40ac-a6ee-73b2c65053f3")
+			(uuid "129f9ed1-c0b9-4786-93e0-54a970786e88")
 		)
 		(fp_line
-			(start 1 -0.6)
-			(end -0.7 -0.6)
+			(start 0.8 -0.4)
+			(end -0.5 -0.4)
 			(stroke
 				(width 0.1)
 				(type solid)
 			)
 			(layer "F.Fab")
-			(uuid "33cc7e43-2f58-405d-8758-22238b0b92a4")
+			(uuid "7f7d8f53-a0ec-41aa-8cd1-46b17518e408")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 90)
+			(at 0 0 -90)
 			(layer "F.Fab")
-			(uuid "4c16a2dd-c922-4395-8ccc-1d6ffdce3283")
+			(uuid "02d22683-c90b-4211-8900-d61e09c59c88")
 			(effects
 				(font
-					(size 0.5 0.5)
-					(thickness 0.08)
+					(size 0.4 0.4)
+					(thickness 0.06)
 				)
 			)
 		)
 		(pad "1" smd roundrect
-			(at -0.9375 0 270)
-			(size 0.975 1.4)
+			(at -0.7875 0 270)
+			(size 0.875 0.95)
 			(layers "F.Cu" "F.Paste" "F.Mask")
 			(roundrect_rratio 0.25)
 			(net 3 "Net-(D9-K)")
 			(pinfunction "K")
 			(pintype "passive")
-			(uuid "df82b98c-452d-4087-8af7-cf0053eb7c80")
+			(uuid "9b486729-e83a-4e87-9085-35f7eaf4e188")
 		)
 		(pad "2" smd roundrect
-			(at 0.9375 0 270)
-			(size 0.975 1.4)
+			(at 0.7875 0 270)
+			(size 0.875 0.95)
 			(layers "F.Cu" "F.Paste" "F.Mask")
 			(roundrect_rratio 0.25)
 			(net 50 "Net-(D9-A)")
 			(pinfunction "A")
 			(pintype "passive")
-			(uuid "2abfa0a2-be21-4d50-be7c-125994da838f")
+			(uuid "502d0030-0ee1-49f9-aed8-424602cbecf2")
 		)
-		(model "${KICAD8_3DMODEL_DIR}/Diode_SMD.3dshapes/D_0805_2012Metric.wrl"
+		(model "${KICAD8_3DMODEL_DIR}/Diode_SMD.3dshapes/D_0603_1608Metric.wrl"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -6381,7 +6381,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "9127f809-dcf4-4ddf-b1d5-e231826f7610")
-		(at 58.96 79.2)
+		(at 59.225 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D2"
@@ -7082,7 +7082,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "9cca0e51-caf3-4d5c-ba22-c8a5d8826451")
-		(at 247.16 79.2)
+		(at 247.725 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D6"
@@ -7657,7 +7657,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "aeaf119e-5fcd-4899-ba97-aa45bd739888")
-		(at 152.96 79.2)
+		(at 153.225 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D4"
@@ -7899,7 +7899,7 @@
 	(footprint "LED_THT:LED_D3.0mm"
 		(layer "F.Cu")
 		(uuid "b25910fa-b46b-4f20-b10d-f1019ea501df")
-		(at 241.465 79.2)
+		(at 240.96 79.2)
 		(descr "LED, diameter 3.0mm, 2 pins")
 		(tags "LED diameter 3.0mm 2 pins")
 		(property "Reference" "D5"
@@ -13007,14 +13007,6 @@
 		(uuid "ae681e02-d1b1-40cf-b357-5b9c7d07fc64")
 	)
 	(segment
-		(start 339.09 77.23)
-		(end 339.21 77.35)
-		(width 0.2)
-		(layer "F.Cu")
-		(net 21)
-		(uuid "b6e3f0b4-acd7-4ffd-8e12-419323549886")
-	)
-	(segment
 		(start 339.21 77.35)
 		(end 341.06 79.2)
 		(width 0.2)
@@ -13061,6 +13053,14 @@
 		(layer "F.Cu")
 		(net 21)
 		(uuid "f8e49870-e75d-4438-920d-a27bda1485e9")
+	)
+	(segment
+		(start 339.21 77.2)
+		(end 339.21 77.35)
+		(width 0.2)
+		(layer "F.Cu")
+		(net 21)
+		(uuid "fae73b6a-8178-488c-b33c-c8e6fb3b22c1")
 	)
 	(via
 		(at 336.55 33.655)
