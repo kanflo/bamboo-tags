@@ -5504,7 +5504,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Diode_SMD:D_0805_2012Metric"
+		(property "Footprint" "Diode_SMD:D_0603_1608Metric"
 			(at 58.42 39.37 0)
 			(effects
 				(font
@@ -5722,7 +5722,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_BarrelJack:BarrelJack_CUI_PJ-063AH_Horizontal"
+		(property "Footprint" "Connector_BarrelJack:BarrelJack_GCT_DCJ200-10-A_Horizontal"
 			(at 45.72 42.926 0)
 			(effects
 				(font
