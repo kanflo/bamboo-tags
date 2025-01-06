@@ -1005,7 +1005,7 @@
 		)
 		(fp_arc
 			(start 10.579676 25.189937)
-			(mid 10.494812 25.356783)
+			(mid 10.494803 25.356771)
 			(end 10.363318 25.49)
 			(stroke
 				(width 0.12)
@@ -3056,7 +3056,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
 		(tags "resistor")
 		(property "Reference" "R3"
-			(at 0 1.382 360)
+			(at 0 1.382 0)
 			(layer "F.SilkS")
 			(uuid "1c2f14c4-1eb1-478a-b6e1-4580a48dbcd0")
 			(effects
@@ -3067,7 +3067,7 @@
 			)
 		)
 		(property "Value" "140"
-			(at -0.108 -1.412 360)
+			(at -0.108 -1.412 0)
 			(layer "F.Fab")
 			(uuid "b2291e87-4963-4b45-8e0a-eb7c33be91a1")
 			(effects
@@ -3222,7 +3222,7 @@
 			(uuid "7ffa42d0-5bf3-4813-a058-ab665e9af103")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 360)
+			(at 0 0 0)
 			(layer "F.Fab")
 			(uuid "6252eeff-186b-4fbd-9dbc-a211d45ef1be")
 			(effects
@@ -3695,7 +3695,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
 		(tags "resistor")
 		(property "Reference" "R7"
-			(at -0.008 1.362 360)
+			(at -0.008 1.362 0)
 			(layer "F.SilkS")
 			(uuid "270c0da5-0639-42ea-b985-d0d7399fbe9b")
 			(effects
@@ -3706,7 +3706,7 @@
 			)
 		)
 		(property "Value" "140"
-			(at 0 -1.432 360)
+			(at 0 -1.432 0)
 			(layer "F.Fab")
 			(uuid "a051bc24-d641-4463-adf9-2cf365724fa6")
 			(effects
@@ -3861,7 +3861,7 @@
 			(uuid "563eb229-5e4a-49a3-91d4-e5108a737983")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 360)
+			(at 0 0 0)
 			(layer "F.Fab")
 			(uuid "983f4738-abd0-4bf1-a1a4-04a168a178a1")
 			(effects
@@ -9122,7 +9122,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
 		(tags "resistor")
 		(property "Reference" "R5"
-			(at 0 1.382 360)
+			(at 0 1.382 0)
 			(layer "F.SilkS")
 			(uuid "5f9299a6-85e4-4fbc-868f-017bdf7c9678")
 			(effects
@@ -9133,7 +9133,7 @@
 			)
 		)
 		(property "Value" "140"
-			(at 0.112 -1.412 360)
+			(at 0.112 -1.412 0)
 			(layer "F.Fab")
 			(uuid "4b77dae1-8d10-42b9-9cb5-7eac07ebd197")
 			(effects
@@ -9288,7 +9288,7 @@
 			(uuid "1daa0003-2ede-4d4d-9be5-6d7101734064")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 360)
+			(at 0 0 0)
 			(layer "F.Fab")
 			(uuid "8fc9fa7a-d068-4fe5-bca0-44180b5a7974")
 			(effects
@@ -9446,7 +9446,7 @@
 		(layer "User.9")
 		(uuid "ff5e6123-23f4-4e4a-8c38-579cfe30f934")
 	)
-	(gr_text "[x] Protection diode\n[ ] Verify Protection diode footprint\n[x] Route\n[x] Mounting holes\n[ ] Verify footprint on the DC connector\n[ ] GND plane, top and bottom\n[ ] GND vias\n[x] Move LEDs to bottom of PCB, missing 8mm clearance for DC connector\n[ ] How to power the Pico using DC jack/USB\n[ ] RC filter on SPI bus"
+	(gr_text "[x] Protection diode\n[ ] Verify Protection diode footprint\n[x] Route\n[x] Mounting holes\n[ ] Verify footprint on the DC connector\n[ ] GND plane, top and bottom\n[ ] GND vias\n[x] Move LEDs to bottom of PCB, missing 8mm clearance for DC connector\n[x] How to power the Pico using DC jack/USB\n[ ] RC filter on SPI bus"
 		(at 22.606 216.154 0)
 		(layer "User.9")
 		(uuid "633edc40-a771-44fd-b5e4-bf137e53231f")
