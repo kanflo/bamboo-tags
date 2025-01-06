@@ -1,5 +1,6 @@
 docs/.$Filament App.drawio.bkp
 hw/filament-shelf/filament-shelf-backups/*.zip
+filamentd/remi
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
