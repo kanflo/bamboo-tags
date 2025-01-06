@@ -1,0 +1,16 @@
+This is the tag reader running on an ESP32.
+
+Check the following on the ESP32:
+
+[ ] OTA (seems straight forward, see technologies/ota/)
+[ ] Generic SPI (seems straight forward, see technologies/spi_master/)
+[ ] SPI driver for MFCR522 (see technologies/esp-idf-rc522/)
+    Or even better: technologies/esp-idf-rc522/examples/multiple_scanners :D
+
+Wifi provisioning
+-----------------
+See esp32-tags/technologies/provisioning/wifi_prov_mgr
+
+Install "ESP SoftAP Prov" from AppStore. The QR code does generated a connection error
+but pressing the "I don't have a QR code" button did the trick.
+
