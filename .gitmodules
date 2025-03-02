@@ -1,3 +1,3 @@
 [submodule "esp32-tags/technologies/esp-idf-rc522"]
-	path = esp32-tags/technologies/esp-idf-rc522
+	path = technologies-esp32/esp-idf-rc522
 	url = https://github.com/abobija/esp-idf-rc522
