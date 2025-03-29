@@ -3,6 +3,7 @@
  */
 #include <string.h>
 #include <inttypes.h>
+#include <esp_check.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
@@ -26,6 +27,7 @@
 #include "rc522.h"
 #include "driver/rc522_spi.h"
 #include "rc522_picc.h"
+#include "picc/rc522_nxp.h"
 
 
 #if CONFIG_KANOTA_CONNECT_WIFI
@@ -36,6 +38,10 @@ static const char *TAG = "main";
 
 //#define TIMER_WAKEUP_TIME_US (2*1000*1000)
 
+#define ENABLE_SCANNER_1
+#define ENABLE_SCANNER_2
+#define ENABLE_SCANNER_3
+#define ENABLE_SCANNER_4
 
 #define GPIO_GREEN_LED1     (1)
 #define GPIO_GREEN_LED2     (2)
@@ -54,21 +60,61 @@ static const char *TAG = "main";
 // @todo: why does this not work?
 //#define GPIO_GREEN_LED_SEL  ((1 << GPIO_GREEN_LED1)) || (1 << GPIO_GREEN_LED2)) // || (1 << GPIO_GREEN_LED3) || (1 << GPIO_GREEN_LED4))
 
-static rc522_spi_config_t driver_config = {
+static char str_buf[128];
+
+#ifdef ENABLE_SCANNER_1
+static rc522_spi_config_t scanner_1_config = {
     .host_id = SPI3_HOST,
     .bus_config = &(spi_bus_config_t){
         .miso_io_num = RC522_SPI_BUS_GPIO_MISO,
         .mosi_io_num = RC522_SPI_BUS_GPIO_MOSI,
         .sclk_io_num = RC522_SPI_BUS_GPIO_SCLK,
+        .intr_flags = 0,
     },
+    .dev_config = {
+        .spics_io_num = GPIO_nCS1,
+    },
+    .rst_io_num = -1, // GPIO_nRESET,
+};
+static rc522_driver_handle_t driver_1;
+static rc522_handle_t scanner_1;
+#endif // ENABLE_SCANNER_1
+
+#ifdef ENABLE_SCANNER_2
+static rc522_spi_config_t scanner_2_config = {
+    .host_id = SPI3_HOST,
+    .dev_config = {
+        .spics_io_num = GPIO_nCS2,
+    },
+    .rst_io_num = -1, // GPIO_nRESET,
+};
+static rc522_driver_handle_t driver_2;
+static rc522_handle_t scanner_2;
+#endif // ENABLE_SCANNER_2
+
+#ifdef ENABLE_SCANNER_3
+static rc522_spi_config_t scanner_3_config = {
+    .host_id = SPI3_HOST,
+    .dev_config = {
+        .spics_io_num = GPIO_nCS3,
+    },
+    .rst_io_num = -1, // GPIO_nRESET,
+};
+static rc522_driver_handle_t driver_3;
+static rc522_handle_t scanner_3;
+#endif // ENABLE_SCANNER_3
+
+#ifdef ENABLE_SCANNER_4
+static rc522_spi_config_t scanner_4_config = {
+    .host_id = SPI3_HOST,
     .dev_config = {
         .spics_io_num = GPIO_nCS4,
     },
     .rst_io_num = -1, // GPIO_nRESET,
 };
-
-static rc522_driver_handle_t driver;
-static rc522_handle_t scanner;
+static rc522_driver_handle_t driver_4;
+static rc522_handle_t scanner_4;
+#endif // ENABLE_SCANNER_4
 
 
 static void delay_ms(uint32_t delay)
@@ -76,31 +122,57 @@ static void delay_ms(uint32_t delay)
     vTaskDelay(delay / portTICK_PERIOD_MS);
 }
 
-
-//    ESP_RETURN_ON_ERROR(rc522_mifare_read(scanner, picc, block_address, read_buffer), TAG, "read fail");
-//    ESP_LOGI(TAG, "Current data:");
-//    dump_block(read_buffer);
-
-
 #define RC522_MIFARE_BLOCK_SIZE 32
+
+static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint8_t strbuflen)
+{
+    const char *format = "%02X ";
+
+    uint16_t len = 0;
+    for(uint16_t i = 0; i < buflen; i++) {
+        len += sprintf(strbuf + len, format, buffer[i]);
+    }
+
+    strbuf[len - 1] = 0x00;
+}
 
 static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t event_id, void *data)
 {
-    ESP_LOGI(TAG, "State changed:%" PRId32, event_id);
+    rc522_handle_t scanner = (rc522_handle_t)arg;
     rc522_picc_state_changed_event_t *event = (rc522_picc_state_changed_event_t *)data;
-    uint8_t read_buffer[RC522_MIFARE_BLOCK_SIZE];
     rc522_picc_t *picc = event->picc;
 
-    const uint8_t block_address = 4;
-    ESP_RETURN_ON_ERROR(rc522_mifare_read(scanner, picc, block_address, read_buffer), TAG, "read fail");
-    ESP_LOGI(TAG, "Current data:");
-    dump_block(read_buffer);
+    uint8_t scanner_no = 0;
+
+#ifdef ENABLE_SCANNER_1
+    if (scanner == scanner_1) scanner_no = 1;
+#endif // ENABLE_SCANNER_1
+
+#ifdef ENABLE_SCANNER_2
+    if (scanner == scanner_2) scanner_no = 2;
+#endif // ENABLE_SCANNER_2
+
+#ifdef ENABLE_SCANNER_3
+    if (scanner == scanner_3) scanner_no = 3;
+#endif // ENABLE_SCANNER_3
+
+#ifdef ENABLE_SCANNER_4
+    if (scanner == scanner_4) scanner_no = 4;
+#endif // ENABLE_SCANNER_4
 
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
+        ESP_LOGI(TAG, "Card detected from scanner %d", scanner_no);
         rc522_picc_print(picc);
+        uint8_t page = 5;
+        uint8_t read_buf[16] = {0};
+        esp_err_t ret = rc522_nxp_read(scanner, picc, page, read_buf);
+        ESP_LOGI(TAG, "Reading from address %02X: R=%02X", page, ret);
+        ESP_RETURN_VOID_ON_ERROR(ret, TAG, "Error in READ");
+        buf_to_hex(read_buf, 16, str_buf, sizeof(str_buf));
+        ESP_LOGI(TAG, "Pages %d to %d: %s", page, page+3, str_buf);
     }
     else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
-        ESP_LOGI(TAG, "Card has been removed");
+        ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_no);
     }
 }
 
@@ -153,6 +225,29 @@ void gpio_init(void)
     gpio_set_level(GPIO_nCS4, 1);
 }
 
+void led_task(void *arg)
+{
+    while (1) {
+        //ESP_LOGI(TAG, "on");
+        gpio_set_level(GPIO_GREEN_LED1, 0);
+        delay_ms(150);
+        gpio_set_level(GPIO_GREEN_LED2, 0);
+        delay_ms(150);
+        gpio_set_level(GPIO_GREEN_LED3, 0);
+        delay_ms(150);
+        gpio_set_level(GPIO_GREEN_LED4, 0);
+        delay_ms(1000);
+        //ESP_LOGI(TAG, "off");
+        gpio_set_level(GPIO_GREEN_LED1, 1);
+        delay_ms(150);
+        gpio_set_level(GPIO_GREEN_LED2, 1);
+        delay_ms(150);
+        gpio_set_level(GPIO_GREEN_LED3, 1);
+        delay_ms(150);
+        gpio_set_level(GPIO_GREEN_LED4, 1);
+        delay_ms(1000);
+    }
+}
 
 void app_main(void)
 {
@@ -190,40 +285,76 @@ void app_main(void)
     //kanota_start();
     //gpio_set_direction(GPIO_GREEN_LED1, GPIO_MODE_INPUT_OUTPUT_OD);
 
-    rc522_spi_create(&driver_config, &driver);
-    rc522_driver_install(driver);
+    TaskHandle_t led_handle = NULL;
+    xTaskCreate(led_task,
+        "led_task",
+        512,
+        NULL,
+        10,
+        &led_handle);
 
-    rc522_config_t scanner_config = {
-        .driver = driver,
-    };
+    SemaphoreHandle_t mutex = xSemaphoreCreateBinary();
+    xSemaphoreGive(mutex);
 
-    ESP_LOGI(TAG, "Creating scanner");
-    rc522_create(&scanner_config, &scanner);
-    ESP_LOGI(TAG, "Registering events");
-    rc522_register_events(scanner, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, NULL);
-    ESP_LOGI(TAG, "Starting scanner");
-    rc522_start(scanner);
-    ESP_LOGI(TAG, "Scanner running");
+#ifdef ENABLE_SCANNER_1
+    ESP_LOGI(TAG, "*** INIT SCANNER 1");
+    rc522_spi_create(&scanner_1_config, &driver_1);
+    rc522_driver_install(driver_1);
+    rc522_create(
+        &(rc522_config_t) {
+            .driver = driver_1,
+            .task_mutex = mutex,
+        },
+        &scanner_1);
+    rc522_register_events(scanner_1, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_1);
+    rc522_start(scanner_1);
+    ESP_LOGI(TAG, "*** INIT SCANNER 1 DONE");
+#endif // ENABLE_SCANNER_1
 
-    while (1) {
-        ESP_LOGI(TAG, "on");
-        gpio_set_level(GPIO_GREEN_LED1, 0);
-        delay_ms(150);
-        gpio_set_level(GPIO_GREEN_LED2, 0);
-        delay_ms(150);
-        gpio_set_level(GPIO_GREEN_LED3, 0);
-        delay_ms(150);
-        gpio_set_level(GPIO_GREEN_LED4, 0);
-        delay_ms(1000);
-        ESP_LOGI(TAG, "off");
-        gpio_set_level(GPIO_GREEN_LED1, 1);
-        delay_ms(150);
-        gpio_set_level(GPIO_GREEN_LED2, 1);
-        delay_ms(150);
-        gpio_set_level(GPIO_GREEN_LED3, 1);
-        delay_ms(150);
-        gpio_set_level(GPIO_GREEN_LED4, 1);
-        delay_ms(1000);
-    }
+#ifdef ENABLE_SCANNER_2
+    ESP_LOGI(TAG, "*** INIT SCANNER 2");
+    rc522_spi_create(&scanner_2_config, &driver_2);
+    rc522_driver_install(driver_2);
+    rc522_create(
+        &(rc522_config_t) {
+            .driver = driver_2,
+            .task_mutex = mutex,
+        },
+        &scanner_2);
+    rc522_register_events(scanner_2, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_2);
+    rc522_start(scanner_2);
+    ESP_LOGI(TAG, "*** INIT SCANNER 2 DONE");
+#endif // ENABLE_SCANNER_2
+
+#ifdef ENABLE_SCANNER_3
+    ESP_LOGI(TAG, "*** INIT SCANNER 3");
+    rc522_spi_create(&scanner_3_config, &driver_3);
+    rc522_driver_install(driver_3);
+    rc522_create(
+        &(rc522_config_t) {
+            .driver = driver_3,
+            .task_mutex = mutex,
+        },
+        &scanner_3);
+    rc522_register_events(scanner_3, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_3);
+    rc522_start(scanner_3);
+    ESP_LOGI(TAG, "*** INIT SCANNER 3 DONE");
+#endif // ENABLE_SCANNER_3
+
+    ESP_LOGI(TAG, "********************************");
+
+#ifdef ENABLE_SCANNER_4
+    ESP_LOGI(TAG, "*** INIT SCANNER 4");
+    rc522_spi_create(&scanner_4_config, &driver_4);
+    rc522_driver_install(driver_4);
+    rc522_create(
+        &(rc522_config_t) {
+            .driver = driver_4,
+            .task_mutex = mutex,
+        },
+        &scanner_4);
+    rc522_register_events(scanner_4, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_4);
+    rc522_start(scanner_4);
+    ESP_LOGI(TAG, "*** INIT SCANNER 4 DONE");
+#endif // ENABLE_SCANNER_4
 }
-
