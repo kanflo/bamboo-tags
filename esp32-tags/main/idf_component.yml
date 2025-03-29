@@ -1,3 +1,10 @@
-dependencies:
-  abobija/rc522:
-    version: '*'
+# Commented out for now as I added my rc522 git as a submodule in components/
+
+#dependencies:
+##  abobija/rc522:
+##    version: '*'
+#  rc522:
+##    git: https://github.com/KazRobotics/esp-idf-rc522.git
+##    version: e8db30d64c7da2785e2d7e9f0c51184e5a559922
+#    git: git@github.com:kanflo/esp-idf-rc522.git
+##    version: e8db30d64c7da2785e2d7e9f0c51184e5a559922
