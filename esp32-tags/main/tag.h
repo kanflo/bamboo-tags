@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
+#include "rc522.h"
 
 /*
 A tag contains the following data:
@@ -36,19 +37,29 @@ and to make sure there are no ambiguities regarding the hash calculation:
 'ec0066ab'
 */
 
-typedef enum tag_status_t {
+#define SUPPORTED_TAG_VERSION   (1)
+
+typedef enum {
+    tag_ok = 0,
+    tag_esyntax = -1,
+    tag_eversion = -2,
+    tag_eincomplete = -3,
+    tag_ecrc = -4,
+} tag_parse_status_t;
+
+typedef enum {
     TAG_ERROR = -1, // Reader returned error
     OLD = 0,   // Read successful, old tag
     NEW = 1,  // Read successful, new tag
     UNFORMATTED = 2,  // Read successful, unformatted tag
     REMOVED = 3,  // Tag removed
     NONE = 4,  // No tag found
-};
+} tag_status_t;
 
-typedef struct tag_t {
-    spi_device_handle_t spi,
-    uint32_t cs_pin,
-};
+typedef struct {
+    spi_device_handle_t spi;
+    uint32_t cs_pin;
+} tag_t;
 
 void init_tag(tag_t *tag, spi_device_handle_t spi, uint32_t cs_pin);
 
