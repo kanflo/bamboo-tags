@@ -19,6 +19,8 @@
 #include "protocol_examples_common.h"
 #include "driver/gpio.h"
 
+#include "mdns.h"
+
 #include "rc522.h"
 #include "rc522_types.h"
 #include "driver/rc522_spi.h"
@@ -47,8 +49,6 @@ static const char *TAG = "main";
 //#define GPIO_GREEN_LED_SEL  ((1 << GPIO_GREEN_LED1)) || (1 << GPIO_GREEN_LED2)) // || (1 << GPIO_GREEN_LED3) || (1 << GPIO_GREEN_LED4))
 
 static tag_t tags[CONFIG_READER_COUNT];
-
-//bool card_present[4] = {false, false, false, false};
 SemaphoreHandle_t rc522_mutex;
 
 
@@ -141,7 +141,6 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card detected from scanner %d", scanner_idx);
         tag_set_picc(&tags[scanner_idx], picc);
-        //card_present[scanner_idx] = true;
         if (picc->type != RC522_PICC_TYPE_MIFARE_UL) {
             ESP_LOGI(TAG, "Wrong tag type");
             // @todo: indicate on LEDs
@@ -155,14 +154,48 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         // @todo: remember so send the uid_str to the server
         rc522_picc_uid_to_str(&picc->uid, tags[scanner_idx].uid_str, sizeof(tags[scanner_idx].uid_str));
         tag_status_t status = tag_read(&tags[scanner_idx]);
+        if (status == tag_status_ok) {
+            //restapi_
+        }
         ESP_LOGI(TAG, "Tag read status %d", status);
         // @todo: indicate on LEDs
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_idx);
-        //card_present[scanner_idx] = false;
         tag_clear_picc(&tags[scanner_idx]);
         // @todo: indicate on LEDs
     }
+}
+
+static void initialise_mdns(void)
+{
+    char *hostname = "bambootags";
+    ESP_ERROR_CHECK(mdns_init());
+    //set mDNS hostname (required if you want to advertise services)
+    ESP_ERROR_CHECK(mdns_hostname_set(hostname));
+    ESP_LOGI(TAG, "mdns hostname set to %s", hostname);
+    //set default mDNS instance name
+    ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab Tag reader"));
+
+#if 0
+    //structure with TXT records
+    mdns_txt_item_t serviceTxtData[3] = {
+        {"board", "esp32"},
+        {"u", "user"},
+        {"p", "password"}
+    };
+
+    //initialize service
+    ESP_ERROR_CHECK(mdns_service_add("BambooTags", "_http", "_tcp", 80, serviceTxtData, 3));
+    ESP_ERROR_CHECK(mdns_service_subtype_add_for_host("BambooTags", "_http", "_tcp", NULL, "_server"));
+#endif
+
+#if 0
+    //add another TXT item
+    ESP_ERROR_CHECK(mdns_service_txt_item_set("_http", "_tcp", "path", "/foobar"));
+    //change TXT item value
+    ESP_ERROR_CHECK(mdns_service_txt_item_set_with_explicit_value_len("_http", "_tcp", "u", "admin", strlen("admin")));
+    free(hostname);
+#endif
 }
 
 void gpio_init(void)
@@ -234,6 +267,8 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
+    initialise_mdns();
+
     /* This helper function configures Wi-Fi or Ethernet, as selected in menuconfig.
      * Read "Establishing Wi-Fi or Ethernet Connection" section in
      * examples/protocols/README.md for more information about this function.
@@ -248,6 +283,10 @@ void app_main(void)
     esp_wifi_set_ps(WIFI_PS_NONE);
 #endif // CONFIG_KANOTA_CONNECT_WIFI
     kanota_init("esp32_tags", "mqtt://192.0.2.100");
+
+    esp_netif_t *netif = esp_netif_get_default_netif();
+    esp_netif_set_hostname(netif, "bambootags");
+
     //kanota_start();
     //gpio_set_direction(GPIO_GREEN_LED1, GPIO_MODE_INPUT_OUTPUT_OD);
 
