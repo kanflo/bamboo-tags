@@ -1,11 +1,14 @@
-#ifndef __TAG_H_
-#define __TAG_H_
+#ifndef __TAG_H__
+#define __TAG_H__
 
 #include <stdio.h>
 #include <stdint.h>
-#include "driver/spi_master.h"
+
+//#include "driver/spi_master.h"
 #include "driver/gpio.h"
+
 #include "rc522.h"
+#include "rc522_types.h"
 
 /*
 A tag contains the following data:
@@ -40,27 +43,36 @@ and to make sure there are no ambiguities regarding the hash calculation:
 #define SUPPORTED_TAG_VERSION   (1)
 
 typedef enum {
-    tag_ok = 0,
-    tag_esyntax = -1,
-    tag_eversion = -2,
-    tag_eincomplete = -3,
-    tag_ecrc = -4,
+    tag_ok = 0,             // Tag is valid
+    tag_esyntax = 1,        // Tag has syntax error
+    tag_eversion = 2,       // Tag has unsupported version
+    tag_eincomplete = 3 ,   // Tag data is incomplete
+    tag_ecrc = 4,           // Tag has CRC error
 } tag_parse_status_t;
 
 typedef enum {
-    TAG_ERROR = -1, // Reader returned error
-    OLD = 0,   // Read successful, old tag
-    NEW = 1,  // Read successful, new tag
-    UNFORMATTED = 2,  // Read successful, unformatted tag
-    REMOVED = 3,  // Tag removed
-    NONE = 4,  // No tag found
+    tag_status_ok = 0,      // No error in read/write
+    tag_status_read_ok,     // Formatted tag read and parsed ok
+    tag_status_unformatted, // Unformatted tag read
+    tag_error,              // Error reading or writing tag
 } tag_status_t;
 
 typedef struct {
-    spi_device_handle_t spi;
-    uint32_t cs_pin;
+    uint32_t index;           // Tag index (0..CONFIG_READER_COUNT-1)
+    rc522_handle_t scanner;   // Scanner handle
+    rc522_picc_t *picc;       // PICC handle, discovered in tag picc callback, need for reading/writing
+    SemaphoreHandle_t rc522_mutex;
+                              // SPI bus mutex, only needed because of the rc522 implementation
+    uint8_t *tag_data;        // Current tag data, NULL if none present
+    uint16_t tag_data_length; // Length of current tag data, 0 if none present
+    char uid_str[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
 } tag_t;
 
-void init_tag(tag_t *tag, spi_device_handle_t spi, uint32_t cs_pin);
 
-#endif // __TAG_H_
+void tag_init(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
+void tag_set_picc(tag_t *tag, rc522_picc_t *picc);
+void tag_clear_picc(tag_t *tag);
+tag_status_t tag_read(tag_t *tag);
+tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length);
+
+#endif // __TAG_H__

@@ -6,6 +6,7 @@
 
 #include <esp_check.h>
 #include "esp_log.h"
+static const char *TAG = "api";
 
 #include <esp_http_server.h>
 #include "protocol_examples_common.h"
@@ -14,8 +15,6 @@
 #include "restapi.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
-
-static const char *TAG = "api";
 
 
 /* An HTTP GET handler */

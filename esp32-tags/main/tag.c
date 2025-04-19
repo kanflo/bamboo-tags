@@ -3,17 +3,75 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdlib.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/event_groups.h"
+
+#include "driver/rc522_spi.h"
+#include "rc522_picc.h"
+#include "picc/rc522_nxp.h"
+
+#include <esp_check.h>
+#include "esp_log.h"
+static const char *TAG = "tag";
+
 #include "tag.h"
+#include "delay.h"
+
+#define TAG_DELIMITER "/"
+#define TAG_START_MARKER "FLMNT"
+#define TAG_END_MARKER "END"
+
+//#define RC522_NXP_PAGE_SIZE (4)
+#define RC522_NXP_READ_SIZE (RC522_NXP_PAGE_SIZE * 4)
+#define RC522_NXP_USER_PAGE_START (5)
+
+#define MAX_TAG_DATA_LENGTH   (10*RC522_NXP_READ_SIZE)  // Because I am slightly lazy
 
 
-static uint16_t crc16(char *ptr, uint16_t count)
+typedef enum {
+    field_start_marker = 0,
+    field_version,
+    field_owner,
+    field_id,
+    field_manfacturer,
+    field_bambu_filament_id,
+    field_human_color,
+    field_color_code,
+    field_temperature,
+    field_bed_temperature,
+    field_crc,
+    field_end_marker,
+} tag_field_t;
+
+
+static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint8_t strbuflen)
+{
+    const char *format = "%02X ";
+    uint16_t len = 0;
+    for(uint16_t i = 0; i < buflen; i++) {
+        len += sprintf(strbuf + len, format, buffer[i]);
+    }
+    strbuf[len - 1] = 0x00;
+}
+
+
+/**
+ * @brief Calculate CRC16 CCITT-FALSE
+ *
+ * @param data Pointer to data
+ * @param length Length of data
+ * @return uint16_t CRC16 CCITT-FALSE of data
+ */
+static uint16_t crc16(char *data, uint16_t length)
 {
    uint16_t crc;
    uint16_t i;
    crc = 0xffff;
-   int32_t temp = count;
+   int32_t temp = length;
    while (--temp >= 0) {
-      crc = crc ^ (int) *ptr++ << 8;
+      crc = crc ^ (int) *data++ << 8;
       i = 8;
       do {
          if (crc & 0x8000) {
@@ -26,84 +84,72 @@ static uint16_t crc16(char *ptr, uint16_t count)
    return crc;
 }
 
-#define TAG_DELIMITER "/"
-#define TAG_START_MARKER "FLMNT"
-#define TAG_END_MARKER "END"
-
-typedef enum {
-    fStartMarker = 0,
-    fVersion,
-    fOwner,
-    fID,
-    fManufacturer,
-    fBambuFilamentID,
-    fHumanColor,
-    fColorCode,
-    fTemp,
-    fBedTemp,
-    fCRC,
-    fEndMarker,
-} tag_field_t;
-
-
-tag_parse_status_t parse_tag(char *tag)
+static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
 {
     tag_parse_status_t tag_status = tag_ok;
     bool valid = true;
+    bool done = false;
+    tag[tag_length-1] = 0;
     uint32_t i = 0;
     uint32_t tag_version = 0;
     uint16_t data_start_offset = 0;
     uint32_t tag_crc = 0, calc_crc;
     char *token, *str, *tofree;
     uint16_t tag_data_len = 0;
-    tofree = str = strdup(tag);  // We own str's memory now.
-    while ((token = strsep(&str, TAG_DELIMITER))) {
-        printf("%02" PRIu32 " : %-15s\n", i, token);
-        if (i < fVersion) {
+    // Make sure tag is null terminated
+    tofree = str = strdup((char*) tag);  // We own str's memory now.
+    while (!done && (token = strsep(&str, TAG_DELIMITER))) {
+        ESP_LOGI(TAG, "%02" PRIu32 " : %-15s", i, token);
+        if (i < field_version) {
             data_start_offset += strlen(token) + 1;
         }
-        if (i > fStartMarker && i < fCRC) {
+        if (i > field_start_marker && i < field_crc) {
             tag_data_len += 1 + strlen(token);
         }
         switch (i) {
-            case fStartMarker:
+            case field_start_marker:
                 if (strcmp(token, TAG_START_MARKER) != 0) {
                     valid = false;
                     tag_status = tag_esyntax;
-                    printf("  Start syntax error\n");
+                    ESP_LOGI(TAG, "  Start syntax error");
+                    done = true;
                 }
                 break;
-            case fVersion:
+            case field_version:
                 if (token[0] == 'v') {
                     tag_version = strtol(&token[1], NULL, 8);
                     if (tag_version == 0 || tag_version > SUPPORTED_TAG_VERSION) {
                         valid = false;
                         tag_status = tag_eversion;
-                        printf("  Version error\n");
+                        ESP_LOGI(TAG, "  Version error");
+                        done = true;
                     }
                 } else {
                     valid = false;
                     tag_status = tag_esyntax;
-                    printf("  Version syntax error\n");
+                    ESP_LOGI(TAG, "  Version syntax error");
+                    done = true;
                 }
                 break;
-            case fBambuFilamentID:
-            case fColorCode:
+            case field_bambu_filament_id:
+            case field_color_code:
                 if (strlen(token) == 0) {
-                    printf("  Tag incomplete\n");
+                    ESP_LOGI(TAG, "  Tag incomplete");
                     tag_status = tag_eincomplete;
                     valid = false;
+                    done = true;
                 }
                 break;
-            case fCRC:
+            case field_crc:
                 tag_crc = (uint32_t) strtol(token, NULL, 16);
                 break;
-            case fEndMarker:
+            case field_end_marker:
                 if (strcmp(token, TAG_END_MARKER) != 0) {
                     tag_status = tag_esyntax;
-                    printf("  End syntax error\n");
+                    ESP_LOGI(TAG, "  End syntax error");
                     valid = false;
                 }
+                done = true;
                 break;
             }
         i++;
@@ -111,25 +157,117 @@ tag_parse_status_t parse_tag(char *tag)
     free(tofree);
 
     tag_data_len--;  // Strip the last /
-    char *data_start = &tag[data_start_offset];
-    for (size_t i = 0; i < tag_data_len; i++) {
-        printf("%c", data_start[i]);
-    }
-    printf("\n");
+    char *data_start = (char*) &tag[data_start_offset];
     calc_crc = crc16(data_start, tag_data_len);
     if (calc_crc != tag_crc) {
         tag_status = tag_ecrc;
         valid = false;
-        printf("  CRC error\n");
+        ESP_LOGI(TAG, "  CRC error");
     }
 
     if (valid) {
-        printf("Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32 " calc crc=0x%04" PRIx32 "\n", tag_version, tag_crc, calc_crc);
+        ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32 " calc crc=0x%04" PRIx32, tag_version, tag_crc, calc_crc);
     } else {
-        printf("Tag is invalid or unsupported (error %" PRIi16 ")\n", tag_status);
+        ESP_LOGI(TAG, "Tag is invalid or unsupported (error %" PRIi16 ")", tag_status);
     }
+
+    if (valid) {
+        return tag_data_len;
+    } else {
+        return -tag_status;
+    }
+}
+
+void tag_init(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex)
+{
+    tag->index = index;
+    tag->scanner = scanner;
+    tag->picc = NULL;
+    tag->rc522_mutex = rc522_mutex;
+    tag->tag_data = NULL;
+    tag->tag_data_length = 0;
+}
+
+void tag_set_picc(tag_t *tag, rc522_picc_t *picc)
+{
+    tag->picc = picc;
+}
+
+void tag_clear_picc(tag_t *tag)
+{
+    tag->picc = NULL;
+    if (tag->tag_data) {
+        free((void*) tag->tag_data);
+        tag->tag_data = NULL;
+        tag->tag_data_length = 0;
+    }
+}
+
+static char str_buf[128];
+
+tag_status_t tag_read(tag_t *tag)
+{
+    uint8_t page = RC522_NXP_USER_PAGE_START;
+
+    tag->tag_data = (uint8_t*) malloc(MAX_TAG_DATA_LENGTH);
+    if (!tag->tag_data) {
+        ESP_LOGE(TAG, "Failed to allocate tag data");
+    }
+    tag->tag_data_length = MAX_TAG_DATA_LENGTH;
+
+    uint8_t *read_p = tag->tag_data;
+    uint16_t read_count = MAX_TAG_DATA_LENGTH / RC522_NXP_READ_SIZE;
+    while(read_count > 0) {
+        esp_err_t ret = rc522_nxp_read(tag->scanner, tag->picc, page, read_p);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Error in tag read on page %" PRIu16 " %" PRIi16, page, ret);
+            tag_clear_picc(tag);
+            return tag_error;
+        }
+        buf_to_hex(read_p, RC522_NXP_READ_SIZE, str_buf, sizeof(str_buf));
+        ESP_LOGI(TAG, "Pages %02d to %02d: %s", page, page+3, str_buf);
+        read_p += RC522_NXP_READ_SIZE;
+        page += 4;
+        read_count--;
+    }
+
+    int16_t status = parse_tag(tag->tag_data, tag->tag_data_length);
+    ESP_LOGI(TAG, "Parsing returned %d", status);
+    if (status > 0) {
+        tag->tag_data_length = status;
+    }
+#if 0
+    // If enabling, remember to comment out xSemaphoreTake in tag_write(...)
+    const char *data = "FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/354a/END/";
+    return tag_write(tag, (uint8_t*) data, strlen(data));
+#endif
+
+return tag_status_ok;
+}
+
+tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length)
+{
+    tag_status_t tag_status = tag_status_ok;
+    int16_t remaining_size = length;
+    uint8_t address = RC522_NXP_USER_PAGE_START;
+    uint8_t *data_p = data;
+    xSemaphoreTake(tag->rc522_mutex, portMAX_DELAY);
+    do {
+        ESP_LOGI(TAG, "Writing to page %d", address);
+        esp_err_t err = rc522_nxp_write(tag->scanner, tag->picc, address, data_p);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Write result: %d on page %d", err, address);
+            tag_status = tag_error;
+            break;
+        }
+        remaining_size -= RC522_NXP_PAGE_SIZE;
+        data_p += RC522_NXP_PAGE_SIZE;
+        address++;
+    } while(remaining_size > 0);
+    xSemaphoreGive(tag->rc522_mutex);
     return tag_status;
 }
+
 
 #ifdef __TAG_TESTING__
 void main()
@@ -137,11 +275,11 @@ void main()
     uint8_t *valid_tag = "FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/354a/END";
     uint8_t *version_tag = "FLMNT/v2/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/479d/END";
     uint8_t *syntax_tag = "FLMT/v2/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/479d/END";
-    //printf("%04x\n", crc16(tag, strlen(tag)));
+    //ESP_LOGI(TAG, "%04x", crc16(tag, strlen(tag)));
     (void) parse_tag(valid_tag);
-    printf("---\n");
+    ESP_LOGI(TAG, "---");
     (void) parse_tag(version_tag);
-    printf("---\n");
+    ESP_LOGI(TAG, "---");
     (void) parse_tag(syntax_tag);
 }
 #endif // __TAG_TESTING__
