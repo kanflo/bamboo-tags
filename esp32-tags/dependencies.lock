@@ -3,8 +3,15 @@ dependencies:
     source:
       type: idf
     version: 5.4.0
+  protocol_examples_common:
+    dependencies: []
+    source:
+      path: /home/johkan/esp/v5.4/examples/common_components/protocol_examples_common
+      type: local
+    version: '*'
 direct_dependencies:
 - idf
-manifest_hash: b749a84c0e45cd53fb0135535d4fe2d85de8bad61ed24b0d017b0157cce434e1
+- protocol_examples_common
+manifest_hash: 27dfdaf2511c7f783a0fd303dc7f9546453f7a460c03a08812581ab0629cb22f
 target: esp32s2
 version: 2.0.0

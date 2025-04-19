@@ -17,18 +17,18 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "protocol_examples_common.h"
-
 #include "driver/gpio.h"
-
-#include "mqtt_client.h"
-
-#include "kanota.h"
 
 #include "rc522.h"
 #include "rc522_types.h"
 #include "driver/rc522_spi.h"
 #include "rc522_picc.h"
 #include "picc/rc522_nxp.h"
+
+#include "mqtt_client.h"
+
+#include "kanota.h"
+#include "restapi.h"
 
 
 #if CONFIG_KANOTA_CONNECT_WIFI
@@ -323,6 +323,8 @@ void app_main(void)
     kanota_init("esp32_tags", "mqtt://192.0.2.100");
     //kanota_start();
     //gpio_set_direction(GPIO_GREEN_LED1, GPIO_MODE_INPUT_OUTPUT_OD);
+
+    restapi_init();
 
     TaskHandle_t led_handle = NULL;
     xTaskCreate(led_task,
