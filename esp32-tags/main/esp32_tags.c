@@ -155,7 +155,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         rc522_picc_uid_to_str(&picc->uid, tags[scanner_idx].uid_str, sizeof(tags[scanner_idx].uid_str));
         tag_status_t status = tag_read(&tags[scanner_idx]);
         if (status == tag_status_ok) {
-            //restapi_
+            restapi_post_tag(scanner_idx + 1, tags[scanner_idx].tag_data, (uint8_t*) tags[scanner_idx].uid_str);
         }
         ESP_LOGI(TAG, "Tag read status %d", status);
         // @todo: indicate on LEDs
@@ -308,7 +308,7 @@ void app_main(void)
         &scanner_1);
     rc522_register_events(scanner_1, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_1);
     rc522_start(scanner_1);
-    tag_init(&tags[0], 0, scanner_1, rc522_mutex);
+    tag_init_slot(&tags[0], 0, scanner_1, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 1 DONE");
 #endif // ENABLE_SCANNER_1
 

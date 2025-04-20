@@ -69,7 +69,7 @@ typedef struct {
 } tag_t;
 
 
-void tag_init(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
+void tag_init_slot(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
 void tag_set_picc(tag_t *tag, rc522_picc_t *picc);
 void tag_clear_picc(tag_t *tag);
 tag_status_t tag_read(tag_t *tag);

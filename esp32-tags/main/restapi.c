@@ -18,7 +18,7 @@ static const char *TAG = "api";
 
 
 /* An HTTP GET handler */
-static esp_err_t hello_get_handler(httpd_req_t *req)
+static esp_err_t ping_get_handler(httpd_req_t *req)
 {
     char*  buf;
     size_t buf_len;
@@ -104,13 +104,13 @@ static esp_err_t hello_get_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-static const httpd_uri_t hello = {
-    .uri       = "/hello",
+static const httpd_uri_t ping = {
+    .uri       = "/ping",
     .method    = HTTP_GET,
-    .handler   = hello_get_handler,
+    .handler   = ping_get_handler,
     /* Let's pass response string in user
      * context to demonstrate it's usage */
-    .user_ctx  = "Hello World!"
+    .user_ctx  = "pong"
 };
 
 void restapi_init(void)
@@ -122,18 +122,83 @@ void restapi_init(void)
     config.lru_purge_enable = true;
 
     // Start the httpd server
-    ESP_LOGI(TAG, "Starting server on port: '%d'", config.server_port);
+    ESP_LOGI(TAG, "Starting server on port %d", config.server_port);
     if (httpd_start(&server, &config) == ESP_OK) {
         // Set URI handlers
         ESP_LOGI(TAG, "Registering URI handlers");
-        httpd_register_uri_handler(server, &hello);
+        httpd_register_uri_handler(server, &ping);
         //httpd_register_uri_handler(server, &echo);
         //httpd_register_uri_handler(server, &ctrl);
         //httpd_register_uri_handler(server, &any);
 #if CONFIG_EXAMPLE_BASIC_AUTH
         httpd_register_basic_auth(server);
 #endif
+    } else {
+        ESP_LOGI(TAG, "Error starting server!");
+    }
+}
+
+
+
+#include "esp_http_client.h"
+
+// @todo: use thread with a queue
+
+void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
+{
+    esp_http_client_config_t config = {
+        .host = "192.0.2.138",
+        .port = 8000,
+        .path = "/tag",
+        .event_handler = NULL,  // _http_event_handler,
+    };
+
+    char *tag_data_encoded = (char*) malloc(2 * strlen((char*) tag_data));
+    if (!tag_data_encoded) {
+        ESP_LOGE(TAG, "Failed to allocate memory for tag");
         return;
     }
-    ESP_LOGI(TAG, "Error starting server!");
+    char *uid_encoded = (char*) malloc(2 * strlen((char*) uid));
+    if (!uid_encoded) {
+        ESP_LOGE(TAG, "Failed to allocate memory for uid");
+        return;
+    }
+
+    uint32_t tag_data_encoded_len = example_uri_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
+    uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid_encoded));
+    tag_data_encoded[tag_data_encoded_len] = 0;
+    uid_encoded[uid_encoded_len] = 0;
+
+    ESP_LOGI(TAG, "'%s' -> '%s' (%" PRIu32 " -> %zu)", (char*) tag_data, tag_data_encoded, tag_data_encoded_len, strlen((char*) tag_data));
+    ESP_LOGI(TAG, "'%s' -> '%s' (%" PRIu32 " -> %zu)", (char*) uid, uid_encoded, uid_encoded_len, strlen((char*) uid));
+
+    uint32_t query_len = 1 + strlen("slot=1&tag=&uid=") + strlen(tag_data_encoded) + strlen(uid_encoded);
+    char *query_string = malloc(query_len);
+    if (!query_string) {
+        free((void*) tag_data_encoded);
+        free((void*) uid_encoded);
+        ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
+        return;
+    }
+
+    snprintf(query_string, query_len, "slot=%d&tag=%s&uid=%s", tag_index, tag_data_encoded, uid_encoded);
+
+    //uint32_t enc_len = example_uri_encode(enc_query_string, query_string, strlen(query_string));
+    //if (enc_len > 0) {
+        ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
+        config.query = query_string;
+    //}
+
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_err_t err = esp_http_client_perform(client);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                esp_http_client_get_status_code(client),
+                esp_http_client_get_content_length(client));
+    } else {
+        ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+    }
+    free((void*) tag_data_encoded);
+    free((void*) uid_encoded);
+    free((void*) query_string);
 }

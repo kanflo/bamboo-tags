@@ -29,6 +29,7 @@ static const char *TAG = "tag";
 
 #define MAX_TAG_DATA_LENGTH   (10*RC522_NXP_READ_SIZE)  // Because I am slightly lazy
 
+//#define TAG_DEBUG
 
 typedef enum {
     field_start_marker = 0,
@@ -46,6 +47,7 @@ typedef enum {
 } tag_field_t;
 
 
+#ifdef TAG_DEBUG
 static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint8_t strbuflen)
 {
     const char *format = "%02X ";
@@ -55,6 +57,7 @@ static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint
     }
     strbuf[len - 1] = 0x00;
 }
+#endif // TAG_DEBUG
 
 
 /**
@@ -84,6 +87,13 @@ static uint16_t crc16(char *data, uint16_t length)
    return crc;
 }
 
+/**
+ * @brief Parse tag
+ *
+ * @param tag Tag data
+ * @param tag_length Length of tag data
+ * @return int16_t Length of tag data if tag is valid, else a negated tag_field_t
+ */
 static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
 {
     tag_parse_status_t tag_status = tag_ok;
@@ -178,7 +188,15 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
     }
 }
 
-void tag_init(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex)
+/**
+ * @brief Initialize a slot
+ *
+ * @param tag Tag handle
+ * @param index Tag index (>= 0)
+ * @param scanner Scanner handle
+ * @param rc522_mutex Scanner mutex
+ */
+void tag_init_slot(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex)
 {
     tag->index = index;
     tag->scanner = scanner;
@@ -188,11 +206,22 @@ void tag_init(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandl
     tag->tag_data_length = 0;
 }
 
+/**
+ * @brief Set PICC of tag, it's discovered when the tag is read
+ *
+ * @param tag The tag
+ * @param picc The PICC
+ */
 void tag_set_picc(tag_t *tag, rc522_picc_t *picc)
 {
     tag->picc = picc;
 }
 
+/**
+ * @brief Clear PICC, used when the tag disapperars
+ *
+ * @param tag The tag
+ */
 void tag_clear_picc(tag_t *tag)
 {
     tag->picc = NULL;
@@ -203,10 +232,15 @@ void tag_clear_picc(tag_t *tag)
     }
 }
 
-static char str_buf[128];
-
+/**
+ * @brief Read a tag. Tag data is stored in the `tag` struct.
+ *
+ * @param tag The tag
+ * @return tag_status_t Outcome of reading
+ */
 tag_status_t tag_read(tag_t *tag)
 {
+    tag_status_t tag_status = tag_status_ok;
     uint8_t page = RC522_NXP_USER_PAGE_START;
 
     tag->tag_data = (uint8_t*) malloc(MAX_TAG_DATA_LENGTH);
@@ -224,8 +258,11 @@ tag_status_t tag_read(tag_t *tag)
             tag_clear_picc(tag);
             return tag_error;
         }
+#ifdef TAG_DEBUG
+        static char str_buf[128];
         buf_to_hex(read_p, RC522_NXP_READ_SIZE, str_buf, sizeof(str_buf));
         ESP_LOGI(TAG, "Pages %02d to %02d: %s", page, page+3, str_buf);
+#endif // TAG_DEBUG
         read_p += RC522_NXP_READ_SIZE;
         page += 4;
         read_count--;
@@ -235,6 +272,8 @@ tag_status_t tag_read(tag_t *tag)
     ESP_LOGI(TAG, "Parsing returned %d", status);
     if (status > 0) {
         tag->tag_data_length = status;
+    } else {
+        tag_status = (tag_status_t) status;
     }
 #if 0
     // If enabling, remember to comment out xSemaphoreTake in tag_write(...)
@@ -242,9 +281,17 @@ tag_status_t tag_read(tag_t *tag)
     return tag_write(tag, (uint8_t*) data, strlen(data));
 #endif
 
-return tag_status_ok;
+    return tag_status;
 }
 
+/**
+ * @brief Write tag data.
+ *
+ * @param tag The tag
+ * @param data The data
+ * @param length Length of data
+ * @return tag_status_t Outcome of write operation
+ */
 tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length)
 {
     tag_status_t tag_status = tag_status_ok;

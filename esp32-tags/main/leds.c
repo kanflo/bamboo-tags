@@ -61,5 +61,5 @@ void led_init()
     for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
         led_states[i] = led_state_off;
     }
-    xTaskCreate(led_task, "led_task", 512, NULL, 10, &led_handle);
+    xTaskCreate(led_task, "led_task", 5*512, NULL, 10, &led_handle);
 }
