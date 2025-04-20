@@ -14,3 +14,16 @@ See esp32-tags/technologies/provisioning/wifi_prov_mgr
 Install "ESP SoftAP Prov" from AppStore. The QR code does generated a connection error
 but pressing the "I don't have a QR code" button did the trick.
 
+
+Bash hints
+----------
+Query the REST API:
+
+clear ; wget --quiet "192.0.2.156/ping?query1=bar" -O /tmp/req && cat /tmp/req
+
+Start simple REST API:
+
+cd /home/johkan/temp
+. .venv/bin/activate.fish
+python -m http.server
+

@@ -149,7 +149,7 @@ void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
     esp_http_client_config_t config = {
         .host = "192.0.2.138",
         .port = 8000,
-        .path = "/tag",
+        .path = "/tagfound",
         .event_handler = NULL,  // _http_event_handler,
     };
 
@@ -181,13 +181,10 @@ void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
         return;
     }
 
-    snprintf(query_string, query_len, "slot=%d&tag=%s&uid=%s", tag_index, tag_data_encoded, uid_encoded);
+    snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", tag_index, tag_data_encoded, uid_encoded);
 
-    //uint32_t enc_len = example_uri_encode(enc_query_string, query_string, strlen(query_string));
-    //if (enc_len > 0) {
-        ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
-        config.query = query_string;
-    //}
+    ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
+    config.query = query_string;
 
     esp_http_client_handle_t client = esp_http_client_init(&config);
     esp_err_t err = esp_http_client_perform(client);
@@ -200,5 +197,36 @@ void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
     }
     free((void*) tag_data_encoded);
     free((void*) uid_encoded);
+    free((void*) query_string);
+}
+
+void restapi_post_tag_removed(uint16_t tag_index)
+{
+    esp_http_client_config_t config = {
+        .host = "192.0.2.138",
+        .port = 8000,
+        .path = "/tagremoved",
+        .event_handler = NULL,  // _http_event_handler,
+    };
+
+    uint32_t query_len = 1 + strlen("slot=1");
+    char *query_string = malloc(query_len);
+    if (!query_string) {
+        ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
+        return;
+    }
+
+    snprintf(query_string, query_len, "slot=%" PRIu8, tag_index);
+    config.query = query_string;
+
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    esp_err_t err = esp_http_client_perform(client);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                esp_http_client_get_status_code(client),
+                esp_http_client_get_content_length(client));
+    } else {
+        ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+    }
     free((void*) query_string);
 }

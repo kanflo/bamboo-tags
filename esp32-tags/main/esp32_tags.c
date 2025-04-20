@@ -162,6 +162,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_idx);
         tag_clear_picc(&tags[scanner_idx]);
+        restapi_post_tag_removed(scanner_idx + 1);
         // @todo: indicate on LEDs
     }
 }
@@ -324,7 +325,7 @@ void app_main(void)
         &scanner_2);
     rc522_register_events(scanner_2, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_2);
     rc522_start(scanner_2);
-    tag_init(&tags[1], 1, scanner_2, rc522_mutex);
+    tag_init_slot(&tags[1], 1, scanner_2, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 2 DONE");
 #endif // ENABLE_SCANNER_2
 
@@ -340,7 +341,7 @@ void app_main(void)
         &scanner_3);
     rc522_register_events(scanner_3, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_3);
     rc522_start(scanner_3);
-    tag_init(&tags[2], 2, scanner_3, rc522_mutex);
+    tag_init_slot(&tags[2], 2, scanner_3, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 3 DONE");
 #endif // ENABLE_SCANNER_3
 
@@ -356,7 +357,7 @@ void app_main(void)
         &scanner_4);
     rc522_register_events(scanner_4, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_4);
     rc522_start(scanner_4);
-    tag_init(&tags[3], 3, scanner_4, rc522_mutex);
+    tag_init_slot(&tags[3], 3, scanner_4, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 4 DONE");
 #endif // ENABLE_SCANNER_4
 }
