@@ -11,6 +11,7 @@ typedef enum {
     led_state_ams_updating,
     led_state_ams_synced,
     led_state_ams_error,
+    led_state_scanner_error,
 } led_state_t;
 
 typedef enum {

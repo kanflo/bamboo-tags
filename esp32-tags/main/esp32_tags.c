@@ -134,7 +134,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     else if (scanner == scanner_4) scanner_idx = 3;
 #endif // ENABLE_SCANNER_4
     else {
-        ESP_LOGE(TAG, "Unknown scanner scanner");
+        ESP_LOGE(TAG, "Unknown scanner");
         return;
     }
 
@@ -143,7 +143,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         tag_set_picc(&tags[scanner_idx], picc);
         if (picc->type != RC522_PICC_TYPE_MIFARE_UL) {
             ESP_LOGI(TAG, "Wrong tag type");
-            // @todo: indicate on LEDs
+            led_set(scanner_idx, led_state_unformatted_tag);
             return;
         }
 
@@ -151,19 +151,31 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         // to ensure the PICC has been correctly identified.
         rc522_nxp_get_type(scanner, picc, &picc->type);
         rc522_picc_print(picc);
-        // @todo: remember so send the uid_str to the server
         rc522_picc_uid_to_str(&picc->uid, tags[scanner_idx].uid_str, sizeof(tags[scanner_idx].uid_str));
         tag_status_t status = tag_read(&tags[scanner_idx]);
         if (status == tag_status_ok) {
-            restapi_tag_found(scanner_idx + 1, tags[scanner_idx].tag_data, (uint8_t*) tags[scanner_idx].uid_str);
+            if (restapi_tag_found(scanner_idx + 1, tags[scanner_idx].tag_data, (uint8_t*) tags[scanner_idx].uid_str)) {
+                led_set(scanner_idx, led_state_ams_updating);
+            } else {
+                led_set(scanner_idx, led_state_ams_error);
+            }
+        } else {
+            if (restapi_unformatted_tag_found(scanner_idx + 1, (uint8_t*) tags[scanner_idx].uid_str)) {
+                led_set(scanner_idx, led_state_unformatted_tag);
+            } else {
+                led_set(scanner_idx, led_state_ams_error);
+            }
+
         }
         ESP_LOGI(TAG, "Tag read status %d", status);
-        // @todo: indicate on LEDs
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_idx);
         tag_clear_picc(&tags[scanner_idx]);
-        restapi_tag_removed(scanner_idx + 1);
-        // @todo: indicate on LEDs
+        if (restapi_tag_removed(scanner_idx + 1)) {
+            led_set(scanner_idx, led_state_off);
+        } else {
+            led_set(scanner_idx, led_state_ams_error);
+        }
     }
 }
 
@@ -270,12 +282,16 @@ void app_main(void)
 
     initialise_mdns();
 
+    led_init();
+    led_global_set(led_global_state_wifi_conncting);
+
     /* This helper function configures Wi-Fi or Ethernet, as selected in menuconfig.
      * Read "Establishing Wi-Fi or Ethernet Connection" section in
      * examples/protocols/README.md for more information about this function.
     */
     ESP_ERROR_CHECK(example_connect());
     ESP_LOGI(TAG, "Connected");
+    led_global_set(led_global_state_none);
 
 #if CONFIG_KANOTA_CONNECT_WIFI
     /* Ensure to disable any WiFi power save mode, this allows best throughput
@@ -292,7 +308,6 @@ void app_main(void)
     //gpio_set_direction(GPIO_GREEN_LED1, GPIO_MODE_INPUT_OUTPUT_OD);
 
     restapi_init();
-    led_init();
 
     rc522_mutex = xSemaphoreCreateBinary();
     xSemaphoreGive(rc522_mutex);
