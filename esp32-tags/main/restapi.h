@@ -18,7 +18,7 @@
 
 void restapi_init(void);
 void restapi_http_get_test(void);
-void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid);
-void restapi_post_tag_removed(uint16_t tag_index);
+void restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid);
+void restapi_tag_removed(uint16_t tag_index);
 
 #endif // __RESTAPI_H_

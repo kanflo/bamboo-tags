@@ -176,7 +176,7 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
     }
 
     if (valid) {
-        ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32 " calc crc=0x%04" PRIx32, tag_version, tag_crc, calc_crc);
+        ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32, tag_version, calc_crc);
     } else {
         ESP_LOGI(TAG, "Tag is invalid or unsupported (error %" PRIi16 ")", tag_status);
     }
@@ -269,7 +269,6 @@ tag_status_t tag_read(tag_t *tag)
     }
 
     int16_t status = parse_tag(tag->tag_data, tag->tag_data_length);
-    ESP_LOGI(TAG, "Parsing returned %d", status);
     if (status > 0) {
         tag->tag_data_length = status;
     } else {

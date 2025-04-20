@@ -155,14 +155,14 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         rc522_picc_uid_to_str(&picc->uid, tags[scanner_idx].uid_str, sizeof(tags[scanner_idx].uid_str));
         tag_status_t status = tag_read(&tags[scanner_idx]);
         if (status == tag_status_ok) {
-            restapi_post_tag(scanner_idx + 1, tags[scanner_idx].tag_data, (uint8_t*) tags[scanner_idx].uid_str);
+            restapi_tag_found(scanner_idx + 1, tags[scanner_idx].tag_data, (uint8_t*) tags[scanner_idx].uid_str);
         }
         ESP_LOGI(TAG, "Tag read status %d", status);
         // @todo: indicate on LEDs
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_idx);
         tag_clear_picc(&tags[scanner_idx]);
-        restapi_post_tag_removed(scanner_idx + 1);
+        restapi_tag_removed(scanner_idx + 1);
         // @todo: indicate on LEDs
     }
 }

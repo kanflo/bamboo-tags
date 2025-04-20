@@ -16,8 +16,11 @@ static const char *TAG = "api";
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
+#define MAX_SERVER_ADDRESS  (32)
+char server_address[MAX_SERVER_ADDRESS] = "192.0.2.138";  // @todo: persist in flash
+uint32_t server_port = 8000;
 
-/* An HTTP GET handler */
+/* The ping handler */
 static esp_err_t ping_get_handler(httpd_req_t *req)
 {
     char*  buf;
@@ -113,6 +116,66 @@ static const httpd_uri_t ping = {
     .user_ctx  = "pong"
 };
 
+/* The init handler */
+static esp_err_t init_handler(httpd_req_t *req)
+{
+    char*  buf;
+    size_t buf_len;
+
+    // Read URL query string length and allocate memory for length + 1
+    // (Extra byte for null termination)
+    buf_len = httpd_req_get_url_query_len(req) + 1;
+    if (buf_len > 1) {
+        buf = malloc(buf_len);
+        if (!buf) {
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+            return ESP_OK;
+        }
+        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
+        if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+            ESP_LOGI(TAG, "Found URL query => %s", buf);
+            char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN], dec_param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+            /* Get value of expected key from query string */
+            if (httpd_query_key_value(buf, "server", param, sizeof(param)) == ESP_OK) {
+                ESP_LOGI(TAG, "server=%s", param);
+                example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
+                ESP_LOGI(TAG, "Decoded server=%s", dec_param);
+                if (strlen(dec_param) < sizeof(server_address)) {
+                    strncpy((char*) server_address, dec_param, sizeof(server_address));
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Server parameter too long");
+                    free(buf);
+                    return ESP_OK;
+                }
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing server parameter");
+                free(buf);
+                return ESP_OK;
+            }
+            if (httpd_query_key_value(buf, "port", param, sizeof(param)) == ESP_OK) {
+                server_port = atoi((char*) param);
+                ESP_LOGI(TAG, "port=%" PRIu32, server_port);
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing port parameter");
+                free(buf);
+                return ESP_OK;
+            }
+        }
+        free(buf);
+    }
+
+    const char* resp_str = "OK";
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+
+    return ESP_OK;
+}
+
+static const httpd_uri_t init = {
+    .uri       = "/init",
+    .method    = HTTP_GET,
+    .handler   = init_handler,
+};
+
 void restapi_init(void)
 {
     ESP_LOGI(TAG, "REST API init");
@@ -127,6 +190,7 @@ void restapi_init(void)
         // Set URI handlers
         ESP_LOGI(TAG, "Registering URI handlers");
         httpd_register_uri_handler(server, &ping);
+        httpd_register_uri_handler(server, &init);
         //httpd_register_uri_handler(server, &echo);
         //httpd_register_uri_handler(server, &ctrl);
         //httpd_register_uri_handler(server, &any);
@@ -139,16 +203,15 @@ void restapi_init(void)
 }
 
 
-
 #include "esp_http_client.h"
 
 // @todo: use thread with a queue
 
-void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
+void restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
 {
     esp_http_client_config_t config = {
-        .host = "192.0.2.138",
-        .port = 8000,
+        .host = (const char*) server_address,
+        .port = server_port,
         .path = "/tagfound",
         .event_handler = NULL,  // _http_event_handler,
     };
@@ -168,9 +231,6 @@ void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
     uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid_encoded));
     tag_data_encoded[tag_data_encoded_len] = 0;
     uid_encoded[uid_encoded_len] = 0;
-
-    ESP_LOGI(TAG, "'%s' -> '%s' (%" PRIu32 " -> %zu)", (char*) tag_data, tag_data_encoded, tag_data_encoded_len, strlen((char*) tag_data));
-    ESP_LOGI(TAG, "'%s' -> '%s' (%" PRIu32 " -> %zu)", (char*) uid, uid_encoded, uid_encoded_len, strlen((char*) uid));
 
     uint32_t query_len = 1 + strlen("slot=1&tag=&uid=") + strlen(tag_data_encoded) + strlen(uid_encoded);
     char *query_string = malloc(query_len);
@@ -200,11 +260,11 @@ void restapi_post_tag(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
     free((void*) query_string);
 }
 
-void restapi_post_tag_removed(uint16_t tag_index)
+void restapi_tag_removed(uint16_t tag_index)
 {
     esp_http_client_config_t config = {
-        .host = "192.0.2.138",
-        .port = 8000,
+        .host = (const char*) server_address,
+        .port = server_port,
         .path = "/tagremoved",
         .event_handler = NULL,  // _http_event_handler,
     };
