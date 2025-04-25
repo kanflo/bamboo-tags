@@ -14,6 +14,7 @@ static const char *TAG = "api";
 #include "esp_http_client.h"
 
 #include "restapi.h"
+#include "tag.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
@@ -163,10 +164,104 @@ static esp_err_t init_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* The write tag handler */
+static esp_err_t writetag_handler(httpd_req_t *req)
+{
+    char *buf = 0;
+    char *encoded_param_data = 0;
+    char *tag_data = 0;
+    char *write_data = 0;
+    uint32_t slot_number = 0;
+    size_t buf_len;
+    bool request_ok = false;
+
+    // Read URL query string length and allocate memory for length + 1
+    // (Extra byte for null termination)
+    buf_len = httpd_req_get_url_query_len(req) + 1;
+    do {
+        if (buf_len > 1) {
+            buf = malloc(buf_len);
+            if (!buf) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 1");
+                break;
+            }
+            encoded_param_data = malloc(buf_len);
+            if (!encoded_param_data) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 2");
+                break;
+            }
+            tag_data = malloc(buf_len);
+            if (!tag_data) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 3");
+                break;
+            }
+
+            memset(buf, 0, buf_len);
+            memset(encoded_param_data, 0, buf_len);
+            memset(tag_data, 0, buf_len);
+
+            ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
+            if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                /* Get value of expected key from query string */
+                if (httpd_query_key_value(buf, "tag", encoded_param_data, buf_len) == ESP_OK) {
+                    ESP_LOGI(TAG, "tag=%s", encoded_param_data);
+                    example_uri_decode(tag_data, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    ESP_LOGI(TAG, "Decoded tag=%s", tag_data);
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing tag parameter");
+                    break;
+                }
+                if (httpd_query_key_value(buf, "slot", encoded_param_data, buf_len) == ESP_OK) {
+                    slot_number = atoi((char*) encoded_param_data);
+                    ESP_LOGI(TAG, "slot=%" PRIu32, slot_number);
+                    if (slot_number < 1 || slot_number > CONFIG_READER_COUNT) {
+                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Slot number error");
+                        break;
+                    }
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot parameter");
+                    break;
+                }
+            }
+        }
+        request_ok = true;
+    } while(0);
+
+    if (request_ok) {
+        size_t write_data_len = strlen(tag_data) + strlen("FLMNT//354a/END/") + 1;
+        write_data = malloc(write_data_len);
+        if (write_data) {
+            uint16_t crc = crc16(tag_data, strlen(tag_data));
+            snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
+            ESP_LOGI(TAG, "write_data=%s", write_data);
+            tag_status_t status = tag_write(&tags[slot_number-1], (uint8_t*) write_data, write_data_len);
+            ESP_LOGI(TAG, "status=%u", status);
+            // if (status != tag_status_ok)
+        }
+    }
+
+    if (buf) free(buf);
+    if (encoded_param_data) free(encoded_param_data);
+    if (tag_data) free(tag_data);
+    if (write_data) free(write_data);
+
+    const char* resp_str = "OK";
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+
+    return ESP_OK;
+}
+
 static const httpd_uri_t init = {
     .uri       = "/init",
     .method    = HTTP_GET,
     .handler   = init_handler,
+};
+
+static const httpd_uri_t writetag = {
+    .uri       = "/writetag",
+    .method    = HTTP_GET,
+    .handler   = writetag_handler,
 };
 
 void restapi_init(void)
@@ -184,6 +279,7 @@ void restapi_init(void)
         ESP_LOGI(TAG, "Registering URI handlers");
         httpd_register_uri_handler(server, &ping);
         httpd_register_uri_handler(server, &init);
+        httpd_register_uri_handler(server, &writetag);
         //httpd_register_uri_handler(server, &echo);
         //httpd_register_uri_handler(server, &ctrl);
         //httpd_register_uri_handler(server, &any);
@@ -240,8 +336,7 @@ bool restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
             break;
         }
 
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", tag_index,uid_encoded);
-
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", tag_index, tag_data_encoded, uid_encoded);
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
         config.query = query_string;
 

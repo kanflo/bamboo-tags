@@ -48,7 +48,8 @@ static const char *TAG = "main";
 // @todo: why does this not work?
 //#define GPIO_GREEN_LED_SEL  ((1 << GPIO_GREEN_LED1)) || (1 << GPIO_GREEN_LED2)) // || (1 << GPIO_GREEN_LED3) || (1 << GPIO_GREEN_LED4))
 
-static tag_t tags[CONFIG_READER_COUNT];
+// @todo: move to tags.c
+tag_t tags[CONFIG_READER_COUNT];
 SemaphoreHandle_t rc522_mutex;
 
 

@@ -67,7 +67,7 @@ static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint
  * @param length Length of data
  * @return uint16_t CRC16 CCITT-FALSE of data
  */
-static uint16_t crc16(char *data, uint16_t length)
+uint16_t crc16(char *data, uint16_t length)
 {
    uint16_t crc;
    uint16_t i;

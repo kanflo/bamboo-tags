@@ -10,6 +10,8 @@
 #include "rc522.h"
 #include "rc522_types.h"
 
+#include "config.h"
+
 /*
 A tag contains the following data:
 
@@ -25,19 +27,19 @@ The FLMNT and END markers are used to find the filament data
 <rgba color> : Color in hex, plain red would as you might guess FF0000FF
 <temperature> : Filament integer temperature in degrees Centigrade, optional
 <bed temperature> : Bed integer temperature in degrees Centigrade, optional
-<hash> The lower 8 characters of the MD5 sum of all data between FLMNT/ and the bed temperature. Makes sure we don't get any read errors and use PETG settings for a PLA print (try it, it's a great learning experience)
+<crc16> CRC16 CCITT-FALSE of all data between FLMNT/ and the bed temperature. Makes sure we don't get any read errors and use PETG settings for a PLA print (try it, it's a great learning experience)
 
 or perhaps an example:
 
-FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/ec0066ab/END/
+FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/354a/END/
 
 and to make sure there are no ambiguities regarding the hash calculation:
 
->>> tag = "v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50"
->>> hasher = hashlib.sha1()
->>> hasher.update(tag.encode("utf-8"))
->>> binascii.hexlify(hasher.digest()).decode("utf-8")[-8:]
-'ec0066ab'
+char *tag = "v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50";
+uint16_t crc = crc16(tag, strlen(tag));
+printf("crc:%04x\n", crc)
+% crc:354a
+
 */
 
 #define SUPPORTED_TAG_VERSION   (1)
@@ -68,11 +70,13 @@ typedef struct {
     char uid_str[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
 } tag_t;
 
+extern tag_t tags[CONFIG_READER_COUNT];
 
 void tag_init_slot(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
 void tag_set_picc(tag_t *tag, rc522_picc_t *picc);
 void tag_clear_picc(tag_t *tag);
 tag_status_t tag_read(tag_t *tag);
 tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length);
+uint16_t crc16(char *data, uint16_t length);
 
 #endif // __TAG_H__
