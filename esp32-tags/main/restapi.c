@@ -309,7 +309,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             uint16_t crc = crc16(tag_data, strlen(tag_data));
             snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
             ESP_LOGI(TAG, "write_data=%s", write_data);
-            tag_status_t status = tag_write(&tags[slot_number-1], (uint8_t*) write_data, write_data_len);
+            tag_status_t status = tag_write(slot_number-1, (uint8_t*) write_data, write_data_len);
             ESP_LOGI(TAG, "status=%u", status);
             // if (status != tag_status_ok)
         }
@@ -337,8 +337,12 @@ static esp_err_t writetag_handler(httpd_req_t *req)
  * @return true If posting was successfuk
  * @return false If posting failed
  */
-bool restapi_tag_found(uint16_t tag_number, uint8_t *tag_data, uint8_t *uid)
+bool restapi_tag_found(uint16_t tag_number)
 {
+    tag_t *tag = tag_get(tag_number-1);
+    uint8_t *tag_data = tag->tag_data;
+    uint8_t *uid = tag_get_uid(tag_number-1);
+
     bool success = true;
     esp_http_client_config_t config = {
         .host = (const char*) server_address,
@@ -400,8 +404,9 @@ bool restapi_tag_found(uint16_t tag_number, uint8_t *tag_data, uint8_t *uid)
     return success;
 }
 
-bool restapi_unformatted_tag_found(uint16_t tag_number, uint8_t *uid)
+bool restapi_unformatted_tag_found(uint16_t tag_number)
 {
+    uint8_t *uid = tag_get_uid(tag_number-1);
     bool success = true;
     esp_http_client_config_t config = {
         .host = (const char*) server_address,

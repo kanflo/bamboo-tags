@@ -16,6 +16,7 @@
 #include "esp_log.h"
 static const char *TAG = "tag";
 
+#include "config.h"
 #include "tag.h"
 #include "delay.h"
 
@@ -46,6 +47,7 @@ typedef enum {
     field_end_marker,
 } tag_field_t;
 
+tag_t tags[CONFIG_READER_COUNT];
 
 #ifdef TAG_DEBUG
 static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint8_t strbuflen)
@@ -196,8 +198,10 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
  * @param scanner Scanner handle
  * @param rc522_mutex Scanner mutex
  */
-void tag_init_slot(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex)
+void tag_init_slot(uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex)
 {
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
     tag->index = index;
     tag->scanner = scanner;
     tag->picc = NULL;
@@ -212,9 +216,12 @@ void tag_init_slot(tag_t *tag, uint32_t index, rc522_handle_t scanner, Semaphore
  * @param tag The tag
  * @param picc The PICC
  */
-void tag_set_picc(tag_t *tag, rc522_picc_t *picc)
+void tag_set_picc(uint32_t index, rc522_picc_t *picc)
 {
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
     tag->picc = picc;
+    rc522_picc_uid_to_str(&picc->uid, (char*) tag->uid_str, sizeof(tag->uid_str));
 }
 
 /**
@@ -222,9 +229,12 @@ void tag_set_picc(tag_t *tag, rc522_picc_t *picc)
  *
  * @param tag The tag
  */
-void tag_clear_picc(tag_t *tag)
+void tag_clear_picc(uint32_t index)
 {
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
     tag->picc = NULL;
+    tag->uid_str[0] = 0;
     if (tag->tag_data) {
         free((void*) tag->tag_data);
         tag->tag_data = NULL;
@@ -238,8 +248,10 @@ void tag_clear_picc(tag_t *tag)
  * @param tag The tag
  * @return tag_status_t Outcome of reading
  */
-tag_status_t tag_read(tag_t *tag)
+tag_status_t tag_read(uint32_t index)
 {
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
     tag_status_t tag_status = tag_status_ok;
     uint8_t page = RC522_NXP_USER_PAGE_START;
 
@@ -255,7 +267,7 @@ tag_status_t tag_read(tag_t *tag)
         esp_err_t ret = rc522_nxp_read(tag->scanner, tag->picc, page, read_p);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Error in tag read on page %" PRIu16 " %" PRIi16, page, ret);
-            tag_clear_picc(tag);
+            tag_clear_picc(index);
             return tag_error;
         }
 #ifdef TAG_DEBUG
@@ -291,8 +303,10 @@ tag_status_t tag_read(tag_t *tag)
  * @param length Length of data
  * @return tag_status_t Outcome of write operation
  */
-tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length)
+tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 {
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
     tag_status_t tag_status = tag_status_ok;
     int16_t remaining_size = length;
     uint8_t address = RC522_NXP_USER_PAGE_START;
@@ -314,6 +328,49 @@ tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length)
     return tag_status;
 }
 
+/**
+ * @brief Return if a tag is present (it might be invalid though)
+ *
+ * @param index Tag index (0..3)
+ * @return true Tag is present
+ * @return false Tag is non present
+ */
+bool tag_present(uint32_t index)
+{
+    assert(index < CONFIG_READER_COUNT);
+    return tags[index].picc != NULL;
+}
+
+/**
+ * @brief Return if a tag is valid
+ *
+ * @param index Tag index (0..3)
+ * @return true Tag is valid
+ * @return false Tag is invalid
+ */
+bool tag_valid(uint32_t index)
+{
+    assert(index < CONFIG_READER_COUNT);
+    return tags[index].picc != NULL && tags[index].tag_data != NULL;
+}
+
+void tag_set_uid(uint32_t index, rc522_picc_uid_t *uid)
+{
+    assert(index < CONFIG_READER_COUNT);
+    rc522_picc_uid_to_str(uid, (char*) tags[index].uid_str, sizeof(tags[index].uid_str));
+}
+
+uint8_t *tag_get_uid(uint32_t index)
+{
+    assert(index < CONFIG_READER_COUNT);
+    return (uint8_t*) &tags[index].uid_str;
+}
+
+tag_t *tag_get(uint32_t index)
+{
+    assert(index < CONFIG_READER_COUNT);
+    return &tags[index];
+}
 
 #ifdef __TAG_TESTING__
 void main()

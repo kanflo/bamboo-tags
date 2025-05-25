@@ -9,6 +9,7 @@
 
 #include "rc522.h"
 #include "rc522_types.h"
+//#include "rc522_picc.h"
 
 #include "config.h"
 
@@ -62,21 +63,26 @@ typedef enum {
 typedef struct {
     uint32_t index;           // Tag index (0..CONFIG_READER_COUNT-1)
     rc522_handle_t scanner;   // Scanner handle
-    rc522_picc_t *picc;       // PICC handle, discovered in tag picc callback, need for reading/writing
+    rc522_picc_t *picc;       // PICC handle, discovered in tag picc callback, need for reading/writing. A valid PICC indicates a tag is present
     SemaphoreHandle_t rc522_mutex;
                               // SPI bus mutex, only needed because of the rc522 implementation
-    uint8_t *tag_data;        // Current tag data, NULL if none present
-    uint16_t tag_data_length; // Length of current tag data, 0 if none present
-    char uid_str[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
+    uint8_t *tag_data;        // Current tag data as null terminated string. NULL if none present of if tag is not foramatted
+    uint16_t tag_data_length; // Length of current tag data. 0 if none present
+    uint8_t uid_str[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
 } tag_t;
 
-extern tag_t tags[CONFIG_READER_COUNT];
 
-void tag_init_slot(tag_t *tag, uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
-void tag_set_picc(tag_t *tag, rc522_picc_t *picc);
-void tag_clear_picc(tag_t *tag);
-tag_status_t tag_read(tag_t *tag);
-tag_status_t tag_write(tag_t *tag, uint8_t *data, uint16_t length);
+void tag_init_slot(uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
+void tag_set_picc(uint32_t index, rc522_picc_t *picc);
+void tag_clear_picc(uint32_t index);
+tag_status_t tag_read(uint32_t index);
+tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length);
 uint16_t crc16(char *data, uint16_t length);
+bool tag_present(uint32_t index);
+bool tag_valid(uint32_t index);
+void tag_set_uid(uint32_t index, rc522_picc_uid_t *uid);
+uint8_t *tag_get_uid(uint32_t index);
+tag_t *tag_get(uint32_t index);
+
 
 #endif // __TAG_H__

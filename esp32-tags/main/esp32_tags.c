@@ -49,8 +49,6 @@ static const char *mdns_hostname = "bambootags";
 // @todo: why does this not work?
 //#define GPIO_GREEN_LED_SEL  ((1 << GPIO_GREEN_LED1)) || (1 << GPIO_GREEN_LED2)) // || (1 << GPIO_GREEN_LED3) || (1 << GPIO_GREEN_LED4))
 
-// @todo: move to tags.c
-tag_t tags[CONFIG_READER_COUNT];
 SemaphoreHandle_t rc522_mutex;
 
 
@@ -142,7 +140,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
 
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card detected from scanner %d", scanner_idx);
-        tag_set_picc(&tags[scanner_idx], picc);
+        tag_set_picc(scanner_idx, picc);
         if (picc->type != RC522_PICC_TYPE_MIFARE_UL) {
             ESP_LOGI(TAG, "Wrong tag type");
             led_set(scanner_idx, led_state_unformatted_tag);
@@ -153,26 +151,25 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         // to ensure the PICC has been correctly identified.
         rc522_nxp_get_type(scanner, picc, &picc->type);
         rc522_picc_print(picc);
-        rc522_picc_uid_to_str(&picc->uid, tags[scanner_idx].uid_str, sizeof(tags[scanner_idx].uid_str));
-        tag_status_t status = tag_read(&tags[scanner_idx]);
+        tag_set_uid(scanner_idx, &picc->uid);
+        tag_status_t status = tag_read(scanner_idx);
         if (status == tag_status_ok) {
-            if (restapi_tag_found(scanner_idx + 1, tags[scanner_idx].tag_data, (uint8_t*) tags[scanner_idx].uid_str)) {
+            if (restapi_tag_found(scanner_idx + 1)) {
                 led_set(scanner_idx, led_state_ams_updating);
             } else {
                 led_set(scanner_idx, led_state_ams_error);
             }
         } else {
-            if (restapi_unformatted_tag_found(scanner_idx + 1, (uint8_t*) tags[scanner_idx].uid_str)) {
+            if (restapi_unformatted_tag_found(scanner_idx + 1)) {
                 led_set(scanner_idx, led_state_unformatted_tag);
             } else {
                 led_set(scanner_idx, led_state_ams_error);
             }
-
         }
         ESP_LOGI(TAG, "Tag read status %d", status);
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_idx);
-        tag_clear_picc(&tags[scanner_idx]);
+        tag_clear_picc(scanner_idx);
         if (restapi_tag_removed(scanner_idx + 1)) {
             led_set(scanner_idx, led_state_off);
         } else {
@@ -304,7 +301,7 @@ void app_main(void)
         &scanner_1);
     rc522_register_events(scanner_1, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_1);
     rc522_start(scanner_1);
-    tag_init_slot(&tags[0], 0, scanner_1, rc522_mutex);
+    tag_init_slot(0, scanner_1, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 1 DONE");
 #endif // ENABLE_SCANNER_1
 
@@ -320,7 +317,7 @@ void app_main(void)
         &scanner_2);
     rc522_register_events(scanner_2, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_2);
     rc522_start(scanner_2);
-    tag_init_slot(&tags[1], 1, scanner_2, rc522_mutex);
+    tag_init_slot(1, scanner_2, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 2 DONE");
 #endif // ENABLE_SCANNER_2
 
@@ -336,7 +333,7 @@ void app_main(void)
         &scanner_3);
     rc522_register_events(scanner_3, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_3);
     rc522_start(scanner_3);
-    tag_init_slot(&tags[2], 2, scanner_3, rc522_mutex);
+    tag_init_slot(2, scanner_3, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 3 DONE");
 #endif // ENABLE_SCANNER_3
 
@@ -352,7 +349,7 @@ void app_main(void)
         &scanner_4);
     rc522_register_events(scanner_4, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_4);
     rc522_start(scanner_4);
-    tag_init_slot(&tags[3], 3, scanner_4, rc522_mutex);
+    tag_init_slot(3, scanner_4, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 4 DONE");
 #endif // ENABLE_SCANNER_4
 }
