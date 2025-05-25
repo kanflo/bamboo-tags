@@ -4,11 +4,12 @@
 
 import logging
 import threading
+import sys
 import time
 
 import remi
 import remi.gui as gui
-from remi import App, tools
+from remi import App, tools, start
 
 
 logger = logging.getLogger(__name__)
@@ -25,9 +26,11 @@ class MyApp(App):
         self.button.onclick.do(self.on_button_pressed)
         self.spinner = gui.Spinner(size = 20, color = "#000")
         container.append([self.label, self.button, self.spinner])
+        logger.info("main")
         return container
 
     def on_button_pressed(self, widget: gui.Widget):
+        logger.info("Click")
         self.dialog = gui.GenericDialog(title="Dialog Box", message="Please select new filament", width="500px")
         filaments = ["Generic PLA", "Sparke PLA", "Generic PETG", "Wood"]
         self.ddropdown = gui.DropDown.new_from_list(filaments, width=200, height=20)
@@ -63,12 +66,26 @@ class MyApp(App):
             logger.info(f"Checking {result}")
             self.new_filament = result
 
-def start():
-    remi.start(MyApp,
-                title = "Workshop Bambu Mirror",
-                debug = False,
-                address = "0.0.0.0",
-                port = 30000,
-                start_browser = False,
-                debug = False,
-            )
+
+logging.basicConfig(
+    format="{asctime} - {levelname} - {message}",
+    style="{",
+    datefmt="%Y-%m-%d %H:%M",
+    level=logging.DEBUG,
+)
+
+#def start():
+#    remi.start(MyApp,
+#                title = "Workshop Bambu Mirror",
+#                debug = True,
+#                address = "0.0.0.0",
+#                port = 30000,
+#                start_browser = False,
+#            )
+
+if __name__ == "__main__":
+    logging.getLogger('remi.gui').setLevel(logging.DEBUG)
+    address = "0.0.0.0" if "-g" in sys.argv else "127.0.0.1"
+    debug = "-v" in sys.argv
+    start_browser = "-b" in sys.argv
+    start(MyApp, title="Workshop Bambu Mirror", address=address, port=8888, start_browser=start_browser, debug=debug)
