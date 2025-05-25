@@ -41,6 +41,7 @@
 #endif
 
 static const char *TAG = "main";
+static const char *mdns_hostname = "bambootags";
 
 //#define TIMER_WAKEUP_TIME_US (2*1000*1000)
 
@@ -182,13 +183,12 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
 
 static void initialise_mdns(void)
 {
-    char *hostname = "bambootags";
     ESP_ERROR_CHECK(mdns_init());
     //set mDNS hostname (required if you want to advertise services)
-    ESP_ERROR_CHECK(mdns_hostname_set(hostname));
-    ESP_LOGI(TAG, "mdns hostname set to %s", hostname);
+    ESP_ERROR_CHECK(mdns_hostname_set(mdns_hostname));
+    ESP_LOGI(TAG, "mdns hostname set to %s", mdns_hostname);
     //set default mDNS instance name
-    ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab Tag reader"));
+    ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab tag reader"));
 
 #if 0
     //structure with TXT records

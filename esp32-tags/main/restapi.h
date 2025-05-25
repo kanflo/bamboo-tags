@@ -18,8 +18,8 @@
 
 void restapi_init(void);
 void restapi_http_get_test(void);
-bool restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid);
-bool restapi_unformatted_tag_found(uint16_t tag_index, uint8_t *uid);
-bool restapi_tag_removed(uint16_t tag_index);
+bool restapi_tag_found(uint16_t tag_number, uint8_t *tag_data, uint8_t *uid);
+bool restapi_unformatted_tag_found(uint16_t tag_number, uint8_t *uid);
+bool restapi_tag_removed(uint16_t tag_number);
 
 #endif // __RESTAPI_H_

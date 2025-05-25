@@ -23,31 +23,64 @@ char server_address[MAX_SERVER_ADDRESS] = "192.0.2.138";  // @todo: persist in f
 uint32_t server_port = 8000;
 
 
-static esp_err_t ping_get_handler(httpd_req_t *req);
+static esp_err_t ping_handler(httpd_req_t *req);
 static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
+static esp_err_t status_handler(httpd_req_t *req);
 
-static const httpd_uri_t ping = {
+static const httpd_uri_t ping_endpoint = {
     .uri       = "/ping",
     .method    = HTTP_GET,
-    .handler   = ping_get_handler,
+    .handler   = ping_handler,
     .user_ctx  = "pong"
 };
 
-static const httpd_uri_t init = {
+static const httpd_uri_t init_endpoint = {
     .uri       = "/init",
     .method    = HTTP_GET,
     .handler   = init_handler,
 };
 
-static const httpd_uri_t writetag = {
+static const httpd_uri_t writetag_endpoint = {
     .uri       = "/writetag",
     .method    = HTTP_GET,
     .handler   = writetag_handler,
 };
 
+static const httpd_uri_t status_endpoint = {
+    .uri       = "/status",
+    .method    = HTTP_GET,
+    .handler   = status_handler,
+};
+
+void restapi_init(void)
+{
+    ESP_LOGI(TAG, "REST API init");
+
+    httpd_handle_t server = NULL;
+    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+    config.lru_purge_enable = true;
+    config.server_port = server_port;
+
+    // Start the httpd server
+    ESP_LOGI(TAG, "Starting server on port %d", config.server_port);
+    if (httpd_start(&server, &config) == ESP_OK) {
+        // Set URI handlers
+        ESP_LOGI(TAG, "Registering URI handlers");
+        httpd_register_uri_handler(server, &ping_endpoint);
+        httpd_register_uri_handler(server, &init_endpoint);
+        httpd_register_uri_handler(server, &writetag_endpoint);
+        httpd_register_uri_handler(server, &status_endpoint);
+#if CONFIG_EXAMPLE_BASIC_AUTH
+        httpd_register_basic_auth(server);
+#endif
+    } else {
+        ESP_LOGI(TAG, "Error starting server!");
+    }
+}
+
 /* The ping handler */
-static esp_err_t ping_get_handler(httpd_req_t *req)
+static esp_err_t ping_handler(httpd_req_t *req)
 {
     char*  buf;
     size_t buf_len;
@@ -121,6 +154,31 @@ static esp_err_t ping_get_handler(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Custom-Header-2", "Custom-Value-2");
 
     const char* resp_str = (const char*) req->user_ctx;
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+
+    return ESP_OK;
+}
+
+/* The init handler */
+static esp_err_t status_handler(httpd_req_t *req)
+{
+    char*  buf;
+    size_t buf_len;
+
+    /* Get header value string length and allocate memory for length + 1,
+     * extra byte for null termination */
+    buf_len = httpd_req_get_hdr_value_len(req, "Host") + 1;
+    if (buf_len > 1) {
+        buf = malloc(buf_len);
+        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
+        /* Copy null terminated value string into buffer */
+        if (httpd_req_get_hdr_value_str(req, "Host", buf, buf_len) == ESP_OK) {
+            ESP_LOGI(TAG, "Found header => Host: %s", buf);
+        }
+        free(buf);
+    }
+
+    const char* resp_str = "status is ok";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
 
     return ESP_OK;
@@ -268,38 +326,18 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-void restapi_init(void)
-{
-    ESP_LOGI(TAG, "REST API init");
-
-    httpd_handle_t server = NULL;
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.lru_purge_enable = true;
-
-    // Start the httpd server
-    ESP_LOGI(TAG, "Starting server on port %d", config.server_port);
-    if (httpd_start(&server, &config) == ESP_OK) {
-        // Set URI handlers
-        ESP_LOGI(TAG, "Registering URI handlers");
-        httpd_register_uri_handler(server, &ping);
-        httpd_register_uri_handler(server, &init);
-        httpd_register_uri_handler(server, &writetag);
-        //httpd_register_uri_handler(server, &echo);
-        //httpd_register_uri_handler(server, &ctrl);
-        //httpd_register_uri_handler(server, &any);
-#if CONFIG_EXAMPLE_BASIC_AUTH
-        httpd_register_basic_auth(server);
-#endif
-    } else {
-        ESP_LOGI(TAG, "Error starting server!");
-    }
-}
-
-
-
-// @todo: use thread with a queue
-
-bool restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
+/**
+ * @brief Called when a tag has been found, send tag data to server
+ *
+ * @todo Use thread with a queue
+ *
+ * @param tag_number Tag number (1..4)
+ * @param tag_data Tag data
+ * @param uid Tag UUID
+ * @return true If posting was successfuk
+ * @return false If posting failed
+ */
+bool restapi_tag_found(uint16_t tag_number, uint8_t *tag_data, uint8_t *uid)
 {
     bool success = true;
     esp_http_client_config_t config = {
@@ -340,7 +378,7 @@ bool restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
             break;
         }
 
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", tag_index, tag_data_encoded, uid_encoded);
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", tag_number, tag_data_encoded, uid_encoded);
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
         config.query = query_string;
 
@@ -362,7 +400,7 @@ bool restapi_tag_found(uint16_t tag_index, uint8_t *tag_data, uint8_t *uid)
     return success;
 }
 
-bool restapi_unformatted_tag_found(uint16_t tag_index, uint8_t *uid)
+bool restapi_unformatted_tag_found(uint16_t tag_number, uint8_t *uid)
 {
     bool success = true;
     esp_http_client_config_t config = {
@@ -394,7 +432,7 @@ bool restapi_unformatted_tag_found(uint16_t tag_index, uint8_t *uid)
             break;
         }
 
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", tag_index, uid_encoded);
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", tag_number, uid_encoded);
 
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
         config.query = query_string;
@@ -417,7 +455,7 @@ bool restapi_unformatted_tag_found(uint16_t tag_index, uint8_t *uid)
     return success;
 }
 
-bool restapi_tag_removed(uint16_t tag_index)
+bool restapi_tag_removed(uint16_t tag_number)
 {
     bool success = true;
     esp_http_client_config_t config = {
@@ -436,7 +474,7 @@ bool restapi_tag_removed(uint16_t tag_index)
             success = false;
             break;
         }
-        snprintf(query_string, query_len, "slot=%" PRIu8, tag_index);
+        snprintf(query_string, query_len, "slot=%" PRIu8, tag_number);
         config.query = query_string;
         esp_http_client_handle_t client = esp_http_client_init(&config);
         esp_err_t err = esp_http_client_perform(client);
