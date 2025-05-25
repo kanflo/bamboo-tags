@@ -18,14 +18,14 @@
 #define GPIO_GREEN_LED2     (2)
 #define GPIO_GREEN_LED3     (3)
 #define GPIO_GREEN_LED4     (4)
-#define GPIO_nRESET         (5)
-#define GPIO_nCS1           (6)
-#define GPIO_nCS2           (7)
-#define GPIO_nCS3           (8)
-#define GPIO_nCS4           (9)
+#define GPIO_nRESET         (8)  // Orance
+#define GPIO_nCS1           (7)  // Yellow
+#define GPIO_nCS2           (17) // Yellow
+#define GPIO_nCS3           (18) // Yellow
+#define GPIO_nCS4           (21) // Yellow
 
-#define RC522_SPI_BUS_GPIO_SCLK (10)
-#define RC522_SPI_BUS_GPIO_MOSI (11)
-#define RC522_SPI_BUS_GPIO_MISO (12)
+#define RC522_SPI_BUS_GPIO_SCLK (12) // White
+#define RC522_SPI_BUS_GPIO_MOSI (11) // Grey
+#define RC522_SPI_BUS_GPIO_MISO (13) // Purple
 
 #endif // __CONFIG_H__

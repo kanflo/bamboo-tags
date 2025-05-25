@@ -216,27 +216,6 @@ void gpio_init(void)
 {
     gpio_config_t io_conf = {};
     io_conf.intr_type = GPIO_INTR_DISABLE;
-
-    // Config GPIO inputs
-    io_conf.mode = GPIO_MODE_INPUT_OUTPUT_OD;
-    io_conf.pull_up_en = 0;
-
-    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED1;
-    gpio_config(&io_conf);
-    gpio_set_level(GPIO_GREEN_LED1, 1);
-
-    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED2;
-    gpio_config(&io_conf);
-    gpio_set_level(GPIO_GREEN_LED2, 1);
-
-    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED3;
-    gpio_config(&io_conf);
-    gpio_set_level(GPIO_GREEN_LED3, 1);
-
-    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED4;
-    gpio_config(&io_conf);
-    gpio_set_level(GPIO_GREEN_LED4, 1);
-
     // Config GPIO outputs
     io_conf.mode = GPIO_MODE_OUTPUT;
 
@@ -266,6 +245,7 @@ void app_main(void)
 {
     // Initialize NVS.
     gpio_init();
+    led_init();
 
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -283,7 +263,6 @@ void app_main(void)
 
     initialise_mdns();
 
-    led_init();
     led_global_set(led_global_state_wifi_conncting);
 
     /* This helper function configures Wi-Fi or Ethernet, as selected in menuconfig.

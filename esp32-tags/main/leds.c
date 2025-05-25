@@ -18,10 +18,6 @@ static const char *TAG = "led";
 #include "delay.h"
 
 
-#define  ON  (0)
-#define  OFF (1)
-
-
 static led_state_t led_states[CONFIG_READER_COUNT];
 static led_global_state_t led_global_state = led_global_state_none;
 static TaskHandle_t led_handle;
@@ -32,22 +28,22 @@ static void led_wifi_connect_flash()
 {
     #define CONNECT_SHORT_DELAY  (100)
     #define CONNECT_LONG_DELAY  (1000)
-    gpio_set_level(GPIO_GREEN_LED1, ON);
+    gpio_set_level(GPIO_GREEN_LED1, LED_ON);
     delay_ms(CONNECT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED2, ON);
+    gpio_set_level(GPIO_GREEN_LED2, LED_ON);
     delay_ms(CONNECT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED3, ON);
+    gpio_set_level(GPIO_GREEN_LED3, LED_ON);
     delay_ms(CONNECT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED4, ON);
+    gpio_set_level(GPIO_GREEN_LED4, LED_ON);
     delay_ms(CONNECT_LONG_DELAY);
 
-    gpio_set_level(GPIO_GREEN_LED1, OFF);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
     delay_ms(CONNECT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED2, OFF);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
     delay_ms(CONNECT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED3, OFF);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
     delay_ms(CONNECT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED4, OFF);
+    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
     delay_ms(CONNECT_LONG_DELAY);
 }
 
@@ -55,22 +51,22 @@ static void led_wifi_provisioning_flash()
 {
     #define PROV_SHORT_DELAY  (50)
     #define PROV_LONG_DELAY  (500)
-    gpio_set_level(GPIO_GREEN_LED1, ON);
+    gpio_set_level(GPIO_GREEN_LED1, LED_ON);
     delay_ms(PROV_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED2, ON);
+    gpio_set_level(GPIO_GREEN_LED2, LED_ON);
     delay_ms(PROV_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED3, ON);
+    gpio_set_level(GPIO_GREEN_LED3, LED_ON);
     delay_ms(PROV_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED4, ON);
+    gpio_set_level(GPIO_GREEN_LED4, LED_ON);
     delay_ms(PROV_LONG_DELAY);
 
-    gpio_set_level(GPIO_GREEN_LED1, OFF);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
     delay_ms(PROV_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED2, OFF);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
     delay_ms(PROV_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED3, OFF);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
     delay_ms(PROV_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED4, OFF);
+    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
     delay_ms(PROV_LONG_DELAY);
 }
 
@@ -78,16 +74,16 @@ static void led_critical_error()
 {
     #define CRITICAL_SHORT_DELAY  (50)
     #define CRITICAL_LONG_DELAY  (1000)
-    gpio_set_level(GPIO_GREEN_LED1, ON);
-    gpio_set_level(GPIO_GREEN_LED2, ON);
-    gpio_set_level(GPIO_GREEN_LED3, ON);
-    gpio_set_level(GPIO_GREEN_LED4, ON);
+    gpio_set_level(GPIO_GREEN_LED1, LED_ON);
+    gpio_set_level(GPIO_GREEN_LED2, LED_ON);
+    gpio_set_level(GPIO_GREEN_LED3, LED_ON);
+    gpio_set_level(GPIO_GREEN_LED4, LED_ON);
     delay_ms(CRITICAL_SHORT_DELAY);
 
-    gpio_set_level(GPIO_GREEN_LED1, OFF);
-    gpio_set_level(GPIO_GREEN_LED2, OFF);
-    gpio_set_level(GPIO_GREEN_LED3, OFF);
-    gpio_set_level(GPIO_GREEN_LED4, OFF);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
     delay_ms(CRITICAL_LONG_DELAY);
 }
 
@@ -130,10 +126,10 @@ static void led_task(void *arg)
                     case led_state_ams_synced:
                     case led_state_ams_error:
                     case led_state_scanner_error:
-                        gpio_set_level(green_led_pins[i], ON);
+                        gpio_set_level(green_led_pins[i], LED_ON);
                         break;
                     default:
-                        gpio_set_level(green_led_pins[i], OFF);
+                        gpio_set_level(green_led_pins[i], LED_OFF);
                 }
             }
             delay_ms(LED_DELAY);
@@ -141,10 +137,10 @@ static void led_task(void *arg)
                 switch(led_states[i]) {
                     case led_state_ams_updating:
                     case led_state_ams_synced:
-                        gpio_set_level(green_led_pins[i], ON);
+                        gpio_set_level(green_led_pins[i], LED_ON);
                         break;
                     default:
-                        gpio_set_level(green_led_pins[i], OFF);
+                        gpio_set_level(green_led_pins[i], LED_OFF);
                 }
             }
             delay_ms(LED_DELAY);
@@ -154,20 +150,20 @@ static void led_task(void *arg)
                     case led_state_ams_synced:
                     case led_state_ams_error:
                     case led_state_scanner_error:
-                        gpio_set_level(green_led_pins[i], ON);
+                        gpio_set_level(green_led_pins[i], LED_ON);
                         break;
                     default:
-                        gpio_set_level(green_led_pins[i], OFF);
+                        gpio_set_level(green_led_pins[i], LED_OFF);
                 }
             }
             delay_ms(LED_DELAY);
             for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
                 switch(led_states[i]) {
                     case led_state_ams_synced:
-                        gpio_set_level(green_led_pins[i], ON);
+                        gpio_set_level(green_led_pins[i], LED_ON);
                         break;
                     default:
-                        gpio_set_level(green_led_pins[i], OFF);
+                        gpio_set_level(green_led_pins[i], LED_OFF);
                 }
             }
             delay_ms(LED_DELAY);
@@ -205,6 +201,33 @@ void led_global_set(led_global_state_t state)
 void led_init()
 {
     ESP_LOGI(TAG, "LED init");
+
+    gpio_config_t io_conf = {};
+    io_conf.intr_type = GPIO_INTR_DISABLE;
+
+#ifdef CONFIG_LED_GPIO_SINKS_CURRENT
+    io_conf.mode = GPIO_MODE_INPUT_OUTPUT_OD;
+    io_conf.pull_up_en = 0;
+#else // CONFIG_LED_GPIO_SINKS_CURRENT
+    io_conf.mode = GPIO_MODE_OUTPUT;
+#endif // CONFIG_LED_GPIO_SINKS_CURRENT
+
+    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED1;
+    gpio_config(&io_conf);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
+
+    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED2;
+    gpio_config(&io_conf);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
+
+    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED3;
+    gpio_config(&io_conf);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
+
+    io_conf.pin_bit_mask = 1 << GPIO_GREEN_LED4;
+    gpio_config(&io_conf);
+    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
+
     for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
         led_states[i] = led_state_off;
     }
