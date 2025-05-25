@@ -1,0 +1,11 @@
+TODO
+
+[ ] Complete /status endpoint
+[ ] Implement /led endpoint
+[ ] 
+
+DONE
+[x] Move `tag_t tags[CONFIG_READER_COUNT]` to tags.c
+[x] Update API in tags.h to not use tag_t but rather tag index
+[x] Add tag_get(uint32_t index) to return a *tag_t
+[x] Add `is_formatted` to tag_t
