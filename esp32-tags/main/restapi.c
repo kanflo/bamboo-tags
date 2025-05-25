@@ -23,6 +23,29 @@ char server_address[MAX_SERVER_ADDRESS] = "192.0.2.138";  // @todo: persist in f
 uint32_t server_port = 8000;
 
 
+static esp_err_t ping_get_handler(httpd_req_t *req);
+static esp_err_t init_handler(httpd_req_t *req);
+static esp_err_t writetag_handler(httpd_req_t *req);
+
+static const httpd_uri_t ping = {
+    .uri       = "/ping",
+    .method    = HTTP_GET,
+    .handler   = ping_get_handler,
+    .user_ctx  = "pong"
+};
+
+static const httpd_uri_t init = {
+    .uri       = "/init",
+    .method    = HTTP_GET,
+    .handler   = init_handler,
+};
+
+static const httpd_uri_t writetag = {
+    .uri       = "/writetag",
+    .method    = HTTP_GET,
+    .handler   = writetag_handler,
+};
+
 /* The ping handler */
 static esp_err_t ping_get_handler(httpd_req_t *req)
 {
@@ -102,13 +125,6 @@ static esp_err_t ping_get_handler(httpd_req_t *req)
 
     return ESP_OK;
 }
-
-static const httpd_uri_t ping = {
-    .uri       = "/ping",
-    .method    = HTTP_GET,
-    .handler   = ping_get_handler,
-    .user_ctx  = "pong"
-};
 
 /* The init handler */
 static esp_err_t init_handler(httpd_req_t *req)
@@ -251,18 +267,6 @@ static esp_err_t writetag_handler(httpd_req_t *req)
 
     return ESP_OK;
 }
-
-static const httpd_uri_t init = {
-    .uri       = "/init",
-    .method    = HTTP_GET,
-    .handler   = init_handler,
-};
-
-static const httpd_uri_t writetag = {
-    .uri       = "/writetag",
-    .method    = HTTP_GET,
-    .handler   = writetag_handler,
-};
 
 void restapi_init(void)
 {
