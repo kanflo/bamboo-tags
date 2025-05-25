@@ -1,3 +1,6 @@
+/*
+ * A module implementing the RESP API and providing functions for interacting with the RESP API of the backend.
+ */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -53,6 +56,34 @@ static const httpd_uri_t status_endpoint = {
     .handler   = status_handler,
 };
 
+/**
+ * @brief Convenient wrapper for httpd_resp_send_chunk.
+ */
+esp_err_t httpd_resp_send_str(httpd_req_t *req, char *str)
+{
+    return httpd_resp_send_chunk(req, str, strlen(str));
+}
+
+/**
+ * @brief printf style wrapper for httpd_resp_send_chunk.
+ */
+esp_err_t httpd_resp_sendf(httpd_req_t *req, const char *format, ...)
+{
+    #define REST_BUF_STR_SIZE  (256)
+    esp_err_t status;
+    va_list args;
+    char *buf = malloc(REST_BUF_STR_SIZE);
+    if (!buf) {
+        return ESP_ERR_NO_MEM;
+    }
+    va_start(args, format);
+    (void) vsnprintf(buf, REST_BUF_STR_SIZE, format, args);
+    status = httpd_resp_send_chunk(req, buf, strlen(buf));
+    va_end(args);
+    free(buf);
+    return status;
+}
+
 void restapi_init(void)
 {
     ESP_LOGI(TAG, "REST API init");
@@ -82,80 +113,8 @@ void restapi_init(void)
 /* The ping handler */
 static esp_err_t ping_handler(httpd_req_t *req)
 {
-    char*  buf;
-    size_t buf_len;
-
-    // @todo: clean the fluff from the ESP IDF example found here, like "test-header-2"
-
-    /* Get header value string length and allocate memory for length + 1,
-     * extra byte for null termination */
-    buf_len = httpd_req_get_hdr_value_len(req, "Host") + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
-        /* Copy null terminated value string into buffer */
-        if (httpd_req_get_hdr_value_str(req, "Host", buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found header => Host: %s", buf);
-        }
-        free(buf);
-    }
-
-    buf_len = httpd_req_get_hdr_value_len(req, "Test-Header-2") + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
-        if (httpd_req_get_hdr_value_str(req, "Test-Header-2", buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found header => Test-Header-2: %s", buf);
-        }
-        free(buf);
-    }
-
-    buf_len = httpd_req_get_hdr_value_len(req, "Test-Header-1") + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
-        if (httpd_req_get_hdr_value_str(req, "Test-Header-1", buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found header => Test-Header-1: %s", buf);
-        }
-        free(buf);
-    }
-
-    // Read URL query string length and allocate memory for length + 1
-    // (Extra byte for null termination)
-    buf_len = httpd_req_get_url_query_len(req) + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
-        if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found URL query => %s", buf);
-            char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN], dec_param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
-            /* Get value of expected key from query string */
-            if (httpd_query_key_value(buf, "query1", param, sizeof(param)) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query parameter => query1=%s", param);
-                example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
-                ESP_LOGI(TAG, "Decoded query parameter => %s", dec_param);
-            }
-            if (httpd_query_key_value(buf, "query3", param, sizeof(param)) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query parameter => query3=%s", param);
-                example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
-                ESP_LOGI(TAG, "Decoded query parameter => %s", dec_param);
-            }
-            if (httpd_query_key_value(buf, "query2", param, sizeof(param)) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query parameter => query2=%s", param);
-                example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
-                ESP_LOGI(TAG, "Decoded query parameter => %s", dec_param);
-            }
-        }
-        free(buf);
-    }
-
-    /* Set some custom headers */
-    httpd_resp_set_hdr(req, "Custom-Header-1", "Custom-Value-1");
-    httpd_resp_set_hdr(req, "Custom-Header-2", "Custom-Value-2");
-
     const char* resp_str = (const char*) req->user_ctx;
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
-
     return ESP_OK;
 }
 
@@ -165,8 +124,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     char*  buf;
     size_t buf_len;
 
-    /* Get header value string length and allocate memory for length + 1,
-     * extra byte for null termination */
+    /* Get header, extra byte for null termination */
     buf_len = httpd_req_get_hdr_value_len(req, "Host") + 1;
     if (buf_len > 1) {
         buf = malloc(buf_len);
@@ -178,10 +136,32 @@ static esp_err_t status_handler(httpd_req_t *req)
         free(buf);
     }
 
-    const char* resp_str = "status is ok";
-    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    esp_err_t status;
+    status = httpd_resp_send_str(req, "{\n");
+    status = httpd_resp_send_str(req, "  \"tags\": [\n");
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        tag_t *tag = tag_get(i);
+        status = httpd_resp_send_str(req, "    {\n");
+        status = httpd_resp_sendf(req, "      \"index\": %lu,\n", tag->index);
+        status = httpd_resp_sendf(req, "      \"present\": \"%s\",\n", tag_present(i) ? "true" : "false");
+        status = httpd_resp_sendf(req, "      \"valid\": \"%s\",\n", tag_valid(i) ? "true" : "false");
+        if (tag_valid(i)) {
+            status = httpd_resp_sendf(req, "      \"data\": \"%s\"\n", tag->tag_data);
+        } else {
+            status = httpd_resp_sendf(req, "      \"data\": null\n");
+        }
+        if (i == CONFIG_READER_COUNT-1) {
+            status = httpd_resp_send_str(req, "    }\n");
+        } else {
+            status = httpd_resp_send_str(req, "    },\n");
+        }
+    }
+    status = httpd_resp_send_str(req, "  ]\n");
+    status = httpd_resp_send_str(req, "}\n");
 
-    return ESP_OK;
+    status = httpd_resp_send_chunk(req, NULL, 0);
+
+    return status;
 }
 
 /* The init handler */
@@ -190,8 +170,7 @@ static esp_err_t init_handler(httpd_req_t *req)
     char*  buf;
     size_t buf_len;
 
-    // Read URL query string length and allocate memory for length + 1
-    // (Extra byte for null termination)
+    // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
     if (buf_len > 1) {
         buf = malloc(buf_len);
@@ -204,6 +183,7 @@ static esp_err_t init_handler(httpd_req_t *req)
             ESP_LOGI(TAG, "Found URL query => %s", buf);
             char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN], dec_param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
             /* Get value of expected key from query string */
+            // @todo: this could look a lot cleaner
             if (httpd_query_key_value(buf, "server", param, sizeof(param)) == ESP_OK) {
                 ESP_LOGI(TAG, "server=%s", param);
                 example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
@@ -249,8 +229,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     size_t buf_len;
     bool request_ok = false;
 
-    // Read URL query string length and allocate memory for length + 1
-    // (Extra byte for null termination)
+    // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
     do {
         if (buf_len > 1) {
