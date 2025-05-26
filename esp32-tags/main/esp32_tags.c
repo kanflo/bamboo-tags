@@ -51,6 +51,7 @@ static const char *mdns_hostname = "bambootags";
 
 SemaphoreHandle_t rc522_mutex;
 
+static uint32_t tag_counter = 0;
 
 #ifdef ENABLE_SCANNER_1
 static rc522_spi_config_t scanner_1_config = {
@@ -139,7 +140,8 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     }
 
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
-        ESP_LOGI(TAG, "Card detected from scanner %d", scanner_idx);
+        ESP_LOGI(TAG, "Tag #%lu detected by scanner %d (%lu bytes free)", ++tag_counter, scanner_idx, esp_get_free_heap_size());
+
         tag_set_picc(scanner_idx, picc);
         if (picc->type != RC522_PICC_TYPE_MIFARE_UL) {
             ESP_LOGI(TAG, "Wrong tag type");
@@ -168,13 +170,13 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         }
         ESP_LOGI(TAG, "Tag read status %d", status);
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
-        ESP_LOGI(TAG, "Card has been removed from scanner %d", scanner_idx);
+        ESP_LOGI(TAG, "Tag removed from scanner %d", scanner_idx);
         tag_clear_picc(scanner_idx);
-        if (restapi_tag_removed(scanner_idx + 1)) {
-            led_set(scanner_idx, led_state_off);
-        } else {
-            led_set(scanner_idx, led_state_ams_error);
+        // No point
+        if (!restapi_tag_removed(scanner_idx + 1)) {
+            ESP_LOGI(TAG, "Tag removed API call failed");
         }
+        led_set(scanner_idx, led_state_off);
     }
 }
 

@@ -17,6 +17,7 @@ static const char *TAG = "api";
 #include "esp_http_client.h"
 
 #include "restapi.h"
+#include "leds.h"
 #include "tag.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
@@ -25,11 +26,14 @@ static const char *TAG = "api";
 char server_address[MAX_SERVER_ADDRESS] = "192.0.2.138";  // @todo: persist in flash
 uint32_t server_port = 8000;
 
+uint32_t local_rest_port = 8000;
+
 
 static esp_err_t ping_handler(httpd_req_t *req);
 static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
 static esp_err_t status_handler(httpd_req_t *req);
+static esp_err_t led_handler(httpd_req_t *req);
 
 static const httpd_uri_t ping_endpoint = {
     .uri       = "/ping",
@@ -56,6 +60,12 @@ static const httpd_uri_t status_endpoint = {
     .handler   = status_handler,
 };
 
+static const httpd_uri_t led_endpoint = {
+    .uri       = "/led",
+    .method    = HTTP_GET,
+    .handler   = led_handler,
+};
+
 /**
  * @brief Convenient wrapper for httpd_resp_send_chunk.
  */
@@ -74,6 +84,7 @@ esp_err_t httpd_resp_sendf(httpd_req_t *req, const char *format, ...)
     va_list args;
     char *buf = malloc(REST_BUF_STR_SIZE);
     if (!buf) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
         return ESP_ERR_NO_MEM;
     }
     va_start(args, format);
@@ -91,10 +102,10 @@ void restapi_init(void)
     httpd_handle_t server = NULL;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.lru_purge_enable = true;
-    config.server_port = server_port;
+    config.server_port = local_rest_port;
 
     // Start the httpd server
-    ESP_LOGI(TAG, "Starting server on port %d", config.server_port);
+    ESP_LOGI(TAG, "Starting REST server on port %d", config.server_port);
     if (httpd_start(&server, &config) == ESP_OK) {
         // Set URI handlers
         ESP_LOGI(TAG, "Registering URI handlers");
@@ -102,6 +113,7 @@ void restapi_init(void)
         httpd_register_uri_handler(server, &init_endpoint);
         httpd_register_uri_handler(server, &writetag_endpoint);
         httpd_register_uri_handler(server, &status_endpoint);
+        httpd_register_uri_handler(server, &led_endpoint);
 #if CONFIG_EXAMPLE_BASIC_AUTH
         httpd_register_basic_auth(server);
 #endif
@@ -128,7 +140,10 @@ static esp_err_t status_handler(httpd_req_t *req)
     buf_len = httpd_req_get_hdr_value_len(req, "Host") + 1;
     if (buf_len > 1) {
         buf = malloc(buf_len);
-        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
+        if (!buf) {
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+            return ESP_ERR_NO_MEM;
+        }
         /* Copy null terminated value string into buffer */
         if (httpd_req_get_hdr_value_str(req, "Host", buf, buf_len) == ESP_OK) {
             ESP_LOGI(TAG, "Found header => Host: %s", buf);
@@ -176,9 +191,8 @@ static esp_err_t init_handler(httpd_req_t *req)
         buf = malloc(buf_len);
         if (!buf) {
             httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-            return ESP_OK;
+            return ESP_ERR_NO_MEM;
         }
-        ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
         if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
             ESP_LOGI(TAG, "Found URL query => %s", buf);
             char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN], dec_param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
@@ -208,6 +222,8 @@ static esp_err_t init_handler(httpd_req_t *req)
                 free(buf);  // @todo: multiple free are not nice
                 return ESP_OK;
             }
+        } else {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing server/port parameters");
         }
         free(buf);  // @todo: multiple free are not nice
     }
@@ -228,6 +244,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     uint32_t slot_number = 0;
     size_t buf_len;
     bool request_ok = false;
+    esp_err_t status = ESP_FAIL;
 
     // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
@@ -236,16 +253,19 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             buf = malloc(buf_len);
             if (!buf) {
                 httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 1");
+                status = ESP_ERR_NO_MEM;
                 break;
             }
             encoded_param_data = malloc(buf_len);
             if (!encoded_param_data) {
                 httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 2");
+                status = ESP_ERR_NO_MEM;
                 break;
             }
             tag_data = malloc(buf_len);
             if (!tag_data) {
                 httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 3");
+                status = ESP_ERR_NO_MEM;
                 break;
             }
 
@@ -253,7 +273,6 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             memset(encoded_param_data, 0, buf_len);
             memset(tag_data, 0, buf_len);
 
-            ESP_RETURN_ON_FALSE(buf, ESP_ERR_NO_MEM, TAG, "buffer alloc failed");
             if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
                 ESP_LOGI(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
@@ -276,6 +295,8 @@ static esp_err_t writetag_handler(httpd_req_t *req)
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot parameter");
                     break;
                 }
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot/tag parameters");
             }
         }
         request_ok = true;
@@ -288,9 +309,10 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             uint16_t crc = crc16(tag_data, strlen(tag_data));
             snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
             ESP_LOGI(TAG, "write_data=%s", write_data);
-            tag_status_t status = tag_write(slot_number-1, (uint8_t*) write_data, write_data_len);
-            ESP_LOGI(TAG, "status=%u", status);
+            tag_status_t tag_status = tag_write(slot_number-1, (uint8_t*) write_data, write_data_len);
+            ESP_LOGI(TAG, "status=%u", tag_status);
             // if (status != tag_status_ok)
+            status = ESP_OK;
         }
     }
 
@@ -302,7 +324,104 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     const char* resp_str = "OK";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
 
-    return ESP_OK;
+    return status;
+}
+
+/* The LED handler */
+static esp_err_t led_handler(httpd_req_t *req)
+{
+    char *buf = 0;
+    char *encoded_param_data = 0;
+    char *state = 0;
+    uint32_t slot_number = 0;
+    size_t buf_len;
+    bool request_ok = false;
+    esp_err_t status = ESP_FAIL;
+    led_state_t led_state = led_state_off;
+
+    ESP_LOGI(TAG, "Set LED");
+
+    // Read URL query string, extra byte for null termination.
+    buf_len = httpd_req_get_url_query_len(req) + 1;
+    do {
+        if (buf_len > 1) {
+            buf = malloc(buf_len);
+            if (!buf) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 1");
+                status = ESP_ERR_NO_MEM;
+                break;
+            }
+            encoded_param_data = malloc(buf_len);
+            if (!encoded_param_data) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 2");
+                status = ESP_ERR_NO_MEM;
+                break;
+            }
+            state = malloc(buf_len);
+            if (!state) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 3");
+                status = ESP_ERR_NO_MEM;
+                break;
+            }
+
+            memset(buf, 0, buf_len);
+            memset(encoded_param_data, 0, buf_len);
+            memset(state, 0, buf_len);
+
+            if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                /* Get value of expected key from query string */
+                if (httpd_query_key_value(buf, "state", encoded_param_data, buf_len) == ESP_OK) {
+                    example_uri_decode(state, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    ESP_LOGI(TAG, "state=%s", state);
+                    if (strcmp(state, "ams_updating") == 0) {
+                        led_state = led_state_ams_updating;
+                    } else if (strcmp(state, "ams_synced") == 0) {
+                        led_state = led_state_ams_synced;
+                    } else if (strcmp(state, "ams_error") == 0) {
+                        led_state = led_state_ams_error;
+                    } else {
+                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal state parameter");
+                        break;
+                    }
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing state parameter");
+                    break;
+                }
+                if (httpd_query_key_value(buf, "slot", encoded_param_data, buf_len) == ESP_OK) {
+                    slot_number = atoi((char*) encoded_param_data);
+                    ESP_LOGI(TAG, "slot=%" PRIu32, slot_number);
+                    if (slot_number < 1 || slot_number > CONFIG_READER_COUNT) {
+                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Slot number error");
+                        break;
+                    }
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot parameter");
+                    break;
+                }
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+            }
+        }
+        request_ok = true;
+    } while(0);
+
+    if (request_ok) {
+        ESP_LOGI(TAG, "LED request OK");
+        status = ESP_OK;
+        led_set(slot_number-1, led_state);
+    } else {
+        ESP_LOGI(TAG, "LED request NOK");
+    }
+
+    if (buf) free(buf);
+    if (encoded_param_data) free(encoded_param_data);
+    if (state) free(state);
+
+    const char* resp_str = request_ok ? "OK" : "FAIL";
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+
+    return status;
 }
 
 /**
@@ -367,6 +486,7 @@ bool restapi_tag_found(uint16_t tag_number)
 
         esp_http_client_handle_t client = esp_http_client_init(&config);
         esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
         if (err == ESP_OK) {
             ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
                     esp_http_client_get_status_code(client),
@@ -378,8 +498,9 @@ bool restapi_tag_found(uint16_t tag_number)
         }
     } while(0);
 
-    if (uid_encoded) free((void*) uid_encoded);
-    if (query_string) free((void*) query_string);
+    if (tag_data_encoded) free(tag_data_encoded);
+    if (uid_encoded) free(uid_encoded);
+    if (query_string) free(query_string);
     return success;
 }
 
@@ -423,6 +544,7 @@ bool restapi_unformatted_tag_found(uint16_t tag_number)
 
         esp_http_client_handle_t client = esp_http_client_init(&config);
         esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
         if (err == ESP_OK) {
             ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
                     esp_http_client_get_status_code(client),
@@ -434,14 +556,19 @@ bool restapi_unformatted_tag_found(uint16_t tag_number)
         }
     } while(0);
 
-    if (uid_encoded) free((void*) uid_encoded);
-    if (query_string) free((void*) query_string);
+    if (uid_encoded) {
+        free((void*) uid_encoded);
+    }
+    if (query_string) {
+        free((void*) query_string);
+    }
     return success;
 }
 
 bool restapi_tag_removed(uint16_t tag_number)
 {
     bool success = true;
+
     esp_http_client_config_t config = {
         .host = (const char*) server_address,
         .port = server_port,
@@ -462,6 +589,7 @@ bool restapi_tag_removed(uint16_t tag_number)
         config.query = query_string;
         esp_http_client_handle_t client = esp_http_client_init(&config);
         esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
         if (err == ESP_OK) {
             ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
                     esp_http_client_get_status_code(client),
@@ -473,6 +601,9 @@ bool restapi_tag_removed(uint16_t tag_number)
         }
     } while(0);
 
-    if (query_string) free((void*) query_string);
+    if (query_string) {
+        free((void*) query_string);
+    }
+
     return success;
 }

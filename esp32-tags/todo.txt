@@ -1,6 +1,14 @@
 TODO
 
-[ ] Implement /led endpoint
+[ ] Check error paths in REST API
+[ ] Add status, message field to REST API output and do not simply answer "OK"
+[ ] Test REST API with missing parameters, excessive parameters, ...
+[ ] Indicate tag reader errors on LEDs.
+[ ] Call REST API endpoint in case of reader errors
+[ ] SQA: keep tabs on reader errors and other things (uptime, free memory, ...)
+[ ] SQA: implement /health endpoint
+[ ] Indicate server HTTP errors on the LEDs
+[ ] Timeout on AMS sync ok, indicate on LEDs
 [ ] 
 
 DONE
@@ -9,3 +17,4 @@ DONE
 [x] Add tag_get(uint32_t index) to return a *tag_t
 [x] Add `is_formatted` to tag_t
 [x] Complete /status endpoint
+[x] Implement /led endpoint
