@@ -3,13 +3,140 @@
 
 """The filament shelf frontend."""
 
+import coloredlogs
+from flask import Flask, request, abort, jsonify
+from flask_classful import FlaskView, route
+import logging
 from remi.gui import *
 from remi import start, App
+import requests
+import threading
+import time
 from typing import Any
-import logging
-import coloredlogs
+
+import filaments
+
+FILAMENT_BACKEND_PORT = 8001
 
 logger = logging.getLogger(__name__)
+
+class Slot:
+    _slot_number: int
+    _tag_present: bool
+    _tag_data: str|None
+    _is_synced: bool
+    def __init__(self, slot_number: int):
+        self._slot_number = slot_number
+        self._tag_data = None
+        self._tag_present = False
+        self._tag_valid = False
+        self._is_synced = False
+        self._color_name = ""
+        self._color_code = ""
+
+    def __repr__(self) -> str:
+        return f"Slot {self._slot_number}: present:{self._tag_present} valid:{self._tag_valid} data:{self._tag_data}"
+
+    def update(self, tag_present: bool, tag_valid: bool, tag_data: str|None):
+        self._tag_present = tag_present
+        self._tag_valid = tag_valid
+        self._tag_data = tag_data
+        logger.info(f"Slot {self._slot_number} updated, present:{self._tag_present} valid:{self._tag_valid} data:{self._tag_data}")
+        if self._tag_data is None:
+            self._color_name = ""
+            self._color_code = ""
+            self._filament_type = ""
+        else:
+            parts = self._tag_data.split("/")
+            version = parts[1]  # TODO: Check version
+            maker = parts[4]
+            type = parts[5]
+            self._color_name = parts[6]
+            self._color_code = parts[7]
+            if type in filaments.FILAMENT_NAMES:
+                self._filament_type = filaments.FILAMENT_NAMES[type]
+            else:
+                self._filament_type = f"{maker} {type}"
+
+    def tag_present(self) -> bool:
+        return self._tag_present
+
+    def tag_valid(self) -> bool:
+        return self._tag_valid
+
+    def is_synced(self) -> bool:
+        return self._is_synced
+
+    def get_color_code(self) -> str:
+        return self._color_code
+
+    def get_color_name(self) -> str:
+        return self._color_name
+
+    def get_filament_type(self) -> str:
+        return self._filament_type
+
+    def get_tag_data(self) -> str|None:
+        return self._tag_data
+
+class FilamentBackend(FlaskView):
+    """The filament backend is a single instance running all the time.
+    This is different to the FilamentShelfApp that only starts running when a web
+    client connects. That of course means that the app cannot serve as a mediator
+    between the filament shelf and the printer as that would only work if you had
+    the app open in a web browser ;)
+    """
+    def __init__(self, port: int = FILAMENT_BACKEND_PORT):
+        self._port = port
+        self._app = Flask("FilamentBackend")
+        self._slots: list[Slot] = [Slot(1), Slot(2), Slot(3), Slot(4)]
+        self._shelf_update_time: float = 0
+        # TODO: Query shelf for filaments
+
+    def read_shelf(self):
+        # TODO: Add retries
+        r = requests.get("http://bambootags.local:8000/status")
+        if r.status_code == 200:
+            j = r.json()
+            if "tags" in j:
+                if len(self._slots) == len(j["tags"]):
+                    for i in range(len(self._slots)):
+                        s = j["tags"][i]
+                        if s["index"] != i:
+                            logger.error(f"Slot index mismatch ({s['index']} / {i})")
+                        else:
+                            self._slots[i].update(s["present"] == "true", s["valid"] == "true", s["data"])
+                else:
+                    logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
+        else:
+            logger.error(f"Failed talking to the filament shelf: {r.status_code}")
+        self.shelf_updated()
+
+    def flask_thread(self):
+        self.read_shelf()
+        self._app.run(debug=False)
+        logger.error("Flask app exited!")
+
+    def start(self):
+        thread = threading.Thread(target=self.flask_thread)
+        thread.start()
+
+    def shelf_updated(self):
+        self._shelf_update_time = time.time()
+
+    def get_last_update(self) -> float:
+        return self._shelf_update_time
+
+    def get_slot(self, slot_index: int) -> Slot:
+        # TODO: Range check
+        return self._slots[slot_index]
+
+    @route("/set/<data>")
+    def rest_set(self, data: str):
+        global rest_data
+        rest_data = data
+        self.shelf_updated()
+        return jsonify({'message': data})
 
 class Circle(Widget):
     """A CSS based filled circle."""
@@ -79,7 +206,7 @@ class IconButton(Widget):
     def show(self):
         self.visible = True
 
-class Slot():
+class SlotUI():
     def __init__(self, slot_number: int):
         self.slot_number = slot_number
         self.slot_box = VBox()
@@ -149,11 +276,20 @@ class Slot():
         self.bottom_box.append(self.spinner, "slot_spinner")
         self.slot_box.append(self.bottom_box, "bottom_box")
 
+        self.set_state("init")
+
     def set_state(self, state: str):
         match state:
             case "notag":
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
+                self.slot_color_circle.style.update({"visibility": "hidden"})
+                self.slot_maker_label.style.update({"visibility": "hidden"})
+                self.slot_color_name.style.update({"visibility": "hidden"})
+                self.edit_icon_button.hide()
+            case "init":
+                self.spinner.set_size(32, 32)
+                self.spinner.start()
                 self.slot_color_circle.style.update({"visibility": "hidden"})
                 self.slot_maker_label.style.update({"visibility": "hidden"})
                 self.slot_color_name.style.update({"visibility": "hidden"})
@@ -197,8 +333,9 @@ class Slot():
         else:
             self.edit_icon_button.hide()
 
-    def set_color(self, color: str):
-        self.slot_color_circle.set_color(color)
+    def set_color_code(self, color: str):
+        logger.info(f"Color code: {color}")
+        self.slot_color_circle.set_color(f"#{color}")
 
     def set_color_name(self, color_name: str):
         self.slot_color_name.text = color_name
@@ -209,12 +346,33 @@ class Slot():
     def get_ui(self) -> Any:
         return self.slot_box
 
-class FilemaneShelf(App):
+class FilamentShelfApp(App):
     def __init__(self, *args, **kwargs):
+        self.last_shelf_update: float = 0
         if not "editing_mode" in kwargs.keys():
-            super(FilemaneShelf, self).__init__(*args, static_file_path={"my_res":"./res/"})
+            super(FilamentShelfApp, self).__init__(*args, static_file_path={"my_res":"./res/"})
 
     def idle(self):
+        global backend
+        temp = backend.get_last_update()
+        if self.last_shelf_update < temp:
+            logger.info("Shelf updated")
+            for i in range(4):
+                slot: Slot = backend.get_slot(i)
+                logger.info(f"{slot}")
+                ui_slot: SlotUI = self._slots[i]
+                if slot.tag_present():
+                    logger.info("Tag present")
+                    ui_slot.set_state("syncing")
+                    ui_slot.set_color_code(slot.get_color_code())
+                    ui_slot.set_color_name(slot.get_color_name())
+                    ui_slot.set_filament_type(slot.get_filament_type())
+                else:
+                    ui_slot.set_state("notag")
+
+
+            #self.title.text = rest_data
+            self.last_shelf_update = temp
         #idle function called every update cycle
         pass
 
@@ -238,7 +396,7 @@ class FilemaneShelf(App):
             </style>
             """
         self.page.children["head"].add_child("mycss", my_css_head)
-        return FilemaneShelf.construct_ui(self)
+        return FilamentShelfApp.construct_ui(self)
 
     @staticmethod
     def construct_ui(self):
@@ -278,18 +436,18 @@ class FilemaneShelf(App):
         top_label_box.css_top = "20px"
         top_label_box.css_width = "250px"
         top_label_box.variable_name = "top_label_box"
-        title = Label()
-        title.attr_class = "Label"
-        title.attr_editor_newclass = False
-        title.css_font_size = "24px"
-        title.css_height = "30px"
-        title.css_order = "-1"
-        title.css_position = "static"
-        title.css_top = "20px"
-        title.css_width = "200px"
-        title.text = "Filament Shelf"
-        title.variable_name = "title"
-        top_label_box.append(title, "title")
+        self.title = Label()
+        self.title.attr_class = "Label"
+        self.title.attr_editor_newclass = False
+        self.title.css_font_size = "24px"
+        self.title.css_height = "30px"
+        self.title.css_order = "-1"
+        self.title.css_position = "static"
+        self.title.css_top = "20px"
+        self.title.css_width = "200px"
+        self.title.text = "Filament Shelf"
+        self.title.variable_name = "title"
+        top_label_box.append(self.title, "title")
         top_box.append(top_label_box, "top_label_box")
         top_button_box = HBox()
         top_button_box.attr_class = "HBox"
@@ -343,28 +501,24 @@ class FilemaneShelf(App):
         filament_box.css_width = "600px"
         filament_box.variable_name = "filament_box"
 
-
-        slot1 = Slot(1)
-        slot2 = Slot(2)
-        slot3 = Slot(3)
-        slot4 = Slot(4)
+        self._slots: list[SlotUI] = [SlotUI(1), SlotUI(2), SlotUI(3), SlotUI(4)]
         #slot1_box.style.update({"visibility": "hidden"})
-        filament_box.append(slot1.get_ui(), "slot1_box")
-        filament_box.append(slot2.get_ui(), "slot2_box")
-        filament_box.append(slot3.get_ui(), "slot3_box")
-        filament_box.append(slot4.get_ui(), "slot4_box")
+        filament_box.append(self._slots[0].get_ui(), "slot1_box")
+        filament_box.append(self._slots[1].get_ui(), "slot2_box")
+        filament_box.append(self._slots[2].get_ui(), "slot3_box")
+        filament_box.append(self._slots[3].get_ui(), "slot4_box")
 
-        slot1.set_color("#0f0")
-        slot1.set_color_name("Foo")
-        slot1.set_filament_type("Bar")
-        slot1.set_state("syncing")
-        slot2.enable_edit_button(True)
-        slot4.enable_edit_button(True)
+        #self.slot1.set_color("#0f0")
+        #self.slot1.set_color_name("Foo")
+        #self.slot1.set_filament_type("Bar")
+        #self.slot1.set_state("syncing")
+        #self.slot2.enable_edit_button(True)
+        #self.slot4.enable_edit_button(True)
 
-        slot1.set_state("newtag")
-        slot2.set_state("syncing")
-        slot3.set_state("error")
-        slot4.set_state("synced")
+        #self.slot1.set_state("newtag")
+        #self.slot2.set_state("syncing")
+        #self.slot3.set_state("error")
+        #self.slot4.set_state("synced")
 
 
         main_box.append(filament_box, "filament_box")
@@ -388,13 +542,16 @@ class FilemaneShelf(App):
 
 
 #Configuration
-configuration = {"config_project_name": "FilemaneShelf", "config_address": "0.0.0.0", "config_port": 8000, "config_multiple_instance": True, "config_enable_file_cache": True, "config_start_browser": False, "config_resourcepath": "./res/"}
+configuration = {"config_project_name": "FilamentShelf", "config_address": "0.0.0.0", "config_port": 8000, "config_multiple_instance": False, "config_enable_file_cache": True, "config_start_browser": False, "config_resourcepath": "./res/"}
 
 if __name__ == "__main__":
     coloredlogs.install(level='DEBUG', logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
-
+    global backend
+    backend = FilamentBackend()
+    FilamentBackend.register(backend._app, route_base = "/")
+    backend.start()
     # start(MyApp,address="127.0.0.1", port=8081, multiple_instance=False,enable_file_cache=True, update_interval=0.1, start_browser=True)
-    start(FilemaneShelf, address=configuration["config_address"], port=configuration["config_port"],
-                        multiple_instance=configuration["config_multiple_instance"], 
+    start(FilamentShelfApp, address=configuration["config_address"], port=configuration["config_port"],
+                        multiple_instance=configuration["config_multiple_instance"],
                         enable_file_cache=configuration["config_enable_file_cache"],
                         start_browser=configuration["config_start_browser"])
