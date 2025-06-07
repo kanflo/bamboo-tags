@@ -284,6 +284,9 @@ tag_status_t tag_read(uint32_t index)
     if (status > 0) {
         tag->tag_data_length = status;
     } else {
+        tag->tag_data_length = 0;
+        free((void*) tag->tag_data);
+        tag->tag_data = NULL;
         tag_status = (tag_status_t) status;
     }
 #if 0
