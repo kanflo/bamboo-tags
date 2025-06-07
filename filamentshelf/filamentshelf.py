@@ -4,6 +4,7 @@
 """The filament shelf frontend."""
 
 import coloredlogs
+from enum import Enum
 from flask import Flask, request, abort, jsonify
 from flask_classful import FlaskView, route
 import logging
@@ -20,34 +21,33 @@ FILAMENT_BACKEND_PORT = 8001
 
 logger = logging.getLogger(__name__)
 
-class Slot:
-    _slot_number: int
-    _tag_present: bool
-    _tag_data: str|None
-    _is_synced: bool
-    def __init__(self, slot_number: int):
-        self._slot_number = slot_number
-        self._tag_data = None
-        self._tag_present = False
-        self._tag_valid = False
-        self._is_synced = False
-        self._color_name = ""
-        self._color_code = ""
+class TagState(Enum):
+    """Describes the state of a tag. If > 1 the tag is present"""
+    NOT_PRESENT = 1
+    INVALID = 2
+    SYNCING = 3
+    SYNCED = 4
 
-    def __repr__(self) -> str:
-        return f"Slot {self._slot_number}: present:{self._tag_present} valid:{self._tag_valid} data:{self._tag_data}"
+class Tag:
+    _state: TagState
+    _data: str|None
+    _uuid: str|None
+    _filament_type: str|None
+    _color_name: str|None
+    _color_code: str|None
+    def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uuid: str|None = None):
+        self._state = state
+        self._data = data
+        self._uuid = uuid
+        self._parse_tag_data()
 
-    def update(self, tag_present: bool, tag_valid: bool, tag_data: str|None):
-        self._tag_present = tag_present
-        self._tag_valid = tag_valid
-        self._tag_data = tag_data
-        logger.info(f"Slot {self._slot_number} updated, present:{self._tag_present} valid:{self._tag_valid} data:{self._tag_data}")
-        if self._tag_data is None:
-            self._color_name = ""
-            self._color_code = ""
-            self._filament_type = ""
+    def _parse_tag_data(self):
+        if self._data is None:
+            self._filament_type = None
+            self._color_name = None
+            self._color_code = None
         else:
-            parts = self._tag_data.split("/")
+            parts = self._data.split("/")
             version = parts[1]  # TODO: Check version
             maker = parts[4]
             type = parts[5]
@@ -58,26 +58,85 @@ class Slot:
             else:
                 self._filament_type = f"{maker} {type}"
 
-    def tag_present(self) -> bool:
-        return self._tag_present
+    @property
+    def state(self) -> TagState:
+        return self._state
 
-    def tag_valid(self) -> bool:
-        return self._tag_valid
+    @state.setter
+    def state(self, state: TagState):
+        self._state = state
 
-    def is_synced(self) -> bool:
-        return self._is_synced
+    @property
+    def data(self) -> str|None:
+        return self._data
 
-    def get_color_code(self) -> str:
-        return self._color_code
+    @data.setter
+    def data(self, data: str|None):
+        self._data = data
 
-    def get_color_name(self) -> str:
-        return self._color_name
+    @property
+    def uuid(self) -> str|None:
+        return self._uuid
 
-    def get_filament_type(self) -> str:
+    @uuid.setter
+    def uuid(self, uuid: str|None):
+        self._uuid = uuid
+
+    @property
+    def maker(self) -> str|None:
         return self._filament_type
 
+    @property
+    def color(self) -> str|None:
+        return self._color_name
+
+    @property
+    def color_code(self) -> str|None:
+        return self._color_code
+
+    def copy(self, tag: Tag):
+        self._state = tag._state
+        self._data = tag._data
+        self._uuid = tag._uuid
+        self._parse_tag_data()
+
+    def __repr__(self) -> state:
+        return f"state:{self._state} data:{self._data} uuid:{self._uuid}"
+
+class Slot:
+    _slot_number: int
+    _tag: Tag
+    def __init__(self, slot_number: int):
+        self._slot_number = slot_number
+        self._tag = Tag()
+
+    def __repr__(self) -> str:
+        return f"Slot {self._slot_number}: {self._tag}"
+
+    def update(self, tag: Tag):
+        self._tag.copy(tag)
+        logger.info(f"Slot {self._slot_number} updated, {tag}")
+
+    def tag_present(self) -> bool:
+        return self._tag.state != TagState.NOT_PRESENT
+
+    def tag_valid(self) -> bool:
+        return self._tag.state.value > TagState.INVALID.value
+
+    def is_synced(self) -> bool:
+        return self._tag.state == TagState.SYNCED
+
+    def get_color_code(self) -> str:
+        return self._tag.color_code
+
+    def get_color_name(self) -> str:
+        return self._tag._color_name
+
+    def get_filament_type(self) -> str:
+        return self._tag._filament_type
+
     def get_tag_data(self) -> str|None:
-        return self._tag_data
+        return self._tag.data
 
 class FilamentBackend(FlaskView):
     """The filament backend is a single instance running all the time.
@@ -94,8 +153,10 @@ class FilamentBackend(FlaskView):
         # TODO: Query shelf for filaments
 
     def read_shelf(self):
+        """Read current state from shelf. Called when the backend starts up"""
         # TODO: Add retries
         r = requests.get("http://bambootags.local:8000/status")
+        logger.info(f"Shelf state: {r.text}")
         if r.status_code == 200:
             j = r.json()
             if "tags" in j:
@@ -103,12 +164,22 @@ class FilamentBackend(FlaskView):
                     for i in range(len(self._slots)):
                         s = j["tags"][i]
                         if s["index"] != i:
+                            # TODO: Inform user
                             logger.error(f"Slot index mismatch ({s['index']} / {i})")
                         else:
-                            self._slots[i].update(s["present"] == "true", s["valid"] == "true", s["data"])
+                            state: TagState = TagState.NOT_PRESENT
+                            # TODO: Fix the JSON from the shelf
+                            present: bool = s["present"] == "true"
+                            valid: bool = s["valid"] == "true"
+                            if present:
+                                state = TagState.SYNCING if valid else TagState.INVALID
+                            tag = Tag(state, s["data"])
+                            self._slots[i].update(tag)
                 else:
+                    # TODO: Inform user
                     logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
         else:
+            # TODO: Inform user
             logger.error(f"Failed talking to the filament shelf: {r.status_code}")
         self.shelf_updated()
 
@@ -189,7 +260,9 @@ class IconButton(Widget):
         """
         style = {**kwargs.pop("style", {}), "box-shadow": "none", "border-style": "none",
             "background-color": "white",
-            "color": "blue",
+            "color": "black",
+            #"width": "16",
+            #"height": "16"
         }
         kwargs["style"] = style
         super(IconButton, self).__init__(*args, **kwargs)
@@ -202,9 +275,13 @@ class IconButton(Widget):
 
     def hide(self):
         self.visible = False
+        # This causes a redraw of the button
+        self.style.update({"visibility": "hidden"})
 
     def show(self):
         self.visible = True
+        # This causes a redraw of the button
+        self.style.update({"visibility": "visible"})
 
 class SlotUI():
     def __init__(self, slot_number: int):
@@ -286,21 +363,21 @@ class SlotUI():
                 self.slot_color_circle.style.update({"visibility": "hidden"})
                 self.slot_maker_label.style.update({"visibility": "hidden"})
                 self.slot_color_name.style.update({"visibility": "hidden"})
-                self.edit_icon_button.hide()
+                self.enable_edit_button(False)
             case "init":
                 self.spinner.set_size(32, 32)
                 self.spinner.start()
                 self.slot_color_circle.style.update({"visibility": "hidden"})
                 self.slot_maker_label.style.update({"visibility": "hidden"})
                 self.slot_color_name.style.update({"visibility": "hidden"})
-                self.edit_icon_button.hide()
+                self.enable_edit_button(False)
             case "syncing":
                 self.spinner.set_size(32, 32)
                 self.spinner.start()
                 self.slot_color_circle.style.update({"visibility": "visible"})
                 self.slot_color_name.style.update({"visibility": "visible"})
                 self.slot_maker_label.style.update({"visibility": "visible"})
-                self.edit_icon_button.hide()
+                self.enable_edit_button(True)
             case "error":
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
@@ -309,14 +386,14 @@ class SlotUI():
                 self.slot_color_name.style.update({"visibility": "hidden"})
                 self.slot_maker_label.style.update({"visibility": "visible"})
                 self.set_filament_type("Error syncing")
-                self.edit_icon_button.show()
+                self.enable_edit_button(True)
             case "synced":
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
                 self.slot_color_circle.style.update({"visibility": "visible"})
                 self.slot_color_name.style.update({"visibility": "visible"})
                 self.slot_maker_label.style.update({"visibility": "visible"})
-                self.edit_icon_button.show()
+                self.enable_edit_button(True)
             case "newtag":
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
@@ -325,7 +402,7 @@ class SlotUI():
                 self.slot_color_name.style.update({"visibility": "hidden"})
                 self.set_filament_type("New tag")
                 self.slot_maker_label.style.update({"visibility": "visible"})
-                self.edit_icon_button.show()
+                self.enable_edit_button(True)
 
     def enable_edit_button(self, enable: bool):
         if enable:
@@ -363,10 +440,13 @@ class FilamentShelfApp(App):
                 ui_slot: SlotUI = self._slots[i]
                 if slot.tag_present():
                     logger.info("Tag present")
-                    ui_slot.set_state("syncing")
-                    ui_slot.set_color_code(slot.get_color_code())
-                    ui_slot.set_color_name(slot.get_color_name())
-                    ui_slot.set_filament_type(slot.get_filament_type())
+                    if not slot.tag_valid():
+                        ui_slot.set_state("newtag")
+                    else:
+                        ui_slot.set_state("syncing")
+                        ui_slot.set_color_code(slot.get_color_code())
+                        ui_slot.set_color_name(slot.get_color_name())
+                        ui_slot.set_filament_type(slot.get_filament_type())
                 else:
                     ui_slot.set_state("notag")
 
