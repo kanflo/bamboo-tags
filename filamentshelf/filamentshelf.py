@@ -276,12 +276,12 @@ class IconButton(Widget):
     def hide(self):
         self.visible = False
         # This causes a redraw of the button
-        self.style.update({"visibility": "hidden"})
+        self.style.onchange()
 
     def show(self):
         self.visible = True
         # This causes a redraw of the button
-        self.style.update({"visibility": "visible"})
+        self.style.onchange()
 
 class SlotUI():
     def __init__(self, slot_number: int):
