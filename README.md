@@ -20,3 +20,10 @@ If a tag is unwritten, you will have the option of formatting it and writing the
 
 As not all 3d printer enthusiast are software engineers, I have made my best effort in creating something that requires zero knowledge of coding. The trickiest part is getting the firmware on the Pico W (and adding your WiFi credentials) but the ample documentation should assist you.
 
+## System Design
+
+The system contains of two parts, one of them having two sub parts. First we have the "shelf" with the tag readers running on the EPS32. The "shelf" also has a REST API for controlling the LEDs and a few other things. Second we have the tag server that can run on any computer including a Raspberry Pi. This contains of the "frontend" (the web application) for interacting with the tags. It also contains the "backend" that is the "keeper of tag state" and is responsible for interacting with your Bambu printer.
+
+When a valid tag is read, the tag reader starts flashing the corresponding LED in "sync mode" and sends the tag to the backend. The backend will attempt to syncronize the tag information with the corresponding AMS slot. When successful, the backend will call the REST API on the shelf and light the corresponding LED.
+
+When a user connects to the frontend, it will query the backend for the current state of all tag readers. Additionally, when the backend starts it will do the same for the tag reader. As the frontend is designed, it is not running when noone is connected meaning it cannot hold any state.
