@@ -1,0 +1,17 @@
+TODO
+----
+[ ] Shelf should call backend when it has booted
+[ ] Wrong LED indication for unwritten tag
+[ ] Edit tag dialoge
+[ ] 
+[ ] 
+[ ] 
+[ ] 
+
+
+
+
+
+
+DONE
+----
