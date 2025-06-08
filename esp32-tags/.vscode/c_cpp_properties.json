@@ -1,0 +1,29 @@
+{
+    "configurations": [
+        {
+            "name": "Linux",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "${workspaceFolder}/components/rc522/include",
+                "${workspaceFolder}/components/rc522/internal",
+                "/home/johkan/esp/v5.4/components/**",
+                "/home/johkan/esp/v5.4/components/esp_driver_spi/include",
+                "/home/johkan/esp/v5.4/components/esp_driver_gpio/include",
+                "/home/johkan/esp/v5.4/components/esp_common/include",
+                "/home/johkan/esp/v5.4/components/esp_hw_support/include",
+                "/home/johkan/esp/v5.4/components/newlib/platform_include",
+                "/home/johkan/esp/v5.4/components/newlib/platform_include/sys",
+                "/home/johkan/esp/v5.4/components/newlib/platform_include",
+                "/home/johkan/esp/esp-idf/examples/common_components/protocol_examples_common/include"
+            ],
+            "defines": [
+                "__XTENSA__"
+            ],
+            "compilerPath": "/usr/bin/clang",
+            "cStandard": "c17",
+            "cppStandard": "c++14",
+            "intelliSenseMode": "linux-clang-x64"
+        }
+    ],
+    "version": 4
+}
