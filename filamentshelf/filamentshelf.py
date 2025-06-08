@@ -11,12 +11,14 @@ import logging
 from remi.gui import *
 from remi import start, App
 import requests
+import socket
 import threading
 import time
 from typing import Any
 
 import filaments
 
+SLOT_COUNT = 4
 FILAMENT_BACKEND_PORT = 8001
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,8 @@ class Tag:
     @data.setter
     def data(self, data: str|None):
         self._data = data
+        logger.info(f"Setting tag data {data}")
+        self._parse_tag_data()
 
     @property
     def uuid(self) -> str|None:
@@ -138,7 +142,39 @@ class Slot:
     def get_tag_data(self) -> str|None:
         return self._tag.data
 
-class FilamentBackend(FlaskView):
+    def get_tag(self) -> Tag:
+        return self._tag
+
+class SlotBackend:
+    def __init__(self, num_slots: int):
+        self._slots = []
+        for i in range(num_slots):
+            self._slots.append(Slot(i))
+        self._last_update: float = 0
+
+    @property
+    def last_update(self) -> float:
+        return self._last_update
+
+    @property
+    def slot_count(self) -> int:
+        return len(self._slots)
+
+    def slot(self, slot_index: int) -> Slot:
+        assert slot_index < len(self._slots)
+        return self._slots[slot_index]
+
+    def set_updated(self):
+        self._last_update = time.time()
+
+    def __repr__(self) -> str:
+        s = f"Last update: {self._last_update}\n"
+        for slot in self._slots:
+            s += f"{slot}\n"
+        return s
+
+
+class SlotBackendServer(FlaskView):
     """The filament backend is a single instance running all the time.
     This is different to the FilamentShelfApp that only starts running when a web
     client connects. That of course means that the app cannot serve as a mediator
@@ -147,67 +183,124 @@ class FilamentBackend(FlaskView):
     """
     def __init__(self, port: int = FILAMENT_BACKEND_PORT):
         self._port = port
-        self._app = Flask("FilamentBackend")
-        self._slots: list[Slot] = [Slot(1), Slot(2), Slot(3), Slot(4)]
-        self._shelf_update_time: float = 0
-        # TODO: Query shelf for filaments
+        self._app = Flask("SlotBackendServer")
+
+    def get_my_ip(self) -> str:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        my_ip: str = s.getsockname()[0]
+        s.close()
+        return my_ip
 
     def read_shelf(self):
         """Read current state from shelf. Called when the backend starts up"""
         # TODO: Add retries
+        global slot_backend
+
+        success: bool = False
+        for _ in range(4):
+            try:
+                r = requests.get(f"http://bambootags.local:8000/init?server={self.get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
+                if r.status_code == 200:
+                    success = True
+                    continue
+                else:
+                    logger.error(f"Error initializing shelf: {r.status_code}")
+                    # TODO: Inform user, update UI
+            except requests.exceptions.ConnectionError:
+                logger.warning("Failed to init shelf")
+            time.sleep(5)
+
         r = requests.get("http://bambootags.local:8000/status")
         logger.info(f"Shelf state: {r.text}")
-        if r.status_code == 200:
-            j = r.json()
-            if "tags" in j:
-                if len(self._slots) == len(j["tags"]):
-                    for i in range(len(self._slots)):
-                        s = j["tags"][i]
-                        if s["index"] != i:
-                            # TODO: Inform user
-                            logger.error(f"Slot index mismatch ({s['index']} / {i})")
-                        else:
-                            state: TagState = TagState.NOT_PRESENT
-                            # TODO: Fix the JSON from the shelf
-                            present: bool = s["present"] == "true"
-                            valid: bool = s["valid"] == "true"
-                            if present:
-                                state = TagState.SYNCING if valid else TagState.INVALID
-                            tag = Tag(state, s["data"])
-                            self._slots[i].update(tag)
-                else:
-                    # TODO: Inform user
-                    logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
-        else:
-            # TODO: Inform user
+        if r.status_code != 200:
+            # TODO: Inform user, update UI
             logger.error(f"Failed talking to the filament shelf: {r.status_code}")
-        self.shelf_updated()
+            return
+
+        j = r.json()
+        if "tags" in j:
+            if slot_backend.slot_count == len(j["tags"]):
+                for i in range(len(j["tags"])):
+                    s = j["tags"][i]
+                    if s["index"] != i:
+                        # TODO: Inform user
+                        logger.error(f"Slot index mismatch ({s['index']} / {i})")
+                    else:
+                        state: TagState = TagState.NOT_PRESENT
+                        present: bool = s["present"] == "true"
+                        valid: bool = s["valid"] == "true"
+                        if present:
+                            state = TagState.SYNCING if valid else TagState.INVALID
+                        tag = Tag(state, s["data"])
+                        slot_backend.slot(slot_index=i).update(tag)
+            else:
+                # TODO: Inform user
+                logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
+        slot_backend.set_updated()
 
     def flask_thread(self):
         self.read_shelf()
-        self._app.run(debug=False)
+        logger.info(f"⚪Flask app starting {self}")
+        self._app.run(host = "0.0.0.0", port = self._port, debug = False)
         logger.error("Flask app exited!")
 
     def start(self):
         thread = threading.Thread(target=self.flask_thread)
         thread.start()
 
-    def shelf_updated(self):
-        self._shelf_update_time = time.time()
-
-    def get_last_update(self) -> float:
-        return self._shelf_update_time
-
-    def get_slot(self, slot_index: int) -> Slot:
-        # TODO: Range check
-        return self._slots[slot_index]
-
     @route("/set/<data>")
     def rest_set(self, data: str):
         global rest_data
         rest_data = data
-        self.shelf_updated()
+        slot_backend.set_updated()
         return jsonify({'message': data})
+
+    @route("/tagfound")
+    def rest_tagfound(self):
+        try:
+            global slot_backend
+            slot_number: int = int(request.args.get("slot"))
+            slot_index: int = slot_number - 1
+            tag: str = request.args.get("tag")
+            uuid: str = request.args.get("uuid")
+            logger.info(f"Found tag, slot:{slot_index} tag:{tag} uuid:{uuid}")
+            slot_backend.slot(slot_index).get_tag().state = TagState.SYNCING
+            slot_backend.slot(slot_index).get_tag().data = tag
+            logger.info(f"⚪ I am {self}")
+            slot_backend.set_updated()
+        except Exception as e:
+            logger.error("API error", exc_info=e)
+            return "NOK"
+        return "OK"
+
+    @route("/tagremoved")
+    def rest_tagremoved(self):
+        try:
+            global slot_backend
+            slot_number: int = int(request.args.get("slot"))
+            slot_index: int = slot_number - 1
+            logger.info(f"Tag removed, slot:{slot_index}")
+            slot_backend.slot(slot_index).get_tag().state = TagState.NOT_PRESENT
+            slot_backend.set_updated()
+        except Exception as e:
+            logger.error("API error", exc_info=e)
+            return "NOK"
+        return "OK"
+
+    @route("/unformattedtagfound")
+    def rest_unformattedtagfound(self):
+        try:
+            global slot_backend
+            slot_number: int = int(request.args.get("slot"))
+            slot_index: int = slot_number - 1
+            logger.info(f"Unformatted tag, slot:{slot_index}")
+            slot_backend.slot(slot_index).get_tag().state = TagState.INVALID
+            slot_backend.set_updated()
+        except Exception as e:
+            logger.error("API error", exc_info=e)
+            return "NOK"
+        return "OK"
 
 class Circle(Widget):
     """A CSS based filled circle."""
@@ -326,7 +419,7 @@ class SlotUI():
         self.slot_color_name.css_text_align = "center"
         self.slot_color_name.css_top = "20px"
         self.slot_color_name.css_width = "100px"
-        self.slot_color_name.text = "Lusty Red"
+        self.slot_color_name.text = "Color Placeholder"
         self.slot_color_name.variable_name = "slot_color_name"
         self.slot_box.append(self.slot_color_name, "slot_color_name")
         self.slot_maker_label = Label()
@@ -338,7 +431,7 @@ class SlotUI():
         self.slot_maker_label.css_text_align = "center"
         self.slot_maker_label.css_top = "20px"
         self.slot_maker_label.css_width = "100px"
-        self.slot_maker_label.text = "PolyTerra PLA"
+        self.slot_maker_label.text = "Filament Placeholder"
         self.slot_maker_label.variable_name = "slot_maker_label"
         self.slot_box.append(self.slot_maker_label,"slot_maker_label")
 
@@ -431,14 +524,19 @@ class FilamentShelfApp(App):
 
     def idle(self):
         global backend
-        temp = backend.get_last_update()
+        global slot_backend
+
+        temp = slot_backend.last_update
         if self.last_shelf_update < temp:
-            logger.info("Shelf updated")
-            for i in range(4):
-                slot: Slot = backend.get_slot(i)
+            logger.info("🔴🔴🔴🔴 Refreshing shelf")
+            logger.info(f"Backend:{slot_backend}")
+            for i in range(SLOT_COUNT):
+                slot: Slot = slot_backend.slot(i)
                 logger.info(f"{slot}")
                 ui_slot: SlotUI = self._slots[i]
-                if slot.tag_present():
+                if not slot.tag_present():
+                    ui_slot.set_state("notag")
+                else:
                     logger.info("Tag present")
                     if not slot.tag_valid():
                         ui_slot.set_state("newtag")
@@ -447,8 +545,6 @@ class FilamentShelfApp(App):
                         ui_slot.set_color_code(slot.get_color_code())
                         ui_slot.set_color_name(slot.get_color_name())
                         ui_slot.set_filament_type(slot.get_filament_type())
-                else:
-                    ui_slot.set_state("notag")
 
 
             #self.title.text = rest_data
@@ -581,12 +677,11 @@ class FilamentShelfApp(App):
         filament_box.css_width = "600px"
         filament_box.variable_name = "filament_box"
 
-        self._slots: list[SlotUI] = [SlotUI(1), SlotUI(2), SlotUI(3), SlotUI(4)]
-        #slot1_box.style.update({"visibility": "hidden"})
-        filament_box.append(self._slots[0].get_ui(), "slot1_box")
-        filament_box.append(self._slots[1].get_ui(), "slot2_box")
-        filament_box.append(self._slots[2].get_ui(), "slot3_box")
-        filament_box.append(self._slots[3].get_ui(), "slot4_box")
+        self._slots: list[SlotUI] = []
+        for i in range(SLOT_COUNT):
+            ui_slot: SlotUI = SlotUI(i)
+            self._slots.append(ui_slot)
+            filament_box.append(ui_slot.get_ui(), f"slot{i}_box")
 
         #self.slot1.set_color("#0f0")
         #self.slot1.set_color_name("Foo")
@@ -626,10 +721,16 @@ configuration = {"config_project_name": "FilamentShelf", "config_address": "0.0.
 
 if __name__ == "__main__":
     coloredlogs.install(level='DEBUG', logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
-    global backend
-    backend = FilamentBackend()
-    FilamentBackend.register(backend._app, route_base = "/")
-    backend.start()
+    global slot_backend
+    global backend_server
+    slot_backend = SlotBackend(SLOT_COUNT)
+    backend_server = SlotBackendServer()
+
+    logger.info(f"⚪ Slot backend is {slot_backend}")
+    logger.info(f"⚪ Backend server is {backend_server}")
+
+    SlotBackendServer.register(backend_server._app, route_base = "/")
+    backend_server.start()
     # start(MyApp,address="127.0.0.1", port=8081, multiple_instance=False,enable_file_cache=True, update_interval=0.1, start_browser=True)
     start(FilamentShelfApp, address=configuration["config_address"], port=configuration["config_port"],
                         multiple_instance=configuration["config_multiple_instance"],
