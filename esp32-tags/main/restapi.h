@@ -5,7 +5,8 @@
  * The tag reader has the following API ([*] indicates API is implemented):
  *
  *  [*] /ping                  Returns "pong\n"
- *  [*] /init/<tag server ip>  Set IP address of TagServer
+ *  [*] /init/server=<server>&port=<port>
+ *                             Set IP address and port of backend server
  *  [*] /led/<num>&<state>     Set led (num:1..4, state:[on, off, flash, flashslow]), returns "OK\n" or "ERROR\n"
  *  [ ] /tagread/<num>         Read tag (num:1..4), returns "<tag data>\n", "NONE\n" or "ERROR\n"
  *  [*] /writetag/<num>&<data> Write tag led (num:1..4, data:url encoded tag data), returns "OK\n" or , "ERROR\n"

@@ -22,9 +22,9 @@ static const char *TAG = "api";
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
-#define MAX_SERVER_ADDRESS  (32)
-char server_address[MAX_SERVER_ADDRESS] = "192.0.2.138";  // @todo: persist in flash
-uint32_t server_port = 8000;
+#define MAX_BACKEND_ADDRESS  (32)
+char backend_address[MAX_BACKEND_ADDRESS] = "192.0.2.138";  // @todo: persist in flash
+uint32_t backend_port = 8001;
 
 uint32_t local_rest_port = 8000;
 
@@ -202,8 +202,8 @@ static esp_err_t init_handler(httpd_req_t *req)
                 ESP_LOGI(TAG, "server=%s", param);
                 example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
                 ESP_LOGI(TAG, "Decoded server=%s", dec_param);
-                if (strlen(dec_param) < sizeof(server_address)) {
-                    strncpy((char*) server_address, dec_param, sizeof(server_address));
+                if (strlen(dec_param) < sizeof(backend_address)) {
+                    strncpy((char*) backend_address, dec_param, sizeof(backend_address));
                 } else {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Server parameter too long");
                     free(buf);
@@ -215,8 +215,8 @@ static esp_err_t init_handler(httpd_req_t *req)
                 return ESP_OK;
             }
             if (httpd_query_key_value(buf, "port", param, sizeof(param)) == ESP_OK) {
-                server_port = atoi((char*) param);
-                ESP_LOGI(TAG, "port=%" PRIu32, server_port);
+                backend_port = atoi((char*) param);
+                ESP_LOGI(TAG, "port=%" PRIu32, backend_port);
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing port parameter");
                 free(buf);  // @todo: multiple free are not nice
@@ -443,8 +443,8 @@ bool restapi_tag_found(uint16_t tag_number)
 
     bool success = true;
     esp_http_client_config_t config = {
-        .host = (const char*) server_address,
-        .port = server_port,
+        .host = (const char*) backend_address,
+        .port = backend_port,
         .path = "/tagfound",
         .event_handler = NULL,
     };
@@ -509,8 +509,8 @@ bool restapi_unformatted_tag_found(uint16_t tag_number)
     uint8_t *uid = tag_get_uid(tag_number-1);
     bool success = true;
     esp_http_client_config_t config = {
-        .host = (const char*) server_address,
-        .port = server_port,
+        .host = (const char*) backend_address,
+        .port = backend_port,
         .path = "/unformattedtagfound",
         .event_handler = NULL,
     };
@@ -570,8 +570,8 @@ bool restapi_tag_removed(uint16_t tag_number)
     bool success = true;
 
     esp_http_client_config_t config = {
-        .host = (const char*) server_address,
-        .port = server_port,
+        .host = (const char*) backend_address,
+        .port = backend_port,
         .path = "/tagremoved",
         .event_handler = NULL,
     };
