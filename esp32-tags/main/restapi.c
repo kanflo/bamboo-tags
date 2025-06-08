@@ -158,8 +158,8 @@ static esp_err_t status_handler(httpd_req_t *req)
         tag_t *tag = tag_get(i);
         status = httpd_resp_send_str(req, "    {\n");
         status = httpd_resp_sendf(req, "      \"index\": %lu,\n", tag->index);
-        status = httpd_resp_sendf(req, "      \"present\": \"%s\",\n", tag_present(i) ? "True" : "False");
-        status = httpd_resp_sendf(req, "      \"valid\": \"%s\",\n", tag_valid(i) ? "True" : "False");
+        status = httpd_resp_sendf(req, "      \"present\": %s,\n", tag_present(i) ? "true" : "false");
+        status = httpd_resp_sendf(req, "      \"valid\": %s,\n", tag_valid(i) ? "true" : "false");
         if (tag_valid(i)) {
             status = httpd_resp_sendf(req, "      \"data\": \"%s\"\n", tag->tag_data);
         } else {

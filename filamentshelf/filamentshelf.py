@@ -228,8 +228,8 @@ class SlotBackendServer(FlaskView):
                         logger.error(f"Slot index mismatch ({s['index']} / {i})")
                     else:
                         state: TagState = TagState.NOT_PRESENT
-                        present: bool = s["present"] == "true"
-                        valid: bool = s["valid"] == "true"
+                        present: bool = s["present"]
+                        valid: bool = s["valid"]
                         if present:
                             state = TagState.SYNCING if valid else TagState.INVALID
                         tag = Tag(state, s["data"])
