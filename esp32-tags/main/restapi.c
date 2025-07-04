@@ -607,3 +607,33 @@ bool restapi_tag_removed(uint16_t tag_number)
 
     return success;
 }
+
+bool restapi_reboot(void)
+{
+    bool success = true;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) backend_address,
+        .port = backend_port,
+        .path = "/reboot",
+        .event_handler = NULL,
+    };
+
+    do {
+        config.query = "";
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            success = false;
+            break;
+        }
+    } while(0);
+
+    return success;
+}

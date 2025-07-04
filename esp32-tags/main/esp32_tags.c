@@ -183,10 +183,10 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
 static void initialise_mdns(void)
 {
     ESP_ERROR_CHECK(mdns_init());
-    //set mDNS hostname (required if you want to advertise services)
+    // Set mDNS hostname (required if you want to advertise services)
     ESP_ERROR_CHECK(mdns_hostname_set(mdns_hostname));
     ESP_LOGI(TAG, "mdns hostname set to %s", mdns_hostname);
-    //set default mDNS instance name
+    // Set default mDNS instance name
     ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab tag reader"));
 
 #if 0
@@ -287,6 +287,8 @@ void app_main(void)
     //gpio_set_direction(GPIO_GREEN_LED1, GPIO_MODE_INPUT_OUTPUT_OD);
 
     restapi_init();
+
+    (void) restapi_reboot();
 
     rc522_mutex = xSemaphoreCreateBinary();
     xSemaphoreGive(rc522_mutex);

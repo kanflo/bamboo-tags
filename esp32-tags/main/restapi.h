@@ -21,5 +21,6 @@ void restapi_init(void);
 bool restapi_tag_found(uint16_t tag_number);
 bool restapi_unformatted_tag_found(uint16_t tag_number);
 bool restapi_tag_removed(uint16_t tag_number);
+bool restapi_reboot(void);
 
 #endif // __RESTAPI_H_
