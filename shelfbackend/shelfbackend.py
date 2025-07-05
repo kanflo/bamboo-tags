@@ -17,6 +17,7 @@ import threading
 import time
 import json
 from typing import Any
+from config import config
 
 SLOT_COUNT = 4
 FILAMENT_BACKEND_PORT = 8001
@@ -40,11 +41,12 @@ class Tag:
     _state: TagState
     _data: str|None
     _uuid: str|None
-    _filament_desc: str|None
-    _color_name: str|None
-    _color_code: str|None
-    _type_code: str|None
-    _maker: str|None
+    _filament_desc: str
+    _color_name: str
+    _color_code: str
+    _type_code: str
+    _maker: str
+    _owner: str
 
     def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uuid: str|None = None):
         self._state = state
@@ -54,30 +56,48 @@ class Tag:
 
     def _parse_tag_data(self):
         if self._data is None:
-            self._filament_desc = None
-            self._color_name = None
-            self._color_code = None
-            self._version = None
-            self._owner = None
-            self._owner_serial = None
-            self._maker = None
+            self._version = "v1"
+            self._owner = str(config["owner"])
+            self._owner_serial = ""
+            self._maker = ""
+            self._type_code = "GFL99"
+            self._color_name = ""
+            self._color_code = ""
+            self._print_temp = ""
+            self._bed_temp = ""
+            self._filament_desc = ""
         else:
             parts = self._data.split("/")
-            self._version = parts[1]  # TODO: Check version
-            self._owner = parts[2]
-            self._owner_serial = parts[3]
-            self._maker = parts[4]
-            self._type_code = parts[5]
-            self._color_name = parts[6]
-            self._color_code = parts[7]
+            if len(parts) == 13:
+                logger.warning("Skipping header and footer of tag")
+                self._data = "/".join(parts[1:-3])
+
+            parts = self._data.split("/")
+            self._version = parts[0]  # TODO: Check version
+            self._owner = parts[1]
+            self._owner_serial = parts[2]
+            self._maker = parts[3]
+            self._type_code = parts[4]
+            self._color_name = parts[5]
+            self._color_code = parts[6]
+            self._print_temp = parts[7]
+            self._bed_temp = parts[8]
             filaments = read_filaments()
             filament = filaments[self._type_code]
             # If the filament is labaled as "Generic Something" but the user has entered the maker
             # of the filament into the tag, display the maker name.
             if "Generic" in filament and len(self._maker) > 0:
-                self._filament_desc = f"{self.maker} {filament.replace('Generic ', '')}"
+                self._filament_desc = f"{self._maker} {filament.replace('Generic ', '')}"
             else:
                 self._filament_desc = filament
+
+    def _update(self):
+        """Update filament data, See esp32-tags/main/tag.h for a description of the format
+        Note that we do not deal with the CRC, that is internal to the tag reader"""
+        # v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50
+        tag_data: str = f"{self._version}/{self._owner}/{self._owner_serial}/{self._maker}/{self._type_code}/{self._color_name}/{self._color_code}/{self._print_temp}/{self._bed_temp}"
+        self._data = tag_data
+        self._state = TagState.SYNCING
 
     @property
     def is_valid(self) -> bool:
@@ -98,21 +118,17 @@ class Tag:
     @state.setter
     def state(self, state: TagState):
         self._state = state
+        if self._state in (TagState.NOT_PRESENT, TagState.INVALID):
+            # If tag is set tp not present or invalid, make sure we don't leave any data danbling around
+            self._data = None
+            self._parse_tag_data()
 
     @property
     def data(self) -> str|None:
         return self._data
 
-    @property
-    def type_code(self) -> str|None:
-        return self._type_code
-
-    @property
-    def maker(self) -> TagState:
-        return self._maker
-
     @data.setter
-    def data(self, data: str|None):
+    def data(self, data: str):
         self._data = data
         logger.info(f"Setting tag data {data}")
         self._parse_tag_data()
@@ -126,24 +142,62 @@ class Tag:
         self._uuid = uuid
 
     @property
-    def descr(self) -> str|None:
+    def descr(self) -> str:
         return self._filament_desc
 
     @property
-    def owner(self) -> str|None:
+    def type_code(self) -> str:
+        return self._type_code
+
+    @type_code.setter
+    def type_code(self, type_code: str):
+        self._type_code = type_code
+        self._update()
+
+    @property
+    def maker(self) -> str:
+        return self._maker
+
+    @maker.setter
+    def maker(self, maker: str):
+        self._maker = maker
+        self._update()
+
+    @property
+    def owner(self) -> str:
         return self._owner
 
+    @owner.setter
+    def owner(self, owner: str):
+        self._owner = owner
+        self._update()
+
     @property
-    def owner_serial(self) -> str|None:
+    def owner_serial(self) -> str:
         return self._owner_serial
 
-    @property
-    def color_name(self) -> str|None:
-        return self._color_name
+    @owner_serial.setter
+    def owner_serial(self, owner_serial: str):
+        self._owner_serial = owner_serial
+        self._update()
 
     @property
-    def color_code(self) -> str|None:
+    def color_name(self) -> str:
+        return self._color_name
+
+    @color_name.setter
+    def color_name(self, color_name: str):
+        self._color_name = color_name
+        self._update()
+
+    @property
+    def color_code(self) -> str:
         return self._color_code
+
+    @color_code.setter
+    def color_code(self, color_code: str):
+        self._color_code = color_code
+        self._update()
 
     def copy(self, tag: Tag):
         self.state = tag.state
@@ -179,13 +233,13 @@ class Slot:
         return self._tag.is_synced
 
     def get_color_code(self) -> str:
-        return "" if self._tag.color_code is None else self._tag.color_code
+        return self._tag.color_code
 
     def get_color_name(self) -> str:
-        return "" if self._tag.color_name is None else self._tag.color_name
+        return self._tag.color_name
 
     def get_filament_descr(self) -> str:
-        return "" if self._tag.descr is None else self._tag.descr
+        return self._tag.descr
 
     def get_tag_data(self) -> str|None:
         return self._tag.data
@@ -215,6 +269,9 @@ class SlotBackend:
     def set_updated(self):
         self._last_update = time.time()
 
+    def refresh(self):
+        self._last_update = time.time()
+
     def __repr__(self) -> str:
         s = f"Last update: {self._last_update}\n"
         for slot in self._slots:
@@ -230,13 +287,16 @@ class TagDialog(GenericDialog):
             tag (Tag): The tag to edit.
             kwargs: See Container.__init__()
         """
-        tag: Tag = slot_backend.slot(slot_index).get_tag()
-        logger.info(f"Edit {tag.is_valid} {'' if tag.is_valid else 'new '}tag {tag} in slot {slot_index+1}")
+        self.slot_index = slot_index
+        current_tag: Tag = slot_backend.slot(slot_index).get_tag()
+        self.tag: Tag = Tag()
+        self.tag.copy(current_tag)
+        logger.info(f"Edit {self.tag.is_valid} {'' if self.tag.is_valid else 'new '}tag {self.tag} in slot {slot_index+1}")
         super(GenericDialog, self).__init__(*args, **kwargs)
         self.set_layout_orientation(Container.LAYOUT_VERTICAL)
         self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"})
 
-        t = Label(f"Edit {'' if tag.is_valid else 'new '}tag in slot {slot_index+1}")
+        t = Label(f"Edit {'' if self.tag.is_valid else 'new '}tag in slot {slot_index+1}")
         t.add_class("DialogTitle")
         self.append(t, "title")
 
@@ -248,27 +308,27 @@ class TagDialog(GenericDialog):
 
         filaments = read_filaments()
         filament_list: list[str] = []
-        if tag.type_code not in filaments:
+        if self.tag.type_code not in filaments:
             # In case our filament list is out of sync
-            filament_list.append(f"Unknown ({tag.type_code})")
+            filament_list.append(f"Unknown ({self.tag.type_code})")
 
         for f in filaments:
             filament_list.append(filaments[f])
 
         self.owner_field: TextInput = TextInput(single_line=True, width=200, height=20)
-        self.ddropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20)
+        self.filament_dropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20)
         self.maker_field: TextInput = TextInput(single_line=True, width=200, height=20)
         self.color_name_field: TextInput = TextInput(single_line=True, width=200, height=20)
 
-        self.owner_field.set_text(tag.owner)
-        if tag.type_code in filaments:
-            self.ddropdown.select_by_value(filaments[tag.type_code])
-        self.maker_field.set_text(tag.maker)
-        self.color_name_field.set_text(tag.color_name)
+        self.owner_field.set_text(self.tag.owner)
+        if self.tag.type_code in filaments:
+            self.filament_dropdown.select_by_value(filaments[self.tag.type_code])
+        self.maker_field.set_text(self.tag.maker)
+        self.color_name_field.set_text(self.tag.color_name)
 
         # Convert color code into Remi supported color code
-        color_code = tag.color_code
-        if color_code is None:
+        color_code = self.tag.color_code
+        if color_code == "":
             color_code = "000000"
         elif len(color_code) == 8:
             color_code = color_code[:6]
@@ -279,20 +339,27 @@ class TagDialog(GenericDialog):
 #        self.color_picker.onchange.do(self.color_picker_changed)
 
         self.add_field_with_label("owner_field", "Owner", self.owner_field)
-        self.add_field_with_label("ddropdown", f"Filament Type", self.ddropdown)
-        self.add_field_with_label("maker_field", "Maker", self.maker_field)
+        self.add_field_with_label("filament_dropdown", f"Filament Type", self.filament_dropdown)
+        self.add_field_with_label("maker_field", "Maker (optional)", self.maker_field)
         self.add_field_with_label("color_name_field", "Color", self.color_name_field)
         self.add_field_with_label("color_picker", "", self.color_picker)
 
-        self.confirm_button: Button = Button("Ok")
-        self.confirm_button.set_size(100, 30)
-        self.confirm_button.css_margin = "3px"
+        self.status_label = Label("")
+        self.status_label.css_margin = "10px"  # Make the label align with the spinner
+        self.spinner = Spinner(size=16)
         self.cancel_button: Button = Button("Cancel")
         self.cancel_button.set_size(100, 30)
         self.cancel_button.css_margin = "3px"
+        self.confirm_button: Button = Button("Ok")
+        self.confirm_button.set_size(100, 30)
+        self.confirm_button.css_margin = "3px"
         hlay = Container(height=35)
         hlay.css_display = "block"
         hlay.style["overflow"] = "visible"
+        hlay.set_layout_orientation(Container.LAYOUT_HORIZONTAL)
+
+        hlay.append(self.spinner, "spinner")
+        hlay.append(self.status_label, "status_label")
         hlay.append(self.confirm_button, "confirm_button")
         hlay.append(self.cancel_button, "cancel_button")
         self.confirm_button.style["float"] = "right"
@@ -364,7 +431,7 @@ class TagDialog(GenericDialog):
     def confirm_dialog(self, emitter):
         """Event generated by the OK button click.
         """
-        logger.warning("Closing filament dialog")
+        logger.warning("Starting tag writer thread")
         t = threading.Thread(target=self.tag_writer_thread)
         t.daemon = True
         t.start()
@@ -375,12 +442,58 @@ class TagDialog(GenericDialog):
         This could include eg. an asynchronous call but for now we simply sleep
         """
         self.confirm_button.set_enabled(False)
-        logger.info("Filament thread start")
-        time.sleep(3)
-        #self.label.text = self.new_filament
-        #self.new_filament = None
-        #self.spinner.stop()
-        logger.info("Filament thread exit")
+
+        color_code = str(self.color_picker.get_value()).lower()
+        color_code = color_code.replace("#", "")
+        color_code += "ff"  # Add transparency, something the color picker currently cannot handle
+
+        self.status_label.set_text("Writing Tag...")
+        self.spinner.start()
+
+        bumped_serial: bool = False
+        if self.tag.owner_serial == "":
+            bumped_serial = True
+            self.tag.owner_serial = f"{config['current_serial']:04x}"
+        self.tag.color_name = str(self.color_name_field.text)
+        self.tag.color_code = color_code
+        self.tag.maker = str(self.maker_field.text)
+        self.tag.owner = str(self.owner_field.text)
+        filament_name: str = self.filament_dropdown.get_value()
+        logger.info(f"'{filament_name}'")
+        filaments = read_filaments()
+        for f in filaments:
+            if filament_name == filaments[f]:
+                self.tag.type_code = f
+                break
+
+        logger.info(f">>>>> {self.tag.data}")
+
+        logger.info(f"Writing tag {self.tag} in slot {self.slot_index}")
+        #time.sleep(3)
+
+        success: bool = False
+        for _ in range(4):
+            try:
+                r = requests.get(f"http://bambootags.local:8000/writetag?slot={self.slot_index+1}&tag={self.tag.data}")
+                logger.info(f"Request returned {r.status_code}")
+                if r.status_code == 200:
+                    success = True
+                    break
+                else:
+                    logger.error(f"Error initializing shelf: {r.status_code}")
+                    # TODO: Inform user, update UI
+            except requests.exceptions.ConnectionError:
+                logger.warning("Failed to write tag")
+            time.sleep(5)
+
+        if success:
+            if bumped_serial:
+                config["current_serial"] = int(config["current_serial"]) + 1
+                # TODO: Persist serial config on disc
+            slot_backend.slot(self.slot_index).update_tag(self.tag)
+            slot_backend.refresh()
+
+        logger.info("Tag writer thread exit")
         self.hide()
 
 
@@ -431,7 +544,7 @@ class SlotBackendServer(FlaskView):
                 r = requests.get(f"http://bambootags.local:8000/init?server={self.get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
                 if r.status_code == 200:
                     success = True
-                    continue
+                    break
                 else:
                     logger.error(f"Error initializing shelf: {r.status_code}")
                     # TODO: Inform user, update UI
@@ -759,8 +872,8 @@ class FilamentShelfApp(App):
         global slot_backend
 
         temp = slot_backend.last_update
-        if self.last_shelf_update < temp and len(self._slots) > 0:
-            logger.info(f"🔴🔴🔴🔴 Refreshing shelf with {len(self._slots)} slots")
+        if len(self._slots) > 0 and (self.last_shelf_update < temp):
+            logger.info(f"🔴 Refreshing shelf with {len(self._slots)} slots")
             logger.info(f"Backend:{slot_backend}")
             for i in range(SLOT_COUNT):
                 slot: Slot = slot_backend.slot(i)
@@ -802,12 +915,12 @@ class FilamentShelfApp(App):
         if widget == self.dialog:
             #self.label.text = "Writing Tag..."
             #self.spinner.start()
-            result = self.dialog.get_field("ddropdown").get_value()
+            result = self.dialog.get_field("filament_dropdown").get_value()
             if False:  # self.new_filament is None:
                 t = threading.Thread(target=self.tag_writer_thread)
                 t.daemon = True
                 t.start()
-            logger.info(f"Checking {result}")
+            logger.info(f"Fooooo {result}")
             #self.new_filament = result
 
 
