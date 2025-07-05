@@ -15,14 +15,19 @@ import socket
 import sys
 import threading
 import time
+import json
 from typing import Any
-
-import filaments
 
 SLOT_COUNT = 4
 FILAMENT_BACKEND_PORT = 8001
 
 logger = logging.getLogger(__name__)
+
+def read_filaments() -> dict[str, str]:
+    """Read filament list"""
+    with open("filaments.json") as f:
+        filaments = json.load(f)
+    return filaments
 
 class TagState(Enum):
     """Describes the state of a tag. If > 1 the tag is present"""
@@ -35,9 +40,11 @@ class Tag:
     _state: TagState
     _data: str|None
     _uuid: str|None
-    _filament_type: str|None
+    _filament_desc: str|None
     _color_name: str|None
     _color_code: str|None
+    _type_code: str|None
+    _maker: str|None
 
     def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uuid: str|None = None):
         self._state = state
@@ -47,25 +54,30 @@ class Tag:
 
     def _parse_tag_data(self):
         if self._data is None:
-            self._filament_type = None
+            self._filament_desc = None
             self._color_name = None
             self._color_code = None
             self._version = None
             self._owner = None
             self._owner_serial = None
+            self._maker = None
         else:
             parts = self._data.split("/")
             self._version = parts[1]  # TODO: Check version
             self._owner = parts[2]
             self._owner_serial = parts[3]
-            maker = parts[4]
-            type = parts[5]
+            self._maker = parts[4]
+            self._type_code = parts[5]
             self._color_name = parts[6]
             self._color_code = parts[7]
-            if type in filaments.FILAMENT_NAMES:
-                self._filament_type = filaments.FILAMENT_NAMES[type]
+            filaments = read_filaments()
+            filament = filaments[self._type_code]
+            # If the filament is labaled as "Generic Something" but the user has entered the maker
+            # of the filament into the tag, display the maker name.
+            if "Generic" in filament and len(self._maker) > 0:
+                self._filament_desc = f"{self.maker} {filament.replace('Generic ', '')}"
             else:
-                self._filament_type = f"{maker} {type}"
+                self._filament_desc = filament
 
     @property
     def is_valid(self) -> bool:
@@ -91,6 +103,14 @@ class Tag:
     def data(self) -> str|None:
         return self._data
 
+    @property
+    def type_code(self) -> str|None:
+        return self._type_code
+
+    @property
+    def maker(self) -> TagState:
+        return self._maker
+
     @data.setter
     def data(self, data: str|None):
         self._data = data
@@ -106,8 +126,8 @@ class Tag:
         self._uuid = uuid
 
     @property
-    def maker(self) -> str|None:
-        return self._filament_type
+    def descr(self) -> str|None:
+        return self._filament_desc
 
     @property
     def owner(self) -> str|None:
@@ -126,12 +146,13 @@ class Tag:
         return self._color_code
 
     def copy(self, tag: Tag):
-        self._state = tag._state
-        self._data = tag._data
-        self._uuid = tag._uuid
+        self.state = tag.state
+        self.data = tag.data
+        self.uuid = tag.uuid
         self._parse_tag_data()
 
-    def __repr__(self) -> state:
+    def __repr__(self) -> str:
+        #assert False
         return f"state:{self._state} data:{self._data} uuid:{self._uuid}"
 
 class Slot:
@@ -163,8 +184,8 @@ class Slot:
     def get_color_name(self) -> str:
         return "" if self._tag.color_name is None else self._tag.color_name
 
-    def get_filament_type(self) -> str:
-        return "" if self._tag.maker is None else self._tag.maker
+    def get_filament_descr(self) -> str:
+        return "" if self._tag.descr is None else self._tag.descr
 
     def get_tag_data(self) -> str|None:
         return self._tag.data
@@ -174,7 +195,7 @@ class Slot:
 
 class SlotBackend:
     def __init__(self, num_slots: int):
-        self._slots = []
+        self._slots: list[Slot] = []
         for i in range(num_slots):
             self._slots.append(Slot(i))
         self._last_update: float = 0
@@ -225,16 +246,43 @@ class TagDialog(GenericDialog):
         self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"})
         self.container.set_layout_orientation(Container.LAYOUT_VERTICAL)
 
-        filaments = ["Generic PLA", "Sparke PLA", "Generic PETG", "Wood"]
+        filaments = read_filaments()
+        filament_list: list[str] = []
+        if tag.type_code not in filaments:
+            # In case our filament list is out of sync
+            filament_list.append(f"Unknown ({tag.type_code})")
 
-        self.ower_field: TextInput = TextInput(single_line=True, width=200, height=20)
-        self.ddropdown: DropDown = DropDown.new_from_list(filaments, width=200, height=20)
-        self.ddropdown.select_by_value("Sparke PLA")
+        for f in filaments:
+            filament_list.append(filaments[f])
 
-        self.ower_field.set_text(tag.owner)
+        self.owner_field: TextInput = TextInput(single_line=True, width=200, height=20)
+        self.ddropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20)
+        self.maker_field: TextInput = TextInput(single_line=True, width=200, height=20)
+        self.color_name_field: TextInput = TextInput(single_line=True, width=200, height=20)
 
-        self.add_field_with_label("owner_field", "Owner", self.ower_field)
-        self.add_field_with_label("ddropdown", "Filament type", self.ddropdown)
+        self.owner_field.set_text(tag.owner)
+        if tag.type_code in filaments:
+            self.ddropdown.select_by_value(filaments[tag.type_code])
+        self.maker_field.set_text(tag.maker)
+        self.color_name_field.set_text(tag.color_name)
+
+        # Convert color code into Remi supported color code
+        color_code = tag.color_code
+        if color_code is None:
+            color_code = "000000"
+        elif len(color_code) == 8:
+            color_code = color_code[:6]
+        color_code = f"#{color_code}"
+
+        self.color_picker = gui.ColorPicker(color_code, width=200, height=20, margin='2px')
+        # Dont't need this event
+#        self.color_picker.onchange.do(self.color_picker_changed)
+
+        self.add_field_with_label("owner_field", "Owner", self.owner_field)
+        self.add_field_with_label("ddropdown", f"Filament Type", self.ddropdown)
+        self.add_field_with_label("maker_field", "Maker", self.maker_field)
+        self.add_field_with_label("color_name_field", "Color", self.color_name_field)
+        self.add_field_with_label("color_picker", "", self.color_picker)
 
         self.confirm_button: Button = Button("Ok")
         self.confirm_button.set_size(100, 30)
@@ -258,6 +306,9 @@ class TagDialog(GenericDialog):
 
         self._base_app_instance = None
         self._old_root_widget = None
+
+#    def color_picker_changed(self, widget, value):
+#        self.lbl.set_text('New color value: ' + value)
 
     def add_field_with_label(self, key: str, label_description: str, widget: Widget):
         """
@@ -699,6 +750,7 @@ class SlotUI():
 class FilamentShelfApp(App):
     def __init__(self, *args, **kwargs):
         self.last_shelf_update: float = 0
+        self._slots: list[SlotUI] = []
         if not "editing_mode" in kwargs.keys():
             super(FilamentShelfApp, self).__init__(*args, static_file_path={"my_res":"./res/"})
 
@@ -708,11 +760,11 @@ class FilamentShelfApp(App):
 
         temp = slot_backend.last_update
         if self.last_shelf_update < temp and len(self._slots) > 0:
-            logger.info(f"🔴🔴🔴🔴 Refreshing shelf {len(self._slots)}")
+            logger.info(f"🔴🔴🔴🔴 Refreshing shelf with {len(self._slots)} slots")
             logger.info(f"Backend:{slot_backend}")
             for i in range(SLOT_COUNT):
                 slot: Slot = slot_backend.slot(i)
-                logger.info(f"{slot}")
+                logger.info(f"[{i}] {slot}")
                 ui_slot: SlotUI = self._slots[i]
                 if not slot.tag_present():
                     ui_slot.set_state("notag")
@@ -724,7 +776,7 @@ class FilamentShelfApp(App):
                         ui_slot.set_state("syncing")
                         ui_slot.set_color_code(slot.get_color_code())
                         ui_slot.set_color_name(slot.get_color_name())
-                        ui_slot.set_filament_type(slot.get_filament_type())
+                        ui_slot.set_filament_type(slot.get_filament_descr())
 
             self.last_shelf_update = temp
 
@@ -887,7 +939,6 @@ class FilamentShelfApp(App):
         filament_box.css_width = "600px"
         filament_box.variable_name = "filament_box"
 
-        self._slots: list[SlotUI] = []
         for i in range(SLOT_COUNT):
             ui_slot: SlotUI = SlotUI(i)
             self._slots.append(ui_slot)
