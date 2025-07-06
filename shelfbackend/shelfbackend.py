@@ -248,7 +248,7 @@ class Slot:
     def get_tag(self) -> Tag:
         return self._tag
 
-class SlotBackend:
+class FilamentShelf:
     def __init__(self, num_slots: int):
         self._slots: list[Slot] = []
         for i in range(num_slots):
@@ -289,7 +289,7 @@ class TagDialog(GenericDialog):
             kwargs: See Container.__init__()
         """
         self.slot_index = slot_index
-        current_tag: Tag = slot_backend.slot(slot_index).get_tag()
+        current_tag: Tag = filament_shelf.slot(slot_index).get_tag()
         self.tag: Tag = Tag()
         self.tag.copy(current_tag)
         logger.info(f"Edit {self.tag.is_valid} {'' if self.tag.is_valid else 'new '}tag {self.tag} in slot {slot_index+1}")
@@ -488,8 +488,8 @@ class TagDialog(GenericDialog):
             if bumped_serial:
                 config["current_serial"] = int(config["current_serial"]) + 1
                 # TODO: Persist serial config on disc
-            slot_backend.slot(self.slot_index).update_tag(self.tag)
-            slot_backend.refresh()
+            filament_shelf.slot(self.slot_index).update_tag(self.tag)
+            filament_shelf.refresh()
             self.hide()
         else:
             self.status_label.set_text(f"Failed to write tag {status_code}")
@@ -533,7 +533,7 @@ class SlotBackendServer(FlaskView):
 
     def read_shelf(self) -> bool:
         """Read current state from shelf. Called when the backend starts up"""
-        global slot_backend
+        global filament_shelf
 
         success: bool = False
         for _ in range(4):
@@ -558,7 +558,7 @@ class SlotBackendServer(FlaskView):
 
         j = r.json()
         if "tags" in j:
-            if slot_backend.slot_count == len(j["tags"]):
+            if filament_shelf.slot_count == len(j["tags"]):
                 for i in range(len(j["tags"])):
                     s = j["tags"][i]
                     if s["index"] != i:
@@ -571,11 +571,11 @@ class SlotBackendServer(FlaskView):
                         if present:
                             state = TagState.SYNCING if valid else TagState.INVALID
                         tag = Tag(state, s["data"])
-                        slot_backend.slot(slot_index=i).update_tag(tag)
+                        filament_shelf.slot(slot_index=i).update_tag(tag)
             else:
                 # TODO: Inform user
                 logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
-        slot_backend.set_updated()
+        filament_shelf.set_updated()
         return success
 
     def flask_thread(self):
@@ -593,21 +593,21 @@ class SlotBackendServer(FlaskView):
     def rest_set(self, data: str):
         global rest_data
         rest_data = data
-        slot_backend.set_updated()
+        filament_shelf.set_updated()
         return jsonify({"message": data})
 
     @route("/tagfound")
     def rest_tagfound(self):
         try:
-            global slot_backend
+            global filament_shelf
             slot_number: int = int(request.args.get("slot"))
             slot_index: int = slot_number - 1
             tag: str = request.args.get("tag")
             uuid: str = request.args.get("uuid")
             logger.info(f"Found tag, slot:{slot_index} tag:{tag} uuid:{uuid}")
-            slot_backend.slot(slot_index).get_tag().state = TagState.SYNCING
-            slot_backend.slot(slot_index).get_tag().data = tag
-            slot_backend.set_updated()
+            filament_shelf.slot(slot_index).get_tag().state = TagState.SYNCING
+            filament_shelf.slot(slot_index).get_tag().data = tag
+            filament_shelf.set_updated()
             # TODO: Sync with printer
         except Exception as e:
             logger.error("API error", exc_info=e)
@@ -617,12 +617,12 @@ class SlotBackendServer(FlaskView):
     @route("/tagremoved")
     def rest_tagremoved(self):
         try:
-            global slot_backend
+            global filament_shelf
             slot_number: int = int(request.args.get("slot"))
             slot_index: int = slot_number - 1
             logger.info(f"Tag removed, slot:{slot_index}")
-            slot_backend.slot(slot_index).get_tag().state = TagState.NOT_PRESENT
-            slot_backend.set_updated()
+            filament_shelf.slot(slot_index).get_tag().state = TagState.NOT_PRESENT
+            filament_shelf.set_updated()
         except Exception as e:
             logger.error("API error", exc_info=e)
             return "NOK"
@@ -631,12 +631,12 @@ class SlotBackendServer(FlaskView):
     @route("/unformattedtagfound")
     def rest_unformattedtagfound(self):
         try:
-            global slot_backend
+            global filament_shelf
             slot_number: int = int(request.args.get("slot"))
             slot_index: int = slot_number - 1
             logger.info(f"Unformatted tag, slot:{slot_index}")
-            slot_backend.slot(slot_index).get_tag().state = TagState.INVALID
-            slot_backend.set_updated()
+            filament_shelf.slot(slot_index).get_tag().state = TagState.INVALID
+            filament_shelf.set_updated()
         except Exception as e:
             logger.error("API error", exc_info=e)
             return "NOK"
@@ -793,16 +793,16 @@ class FilamentShelfApp(App):
 
     def idle(self):
         global backend
-        global slot_backend
+        global filament_shelf
 
-        temp = slot_backend.last_update
+        temp = filament_shelf.last_update
         if len(self._slots) > 0 and (self.last_shelf_update < temp):
             logger.info(f"🔴 Refreshing shelf with {len(self._slots)} slots")
             logger.info(f"Backend:")
-            for l in str(slot_backend).split("\n"):
+            for l in str(filament_shelf).split("\n"):
                 logger.info(f" {l}")
             for i in range(SLOT_COUNT):
-                slot: Slot = slot_backend.slot(i)
+                slot: Slot = filament_shelf.slot(i)
                 #logger.info(f"[{i}] {slot}")
                 ui_slot: SlotUI = self._slots[i]
                 if not slot.tag_present():
@@ -986,9 +986,9 @@ configuration = {"config_project_name": "FilamentShelf", "config_address": "0.0.
 
 if __name__ == "__main__":
     coloredlogs.install(level="DEBUG", logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
-    global slot_backend
+    global filament_shelf
     global backend_server
-    slot_backend = SlotBackend(SLOT_COUNT)
+    filament_shelf = FilamentShelf(SLOT_COUNT)
     backend_server = SlotBackendServer()
 
     if "-b" in sys.argv:
