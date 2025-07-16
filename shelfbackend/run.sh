@@ -1,2 +1,2 @@
 #!/bin/fish
-python -m venv venv && clear ; pymon shelfbackend.py
+. venv/bin/activate.fish && clear ; pymon shelfbackend.py
