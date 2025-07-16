@@ -3,7 +3,6 @@
 
 """The filament shelf frontend."""
 
-import coloredlogs
 from enum import Enum
 from flask import Flask, request, abort, jsonify
 from flask_classful import FlaskView, route
@@ -13,12 +12,16 @@ from remi import start, App, gui
 import requests
 import socket
 import sys
+#import multiprocessing
+import queue
 import threading
 import time
 import json
 from typing import Any
 from config import config
 import remiwidgets
+from filamentchange import FilamentChanger
+import datetime
 
 SLOT_COUNT = 4
 FILAMENT_BACKEND_PORT = 8001
@@ -250,6 +253,7 @@ class Slot:
 
 class FilamentShelf:
     def __init__(self, num_slots: int):
+        self._printer_name = "Filament Shelf"
         self._slots: list[Slot] = []
         for i in range(num_slots):
             self._slots.append(Slot(i))
@@ -270,6 +274,14 @@ class FilamentShelf:
     def set_updated(self):
         self._last_update = time.time()
 
+    def set_printer_name(self, printer_name: str):
+        self._printer_name = printer_name
+        self.refresh()
+
+    @property
+    def printer_name(self) -> str:
+        return self._printer_name
+
     def refresh(self):
         self._last_update = time.time()
 
@@ -278,6 +290,28 @@ class FilamentShelf:
         for slot in self._slots:
             s += f"{slot}\n"
         return s
+
+class FilamentChangeJob:
+    _slot_index: int
+    _tag: Tag
+    _job_time: float
+
+    def __init__(self, slot_index: int, tag: Tag):
+        self._slot_index = slot_index
+        self._tag = tag
+        self._job_time = datetime.datetime.now(datetime.timezone.utc).timestamp()
+
+    @property
+    def slot_index(self) -> int:
+        return self._slot_index
+
+    @property
+    def tag(self) -> Tag:
+        return self._tag
+
+    @property
+    def job_time(self) -> float:
+        return self._job_time
 
 class TagDialog(GenericDialog):
     """A dialog for editing tags"""
@@ -523,6 +557,11 @@ class SlotBackendServer(FlaskView):
     def __init__(self, port: int = FILAMENT_BACKEND_PORT):
         self._port = port
         self._app = Flask("SlotBackendServer")
+        self.filament_q: queue.Queue[FilamentChangeJob] = queue.Queue()
+        #filament_p = multiprocessing.Process(target=self.filament_change_worker)
+        #filament_p.daemon = True
+        #filament_p.start()
+
 
     def get_my_ip(self) -> str:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -554,7 +593,7 @@ class SlotBackendServer(FlaskView):
         if r.status_code != 200:
             # TODO: Inform user, update UI
             logger.error(f"Failed talking to the filament shelf: {r.status_code}")
-            return
+            return False
 
         j = r.json()
         if "tags" in j:
@@ -588,13 +627,10 @@ class SlotBackendServer(FlaskView):
     def start(self):
         thread = threading.Thread(target=self.flask_thread)
         thread.start()
+        #self.filament_q: multiprocessing.Queue = multiprocessing.Queue()  # writer() writes to qq from _this_ process
+        self.filament_t = threading.Thread(target=self.filament_change_worker)
+        self.filament_t.start()
 
-    @route("/set/<data>")
-    def rest_set(self, data: str):
-        global rest_data
-        rest_data = data
-        filament_shelf.set_updated()
-        return jsonify({"message": data})
 
     @route("/tagfound")
     def rest_tagfound(self):
@@ -642,6 +678,47 @@ class SlotBackendServer(FlaskView):
             return "NOK"
         return "OK"
 
+    def filament_change_worker(self):
+        """Read from the queue; this spawns as a separate Process"""
+        logger.info(f"🔵 Filament change worker running")
+        changer: FilamentChanger = FilamentChanger(str(config["device_type"]), str(config["serial"]), str(config["host"]), str(config["access_code"]))
+        while True:
+            try:
+                job: FilamentChangeJob = self.filament_q.get(timeout=1)
+                slot_index: int = job.slot_index
+                tag: Tag = job.tag
+                try:
+                    bambu_type: str = tag.type_code
+                    color: str = tag.color_code.upper()
+                    nozzle_temp_low: int = 205  # TODO: int(tag_data[8])
+                    nozzle_temp_high: int = 205  # TODO: int(tag_data[9])
+                    #bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
+
+                    logger.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
+                    #requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/amsupdating")
+                    success = changer.change_filament(slot_index, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
+                    if success:
+                        logger.info(f"🟢 Filament change in slot {slot_index} success")
+                        try:
+                            requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/ok")
+                        except (OSError, requests.exceptions.ConnectionError) as e:
+                            logger.error(f"Failed setting LED for slot {slot_index}")
+                    else:
+                        logger.error(f"🔴 Filament change in slot {slot_index} failed")
+                        try:
+                            requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/amserror")
+                        except (OSError, requests.exceptions.ConnectionError) as e:
+                            logger.error(f"Failed setting LED for slot {slot_index}")
+                except Exception as e:
+                    logger.error(f"🔴🔴🔴 Failed setting slot {slot_index}", exc_info=e)
+                    try:
+                        requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/amserror")
+                    except (OSError, requests.exceptions.ConnectionError) as e:
+                        logger.error(f"Failed setting LED for slot {slot_index}")
+
+            except queue.Empty:
+                name: str = changer.get_printer_name()
+                filament_shelf.set_printer_name(name)
 
 class SlotUI():
     def __init__(self, slot_index: int):
@@ -788,6 +865,7 @@ class FilamentShelfApp(App):
     def __init__(self, *args, **kwargs):
         self.last_shelf_update: float = 0
         self._slots: list[SlotUI] = []
+        self.title: Label|None = None
         if not "editing_mode" in kwargs.keys():
             super(FilamentShelfApp, self).__init__(*args, static_file_path={"my_res":"./res/"})
 
@@ -798,6 +876,8 @@ class FilamentShelfApp(App):
         temp = filament_shelf.last_update
         if len(self._slots) > 0 and (self.last_shelf_update < temp):
             logger.info(f"🔴 Refreshing shelf with {len(self._slots)} slots")
+            assert self.title
+            self.title.set_text(filament_shelf.printer_name)
             logger.info(f"Backend:")
             for l in str(filament_shelf).split("\n"):
                 logger.info(f" {l}")
@@ -985,7 +1065,8 @@ class FilamentShelfApp(App):
 configuration = {"config_project_name": "FilamentShelf", "config_address": "0.0.0.0", "config_port": 8000, "config_multiple_instance": False, "config_enable_file_cache": True, "config_start_browser": False, "config_resourcepath": "./res/"}
 
 if __name__ == "__main__":
-    coloredlogs.install(level="DEBUG", logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
+    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
+
     global filament_shelf
     global backend_server
     filament_shelf = FilamentShelf(SLOT_COUNT)
