@@ -23,6 +23,6 @@ direct_dependencies:
 - espressif/mdns
 - idf
 - protocol_examples_common
-manifest_hash: 6032b9bda741a2ff97bae68d5103e24e17d1870dc7f2610e7afe85925756e0bd
+manifest_hash: 865a86d276a1367e197dd4839c1d7af4a641f922cdf1c9acf659ed96560055bd
 target: esp32s3
 version: 2.0.0
