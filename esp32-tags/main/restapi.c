@@ -429,17 +429,17 @@ static esp_err_t led_handler(httpd_req_t *req)
  *
  * @todo Use thread with a queue
  *
- * @param tag_number Tag number (1..4)
+ * @param slot_number Slot number (1..4)
  * @param tag_data Tag data
  * @param uid Tag UUID
  * @return true If posting was successfuk
  * @return false If posting failed
  */
-bool restapi_tag_found(uint16_t tag_number)
+bool restapi_tag_found(uint16_t slot_number)
 {
-    tag_t *tag = tag_get(tag_number-1);
+    tag_t *tag = tag_get(slot_number-1);
     uint8_t *tag_data = tag->tag_data;
-    uint8_t *uid = tag_get_uid(tag_number-1);
+    uint8_t *uid = tag_get_uid(slot_number-1);
 
     bool success = true;
     esp_http_client_config_t config = {
@@ -480,7 +480,7 @@ bool restapi_tag_found(uint16_t tag_number)
             break;
         }
 
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", tag_number, tag_data_encoded, uid_encoded);
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", slot_number, tag_data_encoded, uid_encoded);
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
         config.query = query_string;
 
@@ -504,9 +504,9 @@ bool restapi_tag_found(uint16_t tag_number)
     return success;
 }
 
-bool restapi_unformatted_tag_found(uint16_t tag_number)
+bool restapi_unformatted_tag_found(uint16_t slot_number)
 {
-    uint8_t *uid = tag_get_uid(tag_number-1);
+    uint8_t *uid = tag_get_uid(slot_number-1);
     bool success = true;
     esp_http_client_config_t config = {
         .host = (const char*) backend_address,
@@ -537,7 +537,7 @@ bool restapi_unformatted_tag_found(uint16_t tag_number)
             break;
         }
 
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", tag_number, uid_encoded);
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", slot_number, uid_encoded);
 
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
         config.query = query_string;
@@ -565,7 +565,8 @@ bool restapi_unformatted_tag_found(uint16_t tag_number)
     return success;
 }
 
-bool restapi_tag_removed(uint16_t tag_number)
+/* Inform the shelf that a tag was removed */
+bool restapi_tag_removed(uint16_t slot_number)
 {
     bool success = true;
 
@@ -585,7 +586,7 @@ bool restapi_tag_removed(uint16_t tag_number)
             success = false;
             break;
         }
-        snprintf(query_string, query_len, "slot=%" PRIu8, tag_number);
+        snprintf(query_string, query_len, "slot=%" PRIu8, slot_number);
         config.query = query_string;
         esp_http_client_handle_t client = esp_http_client_init(&config);
         esp_err_t err = esp_http_client_perform(client);
@@ -608,6 +609,7 @@ bool restapi_tag_removed(uint16_t tag_number)
     return success;
 }
 
+/* Inform the shelf that we have rebooted */
 bool restapi_reboot(void)
 {
     bool success = true;
