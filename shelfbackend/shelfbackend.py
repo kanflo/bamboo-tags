@@ -374,7 +374,7 @@ class SlotBackendServer(FlaskView):
             filament_shelf.refresh()
 
             # This does not work, nothing is added to the queue :-/
-            job = FilamentChangeJob(slot_index, tag)
+            job = FilamentChangeJob(slot_index)
             logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ PLACED JOB {g_job_queue}!")
             g_job_queue.put(job)
 
@@ -424,7 +424,8 @@ class SlotBackendServer(FlaskView):
                 logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ GOT JOB {g_job_queue}!")
                 slot_index: int = job.slot_index
                 ams_index: int = slot_index + 1
-                tag: Tag = job.tag
+                tag: Tag = filament_shelf.slot(slot_index).get_tag()
+
                 try:
                     bambu_type: str = tag.type_code
                     color: str = tag.color_code.upper()
@@ -433,27 +434,30 @@ class SlotBackendServer(FlaskView):
                     #bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
                     logger.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
-                    #requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_updating")
                     success = changer.change_filament(slot_index, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                     if success:
                         logger.info(f"🟢 Filament change in slot {slot_index} success")
+                        tag.state = TagState.SYNCED
                         try:
                             requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_synced")
                         except (OSError, requests.exceptions.ConnectionError) as e:
                             logger.error(f"Failed setting LED for slot {slot_index}")
+                            tag.state = TagState.ERROR
                     else:
                         logger.error(f"🔴 Filament change in slot {slot_index} failed")
+                        tag.state = TagState.ERROR
                         try:
                             requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_error")
                         except (OSError, requests.exceptions.ConnectionError) as e:
                             logger.error(f"Failed setting LED for slot {slot_index}")
                 except Exception as e:
                     logger.error(f"🔴🔴🔴 Failed setting slot {slot_index}", exc_info=e)
+                    tag.state = TagState.ERROR
                     try:
                         requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_error")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logger.error(f"Failed setting LED for slot {slot_index}")
-
+                filament_shelf.refresh()
             except queue.Empty:
                 online = changer.is_connected()
                 if online != printer_online:
@@ -638,7 +642,10 @@ class FilamentShelfApp(App):
                     if not slot.tag_valid():
                         ui_slot.set_state("newtag")
                     else:
-                        ui_slot.set_state("syncing")
+                        if slot.get_tag().state == TagState.SYNCED:
+                            ui_slot.set_state("synced")
+                        else:
+                            ui_slot.set_state("syncing")
                         ui_slot.set_color_code(slot.get_color_code())
                         ui_slot.set_color_name(slot.get_color_name())
                         ui_slot.set_filament_type(slot.get_filament_descr())

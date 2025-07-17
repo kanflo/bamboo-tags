@@ -20,6 +20,7 @@ class TagState(Enum):
     INVALID = 2
     SYNCING = 3
     SYNCED = 4
+    ERROR = 5  # TODO: Handle in GUI
 
 class Tag:
     _state: TagState
@@ -101,6 +102,7 @@ class Tag:
 
     @state.setter
     def state(self, state: TagState):
+        logger.info(f"Setting state of tag {self} to {state}")
         self._state = state
         if self._state in (TagState.NOT_PRESENT, TagState.INVALID):
             # If tag is set to not present or invalid, make sure we don't leave any data dangling around
@@ -233,21 +235,15 @@ class Slot:
 
 class FilamentChangeJob:
     _slot_index: int
-    _tag: Tag
     _job_time: float
 
-    def __init__(self, slot_index: int, tag: Tag):
+    def __init__(self, slot_index: int):
         self._slot_index = slot_index
-        self._tag = tag
         self._job_time = datetime.datetime.now(datetime.timezone.utc).timestamp()
 
     @property
     def slot_index(self) -> int:
         return self._slot_index
-
-    @property
-    def tag(self) -> Tag:
-        return self._tag
 
     @property
     def job_time(self) -> float:
@@ -282,6 +278,7 @@ class FilamentShelf:
         return self._printer_name
 
     def refresh(self):
+        logger.info("Refreshing shelf")
         self._last_update = time.time()
 
     def __repr__(self) -> str:
