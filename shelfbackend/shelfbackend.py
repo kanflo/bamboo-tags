@@ -7,12 +7,14 @@ from enum import Enum
 from flask import Flask, request, abort, jsonify
 from flask_classful import FlaskView, route
 import logging
-from remi.gui import *
+import remi.gui as gui
+#from remi.gui import *
 from remi import start, App, gui
 import requests
 import socket
 import sys
 #import multiprocessing
+import multiprocessing as mp
 import queue
 import threading
 import time
@@ -23,300 +25,31 @@ import remiwidgets
 from filamentchange import FilamentChanger
 import datetime
 
+from _types import *
+
 SLOT_COUNT = 4
 FILAMENT_BACKEND_PORT = 8001
 
 logger = logging.getLogger(__name__)
 
-def read_filaments() -> dict[str, str]:
-    """Read filament list"""
-    with open("filaments.json") as f:
-        filaments = json.load(f)
-    return filaments
+class FilamentQ():
+    """A simple class to get around the fact the typehinting for MP Queues in Python 3.10.12 does not work"""
+    def __init__(self):
+        self._q = mp.Queue()
 
-class TagState(Enum):
-    """Describes the state of a tag. If > 1 the tag is present"""
-    NOT_PRESENT = 1
-    INVALID = 2
-    SYNCING = 3
-    SYNCED = 4
+    def put(self, job: FilamentChangeJob):
+        self._q.put(job) # type: ignore
 
-class Tag:
-    _state: TagState
-    _data: str|None
-    _uuid: str|None
-    _filament_desc: str
-    _color_name: str
-    _color_code: str
-    _type_code: str
-    _maker: str
-    _owner: str
+    def get(self, timeout: float|None = None) -> FilamentChangeJob:
+        return self._q.get(timeout=timeout) # type: ignore
 
-    def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uuid: str|None = None):
-        self._state = state
-        self._data = data
-        self._uuid = uuid
-        self._parse_tag_data()
+g_job_queue: FilamentQ = FilamentQ()
 
-    def _parse_tag_data(self):
-        if self._data is None:
-            self._version = "v1"
-            self._owner = str(config["owner"])
-            self._owner_serial = ""
-            self._maker = ""
-            self._type_code = "GFL99"
-            self._color_name = ""
-            self._color_code = ""
-            self._print_temp = ""
-            self._bed_temp = ""
-            self._filament_desc = ""
-        else:
-            parts = self._data.split("/")
-            if len(parts) == 13:
-                logger.warning("Skipping header and footer of tag")
-                self._data = "/".join(parts[1:-3])
 
-            parts = self._data.split("/")
-            self._version = parts[0]  # TODO: Check version
-            self._owner = parts[1]
-            self._owner_serial = parts[2]
-            self._maker = parts[3]
-            self._type_code = parts[4]
-            self._color_name = parts[5]
-            self._color_code = parts[6]
-            self._print_temp = parts[7]
-            self._bed_temp = parts[8]
-            filaments = read_filaments()
-            filament = filaments[self._type_code]
-            # If the filament is labaled as "Generic Something" but the user has entered the maker
-            # of the filament into the tag, display the maker name.
-            if "Generic" in filament and len(self._maker) > 0:
-                self._filament_desc = f"{self._maker} {filament.replace('Generic ', '')}"
-            else:
-                self._filament_desc = filament
-
-    def _update(self):
-        """Update filament data, See esp32-tags/main/tag.h for a description of the format
-        Note that we do not deal with the CRC, that is internal to the tag reader"""
-        # v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50
-        tag_data: str = f"{self._version}/{self._owner}/{self._owner_serial}/{self._maker}/{self._type_code}/{self._color_name}/{self._color_code}/{self._print_temp}/{self._bed_temp}"
-        self._data = tag_data
-        self._state = TagState.SYNCING
-
-    @property
-    def is_valid(self) -> bool:
-        return self._state.value > TagState.INVALID.value
-
-    @property
-    def is_present(self) -> bool:
-        return self._state != TagState.NOT_PRESENT
-
-    @property
-    def is_synced(self) -> bool:
-        return self._state == TagState.SYNCED
-
-    @property
-    def state(self) -> TagState:
-        return self._state
-
-    @state.setter
-    def state(self, state: TagState):
-        self._state = state
-        if self._state in (TagState.NOT_PRESENT, TagState.INVALID):
-            # If tag is set tp not present or invalid, make sure we don't leave any data danbling around
-            self._data = None
-            self._parse_tag_data()
-
-    @property
-    def data(self) -> str|None:
-        return self._data
-
-    @data.setter
-    def data(self, data: str):
-        self._data = data
-        logger.info(f"Setting tag data {data}")
-        self._parse_tag_data()
-
-    @property
-    def uuid(self) -> str|None:
-        return self._uuid
-
-    @uuid.setter
-    def uuid(self, uuid: str|None):
-        self._uuid = uuid
-
-    @property
-    def descr(self) -> str:
-        return self._filament_desc
-
-    @property
-    def type_code(self) -> str:
-        return self._type_code
-
-    @type_code.setter
-    def type_code(self, type_code: str):
-        self._type_code = type_code
-        self._update()
-
-    @property
-    def maker(self) -> str:
-        return self._maker
-
-    @maker.setter
-    def maker(self, maker: str):
-        self._maker = maker
-        self._update()
-
-    @property
-    def owner(self) -> str:
-        return self._owner
-
-    @owner.setter
-    def owner(self, owner: str):
-        self._owner = owner
-        self._update()
-
-    @property
-    def owner_serial(self) -> str:
-        return self._owner_serial
-
-    @owner_serial.setter
-    def owner_serial(self, owner_serial: str):
-        self._owner_serial = owner_serial
-        self._update()
-
-    @property
-    def color_name(self) -> str:
-        return self._color_name
-
-    @color_name.setter
-    def color_name(self, color_name: str):
-        self._color_name = color_name
-        self._update()
-
-    @property
-    def color_code(self) -> str:
-        return self._color_code
-
-    @color_code.setter
-    def color_code(self, color_code: str):
-        self._color_code = color_code
-        self._update()
-
-    def copy(self, tag: Tag):
-        self.state = tag.state
-        self.data = tag.data
-        self.uuid = tag.uuid
-        self._parse_tag_data()
-
-    def __repr__(self) -> str:
-        #assert False
-        return f"state:{self._state} data:{self._data} uuid:{self._uuid}"
-
-class Slot:
-    _slot_number: int
-    _tag: Tag
-    def __init__(self, slot_number: int):
-        self._slot_number = slot_number
-        self._tag = Tag()
-
-    def __repr__(self) -> str:
-        return f"Slot {self._slot_number}: {self._tag}"
-
-    def update_tag(self, tag: Tag):
-        self._tag.copy(tag)
-        logger.info(f"Slot {self._slot_number} updated, {tag}")
-
-    def tag_present(self) -> bool:
-        return self._tag.is_present
-
-    def tag_valid(self) -> bool:
-        return self._tag.is_valid
-
-    def is_synced(self) -> bool:
-        return self._tag.is_synced
-
-    def get_color_code(self) -> str:
-        return self._tag.color_code
-
-    def get_color_name(self) -> str:
-        return self._tag.color_name
-
-    def get_filament_descr(self) -> str:
-        return self._tag.descr
-
-    def get_tag_data(self) -> str|None:
-        return self._tag.data
-
-    def get_tag(self) -> Tag:
-        return self._tag
-
-class FilamentShelf:
-    def __init__(self, num_slots: int):
-        self._printer_name = "Filament Shelf"
-        self._slots: list[Slot] = []
-        for i in range(num_slots):
-            self._slots.append(Slot(i))
-        self._last_update: float = 0
-
-    @property
-    def last_update(self) -> float:
-        return self._last_update
-
-    @property
-    def slot_count(self) -> int:
-        return len(self._slots)
-
-    def slot(self, slot_index: int) -> Slot:
-        assert slot_index < len(self._slots)
-        return self._slots[slot_index]
-
-    def set_updated(self):
-        self._last_update = time.time()
-
-    def set_printer_name(self, printer_name: str):
-        self._printer_name = printer_name
-        self.refresh()
-
-    @property
-    def printer_name(self) -> str:
-        return self._printer_name
-
-    def refresh(self):
-        self._last_update = time.time()
-
-    def __repr__(self) -> str:
-        s = f"Last update: {self._last_update}\n"
-        for slot in self._slots:
-            s += f"{slot}\n"
-        return s
-
-class FilamentChangeJob:
-    _slot_index: int
-    _tag: Tag
-    _job_time: float
-
-    def __init__(self, slot_index: int, tag: Tag):
-        self._slot_index = slot_index
-        self._tag = tag
-        self._job_time = datetime.datetime.now(datetime.timezone.utc).timestamp()
-
-    @property
-    def slot_index(self) -> int:
-        return self._slot_index
-
-    @property
-    def tag(self) -> Tag:
-        return self._tag
-
-    @property
-    def job_time(self) -> float:
-        return self._job_time
-
-class TagDialog(GenericDialog):
+class TagDialog(gui.GenericDialog):
     """A dialog for editing tags"""
 
-    def __init__(self, slot_index: int, *args, **kwargs):
+    def __init__(self, slot_index: int, *args: dict[Any, Any], **kwargs: dict[Any, Any]):
         """
         Args:
             tag (Tag): The tag to edit.
@@ -327,19 +60,19 @@ class TagDialog(GenericDialog):
         self.tag: Tag = Tag()
         self.tag.copy(current_tag)
         logger.info(f"Edit {self.tag.is_valid} {'' if self.tag.is_valid else 'new '}tag {self.tag} in slot {slot_index+1}")
-        super(GenericDialog, self).__init__(*args, **kwargs)
-        self.set_layout_orientation(Container.LAYOUT_VERTICAL)
-        self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"})
+        super(gui.GenericDialog, self).__init__(*args, **kwargs) # type: ignore
+        self.set_layout_orientation(gui.Container.LAYOUT_VERTICAL) # type: ignore
+        self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"}) # type: ignore
 
-        t = Label(f"Edit {'' if self.tag.is_valid else 'new '}tag in slot {slot_index+1}")
-        t.add_class("DialogTitle")
-        self.append(t, "title")
+        t = gui.Label(f"Edit {'' if self.tag.is_valid else 'new '}tag in slot {slot_index+1}")
+        t.add_class("DialogTitle") # type: ignore
+        self.append(t, "title") # type: ignore
 
         self.inputs = {}
 
-        self.container = Container()
-        self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"})
-        self.container.set_layout_orientation(Container.LAYOUT_VERTICAL)
+        self.container = gui.Container()
+        self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"}) # type: ignore
+        self.container.set_layout_orientation(Container.LAYOUT_VERTICAL) # type: ignore
 
         filaments = read_filaments()
         filament_list: list[str] = []
@@ -350,16 +83,16 @@ class TagDialog(GenericDialog):
         for f in filaments:
             filament_list.append(filaments[f])
 
-        self.owner_field: TextInput = TextInput(single_line=True, width=200, height=20)
-        self.filament_dropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20)
-        self.maker_field: TextInput = TextInput(single_line=True, width=200, height=20)
-        self.color_name_field: TextInput = TextInput(single_line=True, width=200, height=20)
+        self.owner_field: gui.TextInput = gui.TextInput(single_line=True, width=200, height=20)
+        self.filament_dropdown: gui.DropDown = gui.DropDown.new_from_list(filament_list, width=200, height=20) # type: ignore
+        self.maker_field: gui.TextInput = gui.TextInput(single_line=True, width=200, height=20)
+        self.color_name_field: gui.TextInput = gui.TextInput(single_line=True, width=200, height=20)
 
-        self.owner_field.set_text(self.tag.owner)
+        self.owner_field.set_text(self.tag.owner) # type: ignore
         if self.tag.type_code in filaments:
-            self.filament_dropdown.select_by_value(filaments[self.tag.type_code])
-        self.maker_field.set_text(self.tag.maker)
-        self.color_name_field.set_text(self.tag.color_name)
+            self.filament_dropdown.select_by_value(filaments[self.tag.type_code]) # type: ignore
+        self.maker_field.set_text(self.tag.maker) # type: ignore
+        self.color_name_field.set_text(self.tag.color_name) # type: ignore
 
         # Convert color code into Remi supported color code
         color_code = self.tag.color_code
@@ -373,43 +106,43 @@ class TagDialog(GenericDialog):
         # Dont't need this event
 #        self.color_picker.onchange.do(self.color_picker_changed)
 
-        self.add_field_with_label("owner_field", "Owner", self.owner_field)
-        self.add_field_with_label("filament_dropdown", f"Filament Type", self.filament_dropdown)
-        self.add_field_with_label("maker_field", "Maker (optional)", self.maker_field)
-        self.add_field_with_label("color_name_field", "Color", self.color_name_field)
-        self.add_field_with_label("color_picker", "", self.color_picker)
+        self.add_field_with_label("owner_field", "Owner", self.owner_field) # type: ignore
+        self.add_field_with_label("filament_dropdown", f"Filament Type", self.filament_dropdown) # type: ignore
+        self.add_field_with_label("maker_field", "Maker (optional)", self.maker_field) # type: ignore
+        self.add_field_with_label("color_name_field", "Color", self.color_name_field) # type: ignore
+        self.add_field_with_label("color_picker", "", self.color_picker) # type: ignore
 
-        self.status_label = Label("")
+        self.status_label = gui.Label("") # type: ignore
         self.status_label.css_margin = "10px"  # Make the label align with the spinner
         self.spinner = remiwidgets.Spinner(size=16)
-        self.cancel_button: Button = Button("Cancel")
-        self.cancel_button.set_size(100, 30)
+        self.cancel_button: gui.Button = gui.Button("Cancel")
+        self.cancel_button.set_size(100, 30) # type: ignore
         self.cancel_button.css_margin = "3px"
-        self.confirm_button: Button = Button("Ok")
-        self.confirm_button.set_size(100, 30)
+        self.confirm_button: gui.Button = gui.Button("Ok")
+        self.confirm_button.set_size(100, 30) # type: ignore
         self.confirm_button.css_margin = "3px"
-        hlay = Container(height=35)
+        hlay = gui.Container(height=35)
         hlay.css_display = "block"
         hlay.style["overflow"] = "visible"
-        hlay.set_layout_orientation(Container.LAYOUT_HORIZONTAL)
+        hlay.set_layout_orientation(Container.LAYOUT_HORIZONTAL) # type: ignore
 
-        hlay.append(self.spinner, "spinner")
-        hlay.append(self.status_label, "status_label")
-        hlay.append(self.confirm_button, "confirm_button")
-        hlay.append(self.cancel_button, "cancel_button")
+        hlay.append(self.spinner, "spinner") # type: ignore
+        hlay.append(self.status_label, "status_label") # type: ignore
+        hlay.append(self.confirm_button, "confirm_button") # type: ignore
+        hlay.append(self.cancel_button, "cancel_button") # type: ignore
         self.confirm_button.style["float"] = "right"
         self.cancel_button.style["float"] = "right"
 
-        self.append(self.container, "central_container")
-        self.append(hlay, "buttons_container")
+        self.append(self.container, "central_container") # type: ignore
+        self.append(hlay, "buttons_container") # type: ignore
 
-        self.confirm_button.onclick.connect(self.confirm_dialog)
-        self.cancel_button.onclick.connect(self.cancel_dialog)
+        self.confirm_button.onclick.connect(self.confirm_dialog) # type: ignore
+        self.cancel_button.onclick.connect(self.cancel_dialog) # type: ignore
 
         self._base_app_instance = None
         self._old_root_widget = None
 
-    def add_field_with_label(self, key: str, label_description: str, widget: Widget):
+    def add_field_with_label(self, key: str, label_description: str, widget: gui.Widget):
         """
         Adds a field to the dialog together with a descriptive label and a unique identifier.
 
@@ -421,17 +154,17 @@ class TagDialog(GenericDialog):
             widget (Widget): The instance of the field Widget. It can be for example a TextInput or maybe
             a custom widget.
         """
-        self.inputs[key] = widget
-        label = Label(label_description)
+        self.inputs[key] = widget # type: ignore
+        label = gui.Label(label_description)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
-        container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        container.append(label, key="lbl" + key)
-        container.append(self.inputs[key], key=key)
-        self.container.append(container, key=key)
+        container = gui.HBox()
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # type: ignore
+        container.append(label, key="lbl" + key) # type: ignore
+        container.append(self.inputs[key], key=key) # type: ignore
+        self.container.append(container, key=key) # type: ignore
 
-    def add_field(self, key: str, widget: Widget):
+    def add_field(self, key: str, widget: gui.Widget):
         """
         Adds a field to the dialog with a unique identifier.
 
@@ -441,13 +174,13 @@ class TagDialog(GenericDialog):
             key (str): The unique identifier for the field.
             field (Widget): The widget to be added to the dialog, TextInput or any Widget for example.
         """
-        self.inputs[key] = widget
-        container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        container.append(self.inputs[key], key=key)
-        self.container.append(container, key=key)
+        self.inputs[key] = widget # type: ignore
+        container = gui.HBox()
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # type: ignore
+        container.append(self.inputs[key], key=key) # type: ignore
+        self.container.append(container, key=key) # type: ignore
 
-    def get_field(self, key: str):
+    def get_field(self, key: str) -> gui.Widget:
         """
         Args:
             key (str): The unique string identifier of the required field.
@@ -456,11 +189,11 @@ class TagDialog(GenericDialog):
             Widget field instance added previously with methods GenericDialog.add_field or
             GenericDialog.add_field_with_label.
         """
-        return self.inputs[key]
+        return self.inputs[key] # type: ignore
 
-    @decorate_set_on_listener("(self,emitter)")
-    @decorate_event
-    def confirm_dialog(self, emitter):
+    @gui.decorate_set_on_listener("(self,emitter)") # type: ignore
+    @gui.decorate_event # type: ignore
+    def confirm_dialog(self, emitter: gui.Widget):
         """Event generated by the OK button click.
         """
         del emitter
@@ -474,24 +207,24 @@ class TagDialog(GenericDialog):
         """A thread that checks the user input from the dialog.
         This could include eg. an asynchronous call but for now we simply sleep
         """
-        self.confirm_button.set_enabled(False)
+        self.confirm_button.set_enabled(False) # type: ignore
 
-        color_code = str(self.color_picker.get_value()).lower()
+        color_code = str(self.color_picker.get_value()).lower() # type: ignore
         color_code = color_code.replace("#", "")
         color_code += "ff"  # Add transparency, something the color picker currently cannot handle
 
-        self.status_label.set_text("Writing Tag...")
+        self.status_label.set_text("Writing Tag...") # type: ignore
         self.spinner.start()
 
         bumped_serial: bool = False
         if self.tag.owner_serial == "":
             bumped_serial = True
             self.tag.owner_serial = f"{config['current_serial']:04x}"
-        self.tag.color_name = str(self.color_name_field.text)
+        self.tag.color_name = str(self.color_name_field.text) # type: ignore
         self.tag.color_code = color_code
-        self.tag.maker = str(self.maker_field.text)
-        self.tag.owner = str(self.owner_field.text)
-        filament_name: str = self.filament_dropdown.get_value()
+        self.tag.maker = str(self.maker_field.text) # type: ignore
+        self.tag.owner = str(self.owner_field.text) # type: ignore
+        filament_name: str = self.filament_dropdown.get_value() # type: ignore
         logger.info(f"'{filament_name}'")
         filaments = read_filaments()
         for f in filaments:
@@ -526,25 +259,25 @@ class TagDialog(GenericDialog):
             filament_shelf.refresh()
             self.hide()
         else:
-            self.status_label.set_text(f"Failed to write tag {status_code}")
+            self.status_label.set_text(f"Failed to write tag {status_code}") # type: ignore
 
         logger.info("Tag writer thread exit")
 
-    @decorate_set_on_listener("(self,emitter)")
-    @decorate_event
-    def cancel_dialog(self, emitter):
+    @gui.decorate_set_on_listener("(self,emitter)") # type: ignore
+    @gui.decorate_event # type: ignore
+    def cancel_dialog(self, emitter: gui.Widget):
         """Event generated by the Cancel button click."""
         del emitter
         self.hide()
         return ()
 
-    def show(self, base_app_instance):
-        self._base_app_instance = base_app_instance
-        self._old_root_widget = self._base_app_instance.root
-        self._base_app_instance.set_root_widget(self)
+    def show(self, base_app_instance): # type: ignore
+        self._base_app_instance = base_app_instance # type: ignore
+        self._old_root_widget = self._base_app_instance.root # type: ignore
+        self._base_app_instance.set_root_widget(self) # type: ignore
 
     def hide(self):
-        self._base_app_instance.set_root_widget(self._old_root_widget)
+        self._base_app_instance.set_root_widget(self._old_root_widget) # type: ignore
 
 
 class SlotBackendServer(FlaskView):
@@ -556,11 +289,23 @@ class SlotBackendServer(FlaskView):
     """
     def __init__(self, port: int = FILAMENT_BACKEND_PORT):
         self._port = port
-        self._app = Flask("SlotBackendServer")
-        self.filament_q: queue.Queue[FilamentChangeJob] = queue.Queue()
+        logger.info(f"🟣🟣🟣🟣🟣🟣 {self}")
+        self.slots: list[Slot]
+
         #filament_p = multiprocessing.Process(target=self.filament_change_worker)
         #filament_p.daemon = True
         #filament_p.start()
+
+    def init(self):
+        self._app = Flask("SlotBackendServer")
+        self.filament_t = threading.Thread(target=self.filament_change_worker)
+        self.filament_t.start()
+        logger.info(f"🟣🟣🟣🟣🟣🟣 Created SlotBackendServer {g_job_queue}")
+
+    def start(self):
+        self._flask_t = threading.Thread(target=self.flask_thread)
+        self._flask_t.start()
+        logger.info(f"🟣🟣🟣🟣🟣🟣 Created Flask App {g_job_queue}")
 
 
     def get_my_ip(self) -> str:
@@ -614,37 +359,36 @@ class SlotBackendServer(FlaskView):
             else:
                 # TODO: Inform user
                 logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
-        filament_shelf.set_updated()
+        filament_shelf.refresh()
         return success
 
     def flask_thread(self):
-        logger.info(f"⚪ Flask app starting, reading shelf")
+        logger.info(f"⚪ Flask app starting {g_job_queue}, reading shelf")
         if not self.read_shelf():
             logger.error(f"Failed to read shelf")
         self._app.run(host = "0.0.0.0", port = self._port, debug = False)
         logger.error("Flask app exited!")
-
-    def start(self):
-        thread = threading.Thread(target=self.flask_thread)
-        thread.start()
-        #self.filament_q: multiprocessing.Queue = multiprocessing.Queue()  # writer() writes to qq from _this_ process
-        self.filament_t = threading.Thread(target=self.filament_change_worker)
-        self.filament_t.start()
 
 
     @route("/tagfound")
     def rest_tagfound(self):
         try:
             global filament_shelf
-            slot_number: int = int(request.args.get("slot"))
+            slot_number: int = int(request.args.get("slot")) # type: ignore
             slot_index: int = slot_number - 1
-            tag: str = request.args.get("tag")
-            uuid: str = request.args.get("uuid")
-            logger.info(f"Found tag, slot:{slot_index} tag:{tag} uuid:{uuid}")
-            filament_shelf.slot(slot_index).get_tag().state = TagState.SYNCING
-            filament_shelf.slot(slot_index).get_tag().data = tag
-            filament_shelf.set_updated()
-            # TODO: Sync with printer
+            tag_data: str = request.args.get("tag") # type: ignore
+            uuid: str = request.args.get("uuid") # type: ignore
+            logger.info(f"Found tag, slot:{slot_index} data:{tag_data} uuid:{uuid}")
+            tag: Tag = filament_shelf.slot(slot_index).get_tag()
+            tag.state = TagState.SYNCING
+            tag.data = tag_data
+            filament_shelf.refresh()
+
+            # This does not work, nothing is added to the queue :-/
+            job = FilamentChangeJob(slot_index, tag)
+            logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ PLACED JOB {g_job_queue}!")
+            g_job_queue.put(job)
+
         except Exception as e:
             logger.error("API error", exc_info=e)
             return "NOK"
@@ -654,11 +398,11 @@ class SlotBackendServer(FlaskView):
     def rest_tagremoved(self):
         try:
             global filament_shelf
-            slot_number: int = int(request.args.get("slot"))
+            slot_number: int = int(request.args.get("slot")) # type: ignore
             slot_index: int = slot_number - 1
             logger.info(f"Tag removed, slot:{slot_index}")
             filament_shelf.slot(slot_index).get_tag().state = TagState.NOT_PRESENT
-            filament_shelf.set_updated()
+            filament_shelf.refresh()
         except Exception as e:
             logger.error("API error", exc_info=e)
             return "NOK"
@@ -668,24 +412,29 @@ class SlotBackendServer(FlaskView):
     def rest_unformattedtagfound(self):
         try:
             global filament_shelf
-            slot_number: int = int(request.args.get("slot"))
+            slot_number: int = int(request.args.get("slot")) # type: ignore
             slot_index: int = slot_number - 1
             logger.info(f"Unformatted tag, slot:{slot_index}")
             filament_shelf.slot(slot_index).get_tag().state = TagState.INVALID
-            filament_shelf.set_updated()
+            filament_shelf.refresh()
         except Exception as e:
             logger.error("API error", exc_info=e)
             return "NOK"
         return "OK"
 
     def filament_change_worker(self):
+#    def filament_change_worker(self, job_queue: mp.Queue):
         """Read from the queue; this spawns as a separate Process"""
         logger.info(f"🔵 Filament change worker running")
+        printer_name: str = ""
+        printer_online: bool = False
         changer: FilamentChanger = FilamentChanger(str(config["device_type"]), str(config["serial"]), str(config["host"]), str(config["access_code"]))
         while True:
             try:
-                job: FilamentChangeJob = self.filament_q.get(timeout=1)
+                job: FilamentChangeJob = g_job_queue.get(timeout=1)
+                logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ GOT JOB {g_job_queue}!")
                 slot_index: int = job.slot_index
+                ams_index: int = slot_index + 1
                 tag: Tag = job.tag
                 try:
                     bambu_type: str = tag.type_code
@@ -695,35 +444,43 @@ class SlotBackendServer(FlaskView):
                     #bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
                     logger.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
-                    #requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/amsupdating")
+                    #requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/amsupdating")
                     success = changer.change_filament(slot_index, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                     if success:
                         logger.info(f"🟢 Filament change in slot {slot_index} success")
                         try:
-                            requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/ok")
+                            requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/ok")
                         except (OSError, requests.exceptions.ConnectionError) as e:
                             logger.error(f"Failed setting LED for slot {slot_index}")
                     else:
                         logger.error(f"🔴 Filament change in slot {slot_index} failed")
                         try:
-                            requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/amserror")
+                            requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/amserror")
                         except (OSError, requests.exceptions.ConnectionError) as e:
                             logger.error(f"Failed setting LED for slot {slot_index}")
                 except Exception as e:
                     logger.error(f"🔴🔴🔴 Failed setting slot {slot_index}", exc_info=e)
                     try:
-                        requests.get(f"http://{client_ip}:8000/ledstate/{ams_index}/amserror")
+                        requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/amserror")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logger.error(f"Failed setting LED for slot {slot_index}")
 
             except queue.Empty:
-                name: str = changer.get_printer_name()
-                filament_shelf.set_printer_name(name)
+                online = changer.is_connected()
+                if online != printer_online:
+                    printer_online = online
+                if not printer_online:
+                    filament_shelf.set_printer_name("Printer Offline")
+                else:
+                    name: str = changer.get_printer_name()
+                    if name != printer_name:
+                        printer_name = name
+                        filament_shelf.set_printer_name(printer_name)
 
 class SlotUI():
     def __init__(self, slot_index: int):
         self.slot_index = slot_index
-        self.slot_box = VBox()
+        self.slot_box = gui.VBox()
         self.slot_box.attr_class = "VBox"
         self.slot_box.attr_editor_newclass = False
         self.slot_box.css_align_items = "center"
@@ -736,7 +493,7 @@ class SlotUI():
         self.slot_box.css_top = "20px"
         self.slot_box.css_width = "140px"
         self.slot_box.variable_name = "slot_box"
-        self.slot_label = Label()
+        self.slot_label = gui.Label()
         self.slot_label.attr_class = "Label"
         self.slot_label.attr_editor_newclass = False
         self.slot_label.css_height = "20px"
@@ -748,13 +505,13 @@ class SlotUI():
         self.slot_label.css_width = "100px"
         self.slot_label.text = f"Slot {slot_index + 1}"
         self.slot_label.variable_name = "slot_label"
-        self.slot_box.append(self.slot_label, "slot_label")
+        self.slot_box.append(self.slot_label, "slot_label") # type: ignore
         self.slot_color_circle = remiwidgets.Circle(color="#f00")
         self.slot_color_circle.css_top = "20px"
 
-        self.slot_box.append(self.slot_color_circle, "slot_color_circle")
+        self.slot_box.append(self.slot_color_circle, "slot_color_circle") # type: ignore
 
-        self.slot_color_name = Label()
+        self.slot_color_name = gui.Label()
         self.slot_color_name.attr_class = "Label"
         self.slot_color_name.attr_editor_newclass = False
         self.slot_color_name.css_height = "30px"
@@ -765,8 +522,8 @@ class SlotUI():
         self.slot_color_name.css_width = "100px"
         self.slot_color_name.text = "Color Placeholder"
         self.slot_color_name.variable_name = "slot_color_name"
-        self.slot_box.append(self.slot_color_name, "slot_color_name")
-        self.slot_maker_label = Label()
+        self.slot_box.append(self.slot_color_name, "slot_color_name") # type: ignore
+        self.slot_maker_label = gui.Label()
         self.slot_maker_label.attr_class = "Label"
         self.slot_maker_label.attr_editor_newclass = False
         self.slot_maker_label.css_height = "30px"
@@ -777,9 +534,9 @@ class SlotUI():
         self.slot_maker_label.css_width = "100px"
         self.slot_maker_label.text = "Filament Placeholder"
         self.slot_maker_label.variable_name = "slot_maker_label"
-        self.slot_box.append(self.slot_maker_label,"slot_maker_label")
+        self.slot_box.append(self.slot_maker_label,"slot_maker_label") # type: ignore
 
-        self.bottom_box = HBox()
+        self.bottom_box = gui.HBox()
         self.bottom_box.css_height = "20px"
         self.spinner = remiwidgets.Spinner(size=16)
         if "margin" in self.spinner.visible_style:
@@ -787,59 +544,59 @@ class SlotUI():
         self.edit_icon_button = remiwidgets.IconButton(slot_index)
         self.edit_icon_button.hide()
 
-        self.bottom_box.append(self.edit_icon_button, "edit_icon_button")
-        self.bottom_box.append(self.spinner, "slot_spinner")
-        self.slot_box.append(self.bottom_box, "bottom_box")
+        self.bottom_box.append(self.edit_icon_button, "edit_icon_button") # type: ignore
+        self.bottom_box.append(self.spinner, "slot_spinner") # type: ignore
+        self.slot_box.append(self.bottom_box, "bottom_box") # type: ignore
 
         self.set_state("init")
 
     def set_state(self, state: str):
         match state:
             case "notag":
-                self.spinner.set_size(0, 0)
+                self.spinner.set_size(0, 0) # type: ignore
                 self.spinner.stop()
-                self.slot_color_circle.style.update({"visibility": "hidden"})
-                self.slot_maker_label.style.update({"visibility": "hidden"})
-                self.slot_color_name.style.update({"visibility": "hidden"})
+                self.slot_color_circle.style.update({"visibility": "hidden"}) # type: ignore
+                self.slot_maker_label.style.update({"visibility": "hidden"}) # type: ignore
+                self.slot_color_name.style.update({"visibility": "hidden"}) # type: ignore
                 self.enable_edit_button(False)
             case "init":
-                self.spinner.set_size(32, 32)
+                self.spinner.set_size(32, 32) # type: ignore
                 self.spinner.start()
-                self.slot_color_circle.style.update({"visibility": "hidden"})
-                self.slot_maker_label.style.update({"visibility": "hidden"})
-                self.slot_color_name.style.update({"visibility": "hidden"})
+                self.slot_color_circle.style.update({"visibility": "hidden"}) # type: ignore
+                self.slot_maker_label.style.update({"visibility": "hidden"}) # type: ignore
+                self.slot_color_name.style.update({"visibility": "hidden"}) # type: ignore
                 self.enable_edit_button(False)
             case "syncing":
-                self.spinner.set_size(32, 32)
+                self.spinner.set_size(32, 32) # type: ignore
                 self.spinner.start()
-                self.slot_color_circle.style.update({"visibility": "visible"})
-                self.slot_color_name.style.update({"visibility": "visible"})
-                self.slot_maker_label.style.update({"visibility": "visible"})
+                self.slot_color_circle.style.update({"visibility": "visible"}) # type: ignore
+                self.slot_color_name.style.update({"visibility": "visible"}) # type: ignore
+                self.slot_maker_label.style.update({"visibility": "visible"}) # type: ignore
                 self.enable_edit_button(True)
             case "error":
-                self.spinner.set_size(0, 0)
+                self.spinner.set_size(0, 0) # type: ignore
                 self.spinner.stop()
-                self.slot_color_circle.style.update({"visibility": "visible"})
+                self.slot_color_circle.style.update({"visibility": "visible"}) # type: ignore
                 self.slot_color_circle.set_color("#eee")
-                self.slot_color_name.style.update({"visibility": "hidden"})
-                self.slot_maker_label.style.update({"visibility": "visible"})
+                self.slot_color_name.style.update({"visibility": "hidden"}) # type: ignore
+                self.slot_maker_label.style.update({"visibility": "visible"}) # type: ignore
                 self.set_filament_type("Error syncing")
                 self.enable_edit_button(True)
             case "synced":
-                self.spinner.set_size(0, 0)
+                self.spinner.set_size(0, 0) # type: ignore
                 self.spinner.stop()
-                self.slot_color_circle.style.update({"visibility": "visible"})
-                self.slot_color_name.style.update({"visibility": "visible"})
-                self.slot_maker_label.style.update({"visibility": "visible"})
+                self.slot_color_circle.style.update({"visibility": "visible"}) # type: ignore
+                self.slot_color_name.style.update({"visibility": "visible"}) # type: ignore
+                self.slot_maker_label.style.update({"visibility": "visible"}) # type: ignore
                 self.enable_edit_button(True)
             case "newtag":
-                self.spinner.set_size(0, 0)
+                self.spinner.set_size(0, 0) # type: ignore
                 self.spinner.stop()
-                self.slot_color_circle.style.update({"visibility": "visible"})
+                self.slot_color_circle.style.update({"visibility": "visible"}) # type: ignore
                 self.slot_color_circle.set_color("#eee")
-                self.slot_color_name.style.update({"visibility": "hidden"})
+                self.slot_color_name.style.update({"visibility": "hidden"}) # type: ignore
                 self.set_filament_type("New tag")
-                self.slot_maker_label.style.update({"visibility": "visible"})
+                self.slot_maker_label.style.update({"visibility": "visible"}) # type: ignore
                 self.enable_edit_button(True)
 
     def enable_edit_button(self, enable: bool):
@@ -862,12 +619,12 @@ class SlotUI():
         return self.slot_box
 
 class FilamentShelfApp(App):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: dict[Any, Any], **kwargs: dict[Any, Any]):
         self.last_shelf_update: float = 0
         self._slots: list[SlotUI] = []
-        self.title: Label|None = None
+        self.title: gui.Label|None = None
         if not "editing_mode" in kwargs.keys():
-            super(FilamentShelfApp, self).__init__(*args, static_file_path={"my_res":"./res/"})
+            super(FilamentShelfApp, self).__init__(*args, static_file_path={"my_res":"./res/"}) # type: ignore
 
     def idle(self):
         global backend
@@ -877,7 +634,7 @@ class FilamentShelfApp(App):
         if len(self._slots) > 0 and (self.last_shelf_update < temp):
             logger.info(f"🔴 Refreshing shelf with {len(self._slots)} slots")
             assert self.title
-            self.title.set_text(filament_shelf.printer_name)
+            self.title.set_text(filament_shelf.printer_name) # type: ignore
             logger.info(f"Backend:")
             for l in str(filament_shelf).split("\n"):
                 logger.info(f" {l}")
@@ -901,10 +658,10 @@ class FilamentShelfApp(App):
 
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         logger.info(f"Click on slot index {widget.slot_index+1}")
-        ui_slot: SlotUI = SlotUI(widget.slot_index)
-        self.dialog = TagDialog(widget.slot_index, width="500px")
+        #ui_slot: SlotUI = SlotUI(widget.slot_index)
+        self.dialog = TagDialog(widget.slot_index, width="500px") # type: ignore
         #self.dialog.confirm_dialog.do(self.dialog_confirm)
-        self.dialog.show(self)
+        self.dialog.show(self) # type: ignore
 
 
     def main(self):
@@ -926,8 +683,8 @@ class FilamentShelfApp(App):
             }
             </style>
             """
-        self.page.children["head"].add_child("mycss", my_css_head)
-        return FilamentShelfApp.construct_ui(self)
+        self.page.children["head"].add_child("mycss", my_css_head) # type: ignore
+        return FilamentShelfApp.construct_ui(self) # type: ignore
 
     @staticmethod
     def construct_ui(self):
@@ -944,7 +701,7 @@ class FilamentShelfApp(App):
 
         main_box = gui.Container(width=630, margin="0px auto", style={"display": "block", "overflow": "hidden"})
 
-        top_box = HBox()
+        top_box = gui.HBox()
         top_box.attr_class = "HBox"
         top_box.attr_editor_newclass = False
         top_box.css_align_items = "center"
@@ -957,7 +714,7 @@ class FilamentShelfApp(App):
         top_box.css_top = "15.0px"
         top_box.css_width = "600.0px"
         top_box.variable_name = "top_box"
-        top_label_box = HBox()
+        top_label_box = gui.HBox()
         top_label_box.attr_class = "HBox"
         top_label_box.attr_editor_newclass = False
         top_label_box.css_align_items = "center"
@@ -970,7 +727,7 @@ class FilamentShelfApp(App):
         top_label_box.css_top = "20px"
         top_label_box.css_width = "250px"
         top_label_box.variable_name = "top_label_box"
-        self.title = Label()
+        self.title = gui.Label()
         self.title.attr_class = "Label"
         self.title.attr_editor_newclass = False
         self.title.css_font_size = "24px"
@@ -979,11 +736,11 @@ class FilamentShelfApp(App):
         self.title.css_position = "static"
         self.title.css_top = "20px"
         self.title.css_width = "200px"
-        self.title.text = "Filament Shelf"
+        self.title.text = "Printer Offline"
         self.title.variable_name = "title"
-        top_label_box.append(self.title, "title")
-        top_box.append(top_label_box, "top_label_box")
-        top_button_box = HBox()
+        top_label_box.append(self.title, "title") # type: ignore
+        top_box.append(top_label_box, "top_label_box") # type: ignore
+        top_button_box = gui.HBox()
         top_button_box.attr_class = "HBox"
         top_button_box.attr_editor_newclass = False
         top_button_box.css_align_items = "center"
@@ -996,7 +753,7 @@ class FilamentShelfApp(App):
         top_button_box.css_top = "20px"
         top_button_box.css_width = "250px"
         top_button_box.variable_name = "top_button_box"
-        filament_button = Button()
+        filament_button = gui.Button()
         filament_button.attr_class = "Button"
         filament_button.attr_editor_newclass = False
         filament_button.css_height = "30px"
@@ -1006,8 +763,8 @@ class FilamentShelfApp(App):
         filament_button.css_width = "100px"
         filament_button.text = "Filaments"
         filament_button.variable_name = "filament_button"
-        top_button_box.append(filament_button, "filament_button")
-        settings_button = Button()
+        top_button_box.append(filament_button, "filament_button") # type: ignore
+        settings_button = gui.Button()
         settings_button.attr_class = "Button"
         settings_button.attr_editor_newclass = False
         settings_button.css_height = "30px"
@@ -1017,10 +774,10 @@ class FilamentShelfApp(App):
         settings_button.css_width = "100px"
         settings_button.text = "Settings"
         settings_button.variable_name = "settings_button"
-        top_button_box.append(settings_button, "settings_button")
-        top_box.append(top_button_box, "top_button_box")
-        main_box.append(top_box, "top_box")
-        filament_box = HBox()
+        top_button_box.append(settings_button, "settings_button") # type: ignore
+        top_box.append(top_button_box, "top_button_box") # type: ignore
+        main_box.append(top_box, "top_box") # type: ignore
+        filament_box = gui.HBox()
         filament_box.attr_class = "HBox"
         filament_box.attr_editor_newclass = False
         filament_box.css_align_items = "center"
@@ -1038,11 +795,11 @@ class FilamentShelfApp(App):
         for i in range(SLOT_COUNT):
             ui_slot: SlotUI = SlotUI(i)
             self._slots.append(ui_slot)
-            filament_box.append(ui_slot.get_ui(), f"slot{i}_box")
-            ui_slot.edit_icon_button.onclick.do(self.on_edit_button_pressed)
+            filament_box.append(ui_slot.get_ui(), f"slot{i}_box") # type: ignore
+            ui_slot.edit_icon_button.onclick.do(self.on_edit_button_pressed) # type: ignore
 
-        main_box.append(filament_box, "filament_box")
-        bottom_box = HBox()
+        main_box.append(filament_box, "filament_box") # type: ignore
+        bottom_box = gui.HBox()
         bottom_box.attr_class = "HBox"
         bottom_box.attr_editor_newclass = False
         bottom_box.css_align_items = "center"
@@ -1055,14 +812,14 @@ class FilamentShelfApp(App):
         bottom_box.css_top = "330.0px"
         bottom_box.css_width = "600px"
         bottom_box.variable_name = "bottom_box"
-        main_box.append(bottom_box, "bottom_box")
+        main_box.append(bottom_box, "bottom_box") # type: ignore
 
         self.main_box = main_box
         return self.main_box
 
 
 #Configuration
-configuration = {"config_project_name": "FilamentShelf", "config_address": "0.0.0.0", "config_port": 8000, "config_multiple_instance": False, "config_enable_file_cache": True, "config_start_browser": False, "config_resourcepath": "./res/"}
+configuration: dict[str, str|int] = {"config_project_name": "FilamentShelf", "config_address": "0.0.0.0", "config_port": 8000, "config_multiple_instance": False, "config_enable_file_cache": True, "config_start_browser": False, "config_resourcepath": "./res/"}
 
 if __name__ == "__main__":
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
@@ -1070,12 +827,15 @@ if __name__ == "__main__":
     global filament_shelf
     global backend_server
     filament_shelf = FilamentShelf(SLOT_COUNT)
+    logger.info(f" 🟣 🟣 🟣 🟣 🟣 🟣")
     backend_server = SlotBackendServer()
+    logger.info(f" 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣")
+    backend_server.init()
 
     if "-b" in sys.argv:
         configuration["config_start_browser"] = True
 
-    SlotBackendServer.register(backend_server._app, route_base = "/")
+    SlotBackendServer.register(backend_server._app, route_base = "/") # type: ignore
     backend_server.start()
     logger.info(f"App on http://127.0.0.1:{configuration['config_port']}")
     start(FilamentShelfApp, address=configuration["config_address"], port=configuration["config_port"],
