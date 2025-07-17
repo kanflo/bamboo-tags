@@ -57,6 +57,7 @@ class FilamentChanger:
                     if self._ams_update_sent:
                         if tray_id == self._tray_id and t.idx == self._new_code and t.type == self._new_type and t.color == self._new_color:
                             self._ams_update_completed = True
+                            self._ams_update_sent = False
                             logger.info(f"💥 Filament update completed for slot {tray_id}")
 
     def _send_ams_update(self):
@@ -112,6 +113,10 @@ class FilamentChanger:
         self._send_ams_update()
         while not self._ams_update_completed and time.time() < start_time + self._ams_timeout_s:
             time.sleep(0.5)
+        if self._ams_update_completed:
+            logger.info(f"💥 Filament update completed for slot {tray_id}")
+        else:
+            logger.info(f"💀 Filament update failed for slot {tray_id}")
         return self._ams_update_completed
 
     def disconnect(self):
@@ -127,7 +132,6 @@ class FilamentChanger:
         if self._client:
             d: Device = self._client.get_device()
             i: Info = d.info
-            logger.info(f"⚪⚪⚪ {i}")
             return i.device_type
         return ""
 

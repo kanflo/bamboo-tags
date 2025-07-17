@@ -3,27 +3,22 @@
 
 """The filament shelf frontend."""
 
-from enum import Enum
-from flask import Flask, request, abort, jsonify
-from flask_classful import FlaskView, route
+from flask import Flask, request
+from flask_classful import FlaskView, route # type: ignore
 import logging
 import remi.gui as gui
-#from remi.gui import *
-from remi import start, App, gui
+from remi import start, App, gui # type: ignore
 import requests
 import socket
 import sys
-#import multiprocessing
 import multiprocessing as mp
 import queue
 import threading
 import time
-import json
 from typing import Any
 from config import config
 import remiwidgets
 from filamentchange import FilamentChanger
-import datetime
 
 from _types import *
 
@@ -72,7 +67,7 @@ class TagDialog(gui.GenericDialog):
 
         self.container = gui.Container()
         self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"}) # type: ignore
-        self.container.set_layout_orientation(Container.LAYOUT_VERTICAL) # type: ignore
+        self.container.set_layout_orientation(gui.Container.LAYOUT_VERTICAL) # type: ignore
 
         filaments = read_filaments()
         filament_list: list[str] = []
@@ -124,7 +119,7 @@ class TagDialog(gui.GenericDialog):
         hlay = gui.Container(height=35)
         hlay.css_display = "block"
         hlay.style["overflow"] = "visible"
-        hlay.set_layout_orientation(Container.LAYOUT_HORIZONTAL) # type: ignore
+        hlay.set_layout_orientation(gui.Container.LAYOUT_HORIZONTAL) # type: ignore
 
         hlay.append(self.spinner, "spinner") # type: ignore
         hlay.append(self.status_label, "status_label") # type: ignore
@@ -289,24 +284,18 @@ class SlotBackendServer(FlaskView):
     """
     def __init__(self, port: int = FILAMENT_BACKEND_PORT):
         self._port = port
-        logger.info(f"🟣🟣🟣🟣🟣🟣 {self}")
         self.slots: list[Slot]
-
-        #filament_p = multiprocessing.Process(target=self.filament_change_worker)
-        #filament_p.daemon = True
-        #filament_p.start()
 
     def init(self):
         self._app = Flask("SlotBackendServer")
         self.filament_t = threading.Thread(target=self.filament_change_worker)
         self.filament_t.start()
-        logger.info(f"🟣🟣🟣🟣🟣🟣 Created SlotBackendServer {g_job_queue}")
+        logger.info(f"SlotBackendServer init'ed")
 
     def start(self):
         self._flask_t = threading.Thread(target=self.flask_thread)
         self._flask_t.start()
-        logger.info(f"🟣🟣🟣🟣🟣🟣 Created Flask App {g_job_queue}")
-
+        logger.info(f"SlotBackendServer started")
 
     def get_my_ip(self) -> str:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -431,7 +420,7 @@ class SlotBackendServer(FlaskView):
         changer: FilamentChanger = FilamentChanger(str(config["device_type"]), str(config["serial"]), str(config["host"]), str(config["access_code"]))
         while True:
             try:
-                job: FilamentChangeJob = g_job_queue.get(timeout=1)
+                job: FilamentChangeJob = g_job_queue.get(timeout=0.25)
                 logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ GOT JOB {g_job_queue}!")
                 slot_index: int = job.slot_index
                 ams_index: int = slot_index + 1
@@ -444,24 +433,24 @@ class SlotBackendServer(FlaskView):
                     #bed_temp: int = int(tag_data[10])  # TODO: Currently unsused
 
                     logger.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
-                    #requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/amsupdating")
+                    #requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_updating")
                     success = changer.change_filament(slot_index, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                     if success:
                         logger.info(f"🟢 Filament change in slot {slot_index} success")
                         try:
-                            requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/ok")
+                            requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_synced")
                         except (OSError, requests.exceptions.ConnectionError) as e:
                             logger.error(f"Failed setting LED for slot {slot_index}")
                     else:
                         logger.error(f"🔴 Filament change in slot {slot_index} failed")
                         try:
-                            requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/amserror")
+                            requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_error")
                         except (OSError, requests.exceptions.ConnectionError) as e:
                             logger.error(f"Failed setting LED for slot {slot_index}")
                 except Exception as e:
                     logger.error(f"🔴🔴🔴 Failed setting slot {slot_index}", exc_info=e)
                     try:
-                        requests.get(f"http://bambootags.local:8000/ledstate/{ams_index}/amserror")
+                        requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_error")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logger.error(f"Failed setting LED for slot {slot_index}")
 
@@ -688,7 +677,7 @@ class FilamentShelfApp(App):
 
     @staticmethod
     def construct_ui(self):
-        #main_box = Container()
+        #main_box = gui.Container()
         ##main_box.css_align_items = "center"
         #main_box.attr_class = "Container"
         #main_box.attr_editor_newclass = False
@@ -827,9 +816,7 @@ if __name__ == "__main__":
     global filament_shelf
     global backend_server
     filament_shelf = FilamentShelf(SLOT_COUNT)
-    logger.info(f" 🟣 🟣 🟣 🟣 🟣 🟣")
     backend_server = SlotBackendServer()
-    logger.info(f" 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣 🟣")
     backend_server.init()
 
     if "-b" in sys.argv:
