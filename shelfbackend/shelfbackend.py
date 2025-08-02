@@ -1,7 +1,7 @@
 
 # -*- coding: utf-8 -*-
 
-"""The filament shelf frontend."""
+"""The filament shelf backend and frontend webb app."""
 
 from flask import Flask, request
 from flask_classful import FlaskView, route # type: ignore
@@ -251,6 +251,7 @@ class TagDialog(gui.GenericDialog):
                 config["current_serial"] = int(config["current_serial"]) + 1
                 # TODO: Persist serial config on disc
             filament_shelf.slot(self.slot_index).update_tag(self.tag)
+            logger.info("Refreshing shelf")
             filament_shelf.refresh()
             self.hide()
         else:
@@ -284,7 +285,6 @@ class SlotBackendServer(FlaskView):
     """
     def __init__(self, port: int = FILAMENT_BACKEND_PORT):
         self._port = port
-        self.slots: list[Slot]
 
     def init(self):
         self._app = Flask("SlotBackendServer")
@@ -348,6 +348,7 @@ class SlotBackendServer(FlaskView):
             else:
                 # TODO: Inform user
                 logger.error(f"AMS geometry mismatch ({len(j['tags'])} / {len(self.slots)})")
+        logger.info("Shelf refresh")
         filament_shelf.refresh()
         return success
 
@@ -371,6 +372,7 @@ class SlotBackendServer(FlaskView):
             tag: Tag = filament_shelf.slot(slot_index).get_tag()
             tag.state = TagState.SYNCING
             tag.data = tag_data
+            logger.info("Shelf refresh")
             filament_shelf.refresh()
 
             # This does not work, nothing is added to the queue :-/
@@ -391,6 +393,7 @@ class SlotBackendServer(FlaskView):
             slot_index: int = slot_number - 1
             logger.info(f"Tag removed, slot:{slot_index}")
             filament_shelf.slot(slot_index).get_tag().state = TagState.NOT_PRESENT
+            logger.info("Shelf refresh")
             filament_shelf.refresh()
         except Exception as e:
             logger.error("API error", exc_info=e)
@@ -405,6 +408,7 @@ class SlotBackendServer(FlaskView):
             slot_index: int = slot_number - 1
             logger.info(f"Unformatted tag, slot:{slot_index}")
             filament_shelf.slot(slot_index).get_tag().state = TagState.INVALID
+            logger.info("Shelf refresh")
             filament_shelf.refresh()
         except Exception as e:
             logger.error("API error", exc_info=e)
@@ -417,7 +421,7 @@ class SlotBackendServer(FlaskView):
         logger.info(f"🔵 Filament change worker running")
         printer_name: str = ""
         printer_online: bool = False
-        changer: FilamentChanger = FilamentChanger(str(config["device_type"]), str(config["serial"]), str(config["host"]), str(config["access_code"]))
+        changer: FilamentChanger = FilamentChanger(str(config["device_type"]), str(config["serial"]), str(config["host"]), str(config["access_code"]), filament_shelf)
         while True:
             try:
                 job: FilamentChangeJob = g_job_queue.get(timeout=0.25)
@@ -436,7 +440,7 @@ class SlotBackendServer(FlaskView):
                     logger.info(f"🟠 Changing filament in slot {slot_index} to {bambu_type}:{color}")
                     success = changer.change_filament(slot_index, bambu_type, "", color, nozzle_temp_low, nozzle_temp_high)
                     if success:
-                        logger.info(f"🟢 Filament change in slot {slot_index} success")
+                        logger.info(f"🟢 Filament change in slot {slot_index} success (TODO: REMOVE THIS)")
                         tag.state = TagState.SYNCED
                         try:
                             requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_synced")
@@ -457,6 +461,7 @@ class SlotBackendServer(FlaskView):
                         requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_error")
                     except (OSError, requests.exceptions.ConnectionError) as e:
                         logger.error(f"Failed setting LED for slot {slot_index}")
+                logger.info("Shelf refresh")
                 filament_shelf.refresh()
             except queue.Empty:
                 online = changer.is_connected()
@@ -787,6 +792,10 @@ class FilamentShelfApp(App):
         filament_box.css_top = "75.0px"
         filament_box.css_width = "600px"
         filament_box.variable_name = "filament_box"
+
+        logger.info("Disabling Filament and Settings buttons")
+        filament_button.set_enabled(False)
+        settings_button.set_enabled(False)
 
         for i in range(SLOT_COUNT):
             ui_slot: SlotUI = SlotUI(i)

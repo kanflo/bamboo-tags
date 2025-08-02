@@ -10,11 +10,16 @@ from pybambu.models import (
     Device,
     Info,
 )
+from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from shelfbackend import FilamentShelf
 
 logger = logging.getLogger(__name__)
 
 class FilamentChanger:
-    def __init__(self, device_type: str, serial: str, host: str, access_code: str, username: str = "bblp", auth_token: str = "", region: str = "", email: str = "", local_mqtt: bool = True):
+    def __init__(self, device_type: str, serial: str, host: str, access_code: str, filament_shelf: "FilamentShelf", username: str = "bblp", auth_token: str = "", region: str = "", email: str = "", local_mqtt: bool = True):
         logger.level = logging.DEBUG
         self._device_type: str = device_type
         self._serial: str = serial
@@ -37,6 +42,7 @@ class FilamentChanger:
         self._ams_timeout_s = 30
         self._client = pybambu.BambuClient(device_type = self._device_type, serial = self._serial, host = self._host, local_mqtt = self._local_mqtt, region = self._region, email = self._email, username = self._username, auth_token = self._auth_token, access_code = self._access_code)
         self._tray_id: int = 0
+        self._filament_shelf: "FilamentShelf" = filament_shelf
         logger.info(f"🔴🔴🔴🔴🔴 Connecting to printer on {self._host}")
         self._client.connect(self.event_handler)
 
@@ -54,6 +60,7 @@ class FilamentChanger:
                 for tray_id in range(len(trays)):
                     t: AMSTray = trays[tray_id]
                     logger.info(f"🟢 {tray_id} : {t.idx:10s} {t.name:20s} {t.type:20s} {t.sub_brands:10s} {t.color:10s}")
+                    self._filament_shelf.printer_update(tray_id, None if t.idx == "" else t.idx, t.color)
                     if self._ams_update_sent:
                         if tray_id == self._tray_id and t.idx == self._new_code and t.type == self._new_type and t.color == self._new_color:
                             self._ams_update_completed = True
@@ -61,7 +68,7 @@ class FilamentChanger:
                             logger.info(f"💥 Filament update completed for slot {tray_id}")
 
     def _send_ams_update(self):
-        SEND_AMS_FILAMENT = {"print":{
+        SEND_AMS_FILAMENT: dict[Any: Any] = {"print":{
                                 "sequence_id" : "0",
                                 "command" : "ams_filament_setting",
                                 "ams_id" : 0,

@@ -178,6 +178,7 @@ class Tag:
 
     @property
     def color_code(self) -> str:
+        """Return color code as '#RRGGBBAA' """
         return self._color_code
 
     @color_code.setter
@@ -197,10 +198,12 @@ class Tag:
 
 class Slot:
     _slot_number: int
+    _is_syncing: bool
     _tag: Tag
     def __init__(self, slot_number: int):
         self._slot_number = slot_number
         self._tag = Tag()
+        self._is_syncing = False
 
     def __repr__(self) -> str:
         return f"Slot {self._slot_number}: {self._tag}"
@@ -270,8 +273,10 @@ class FilamentShelf:
         return self._slots[slot_index]
 
     def set_printer_name(self, printer_name: str):
-        self._printer_name = printer_name
-        self.refresh()
+        if self._printer_name != printer_name:
+            self._printer_name = printer_name
+            logger.info(f"Setting printer name to {printer_name}")
+            self.refresh()
 
     @property
     def printer_name(self) -> str:
@@ -286,3 +291,23 @@ class FilamentShelf:
         for slot in self._slots:
             s += f"{slot}\n"
         return s
+
+    def printer_update(self, tray_id: int, filament_code: str|None, color: str):
+        """Callback from the PyBambu MQTT client
+
+        Args:
+            tray_id (int): Tray ID (0..N)
+            filament_code (str|None): Bambulab filament code, eg. GFL99 for Generic PLA. None if slot is empty
+            color (str): Color "<RRGGBBAA>" (eg. "FFFF00FF")
+        """
+        logger.info(f"Backend got {tray_id} {filament_code} {type(filament_code)} {color}")
+        if tray_id < len(self._slots):
+            slot: Slot = self._slots[tray_id]
+            tag = slot.get_tag()
+            if tag:
+                if not tag.is_synced and tag.color_code == f"#{color}" and tag.type_code == filament_code:
+                    logger.info(f"Slot {tray_id} is synced")
+                    tag.state = TagState.SYNCED
+        else:
+            logger.error(f"Slot {tray_id} does not exist")
+
