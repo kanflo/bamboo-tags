@@ -369,16 +369,13 @@ class SlotBackendServer(FlaskView):
             tag_data: str = request.args.get("tag") # type: ignore
             uuid: str = request.args.get("uuid") # type: ignore
             logger.info(f"Found tag, slot:{slot_index} data:{tag_data} uuid:{uuid}")
-            tag: Tag = filament_shelf.slot(slot_index).get_tag()
-            tag.state = TagState.SYNCING
-            tag.data = tag_data
-            logger.info("Shelf refresh")
-            filament_shelf.refresh()
 
-            # This does not work, nothing is added to the queue :-/
-            job = FilamentChangeJob(slot_index)
-            logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ PLACED JOB {g_job_queue}!")
-            g_job_queue.put(job)
+            # TODO: Do the same call for for rest_tag_removed
+            if not filament_shelf.tag_update(slot_index, tag_data):
+                job = FilamentChangeJob(slot_index)
+                logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪⚪ PLACED JOB {g_job_queue}!")
+                g_job_queue.put(job)
+            filament_shelf.refresh()
 
         except Exception as e:
             logger.error("API error", exc_info=e)
@@ -386,7 +383,7 @@ class SlotBackendServer(FlaskView):
         return "OK"
 
     @route("/tagremoved")
-    def rest_tagremoved(self):
+    def rest_tag_removed(self):
         try:
             global filament_shelf
             slot_number: int = int(request.args.get("slot")) # type: ignore

@@ -197,20 +197,28 @@ class Tag:
         return f"state:{self._state} data:{self._data} uuid:{self._uuid}"
 
 class Slot:
-    _slot_number: int
+    # Slot index (0..3)
+    _slot_index: int
+    # Slot is currently syncing with printer (TODO: Remove? This info is found in the Tag)
     _is_syncing: bool
+    # Tag present in this slot
     _tag: Tag
-    def __init__(self, slot_number: int):
-        self._slot_number = slot_number
+    # Last synced printer filament code
+    _printer_filament_code: str|None = None
+    # Last synced printer filament color
+    _printer_filament_color: str|None = None
+
+    def __init__(self, slot_index: int):
+        self._slot_index = slot_index
         self._tag = Tag()
         self._is_syncing = False
 
     def __repr__(self) -> str:
-        return f"Slot {self._slot_number}: {self._tag}"
+        return f"Slot {self._slot_index}: {self._tag}"
 
     def update_tag(self, tag: Tag):
         self._tag.copy(tag)
-        logger.info(f"Slot {self._slot_number} updated, {tag}")
+        logger.info(f"Slot {self._slot_index} updated, {tag}")
 
     def tag_present(self) -> bool:
         return self._tag.is_present
@@ -235,6 +243,20 @@ class Slot:
 
     def get_tag(self) -> Tag:
         return self._tag
+
+    def printer_update(self, printer_filament_code: str|None, printer_filament_color: str|None):
+        # Callback use when receiving printer updates for this slot
+        self._printer_filament_code = printer_filament_code
+        self._printer_filament_color = printer_filament_color
+
+    @property
+    def printer_filament_code(self) -> str|None:
+        return self._printer_filament_code
+
+    @property
+    def printer_filament_color(self) -> str|None:
+        return self._printer_filament_color
+
 
 class FilamentChangeJob:
     _slot_index: int
@@ -292,6 +314,30 @@ class FilamentShelf:
             s += f"{slot}\n"
         return s
 
+    def tag_update(self, slot_index: int, tag_data: str) -> bool:
+        """Tag was updated
+
+        Args:
+            slot_index (int): Slot index (0..N)
+            tag_data (str): Tag data
+
+        Returns:
+            bool: True if slot is in sync with printer, False otherwise
+        """
+        slot: Slot = self.slot(slot_index)
+        tag: Tag = slot.get_tag()
+        tag.data = tag_data
+
+        logger.info(f"🟣🟣🟣🟣🟣🟣🟣 {tag.type_code} {slot.printer_filament_code} / {tag.color_code} {slot.printer_filament_color}")
+        if tag.type_code == slot.printer_filament_code and tag.color_code.upper() == slot.printer_filament_color:
+            logger.info("Slot already in sync")
+            tag.state = TagState.SYNCED
+            return True
+        logger.info("Slot out of sync")
+        tag.state = TagState.SYNCING
+        return False
+
+
     def printer_update(self, tray_id: int, filament_code: str|None, color: str):
         """Callback from the PyBambu MQTT client
 
@@ -303,9 +349,10 @@ class FilamentShelf:
         logger.info(f"Backend got {tray_id} {filament_code} {type(filament_code)} {color}")
         if tray_id < len(self._slots):
             slot: Slot = self._slots[tray_id]
+            slot.printer_update(filament_code, color)
             tag = slot.get_tag()
             if tag:
-                if not tag.is_synced and tag.color_code == f"#{color}" and tag.type_code == filament_code:
+                if not tag.is_synced and tag.color_code.upper() == f"#{color.upper()}" and tag.type_code == filament_code:
                     logger.info(f"Slot {tray_id} is synced")
                     tag.state = TagState.SYNCED
         else:
