@@ -3,6 +3,7 @@ from enum import Enum
 import json
 import logging
 import time
+import requests
 
 from config import config
 
@@ -244,7 +245,7 @@ class Slot:
     def get_tag(self) -> Tag:
         return self._tag
 
-    def printer_update(self, printer_filament_code: str|None, printer_filament_color: str|None):
+    def printer_slot_update(self, printer_filament_code: str|None, printer_filament_color: str|None):
         # Callback use when receiving printer updates for this slot
         self._printer_filament_code = printer_filament_code
         self._printer_filament_color = printer_filament_color
@@ -332,6 +333,11 @@ class FilamentShelf:
         if tag.type_code == slot.printer_filament_code and tag.color_code.upper() == slot.printer_filament_color:
             logger.info("Slot already in sync")
             tag.state = TagState.SYNCED
+            try:
+                requests.get(f"http://bambootags.local:8000/led?slot={ams_index}&state=ams_synced")
+            except (OSError, requests.exceptions.ConnectionError) as e:
+                logger.error(f"Failed setting LED for slot {slot_index}")
+                tag.state = TagState.ERROR
             return True
         logger.info("Slot out of sync")
         tag.state = TagState.SYNCING
@@ -346,15 +352,28 @@ class FilamentShelf:
             filament_code (str|None): Bambulab filament code, eg. GFL99 for Generic PLA. None if slot is empty
             color (str): Color "<RRGGBBAA>" (eg. "FFFF00FF")
         """
-        logger.info(f"Backend got {tray_id} {filament_code} {type(filament_code)} {color}")
+        logger.info(f"Backend got {tray_id} {filament_code} {color}")
         if tray_id < len(self._slots):
             slot: Slot = self._slots[tray_id]
-            slot.printer_update(filament_code, color)
+            slot.printer_slot_update(filament_code, color)
             tag = slot.get_tag()
             if tag:
-                if not tag.is_synced and tag.color_code.upper() == f"#{color.upper()}" and tag.type_code == filament_code:
-                    logger.info(f"Slot {tray_id} is synced")
-                    tag.state = TagState.SYNCED
+                if not tag.is_synced:
+                    if tag.color_code.upper() == color.upper() and tag.type_code == filament_code:
+                        logger.info(f"Slot {tray_id} is synced")
+                        tag.state = TagState.SYNCED
+                        try:
+                            requests.get(f"http://bambootags.local:8000/led?slot={tray_id+1}&state=ams_synced")
+                        except (OSError, requests.exceptions.ConnectionError) as e:
+                            logger.error(f"Failed setting LED for slot {tray_id}")
+                            tag.state = TagState.ERROR
+                        self.refresh()
+                    else:
+                        logger.info(f"Slot {tray_id} is not synced but filament/color does not match (type:{tag.type_code} color:{tag.color_code.upper()})")
+                else:
+                    logger.info(f"Slot {tray_id} is already synced")
+            else:
+                logger.error(f"Slot {tray_id} has no tag")
         else:
             logger.error(f"Slot {tray_id} does not exist")
 
