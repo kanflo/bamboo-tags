@@ -1,6 +1,8 @@
 TODO
 
+[ ] Add retries tn calls to backend
 [ ] Check error paths in REST API
+[ ] Stop tag readers that error continously. Add reader status to /status endpoint
 [ ] Add status, message field to REST API output and do not simply answer "OK"
 [ ] Test REST API with missing parameters, excessive parameters, ...
 [ ] Indicate tag reader errors on LEDs.

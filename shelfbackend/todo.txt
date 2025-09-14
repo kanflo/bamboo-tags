@@ -1,11 +1,16 @@
 TODO
 ----
-[ ] Shelf should call backend when it has booted
+
+[ ] Upgrade to pybambu.new
+[ ] Remove filamentchanger, incorporate into app
+[ ] See if performance is improved
+[ ] Change app logic to mp-flask.py
+[ ] 
+[ ] 
+
+
+[ ] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
 [ ] Wrong LED indication for unwritten tag
-[ ] Edit tag dialoge
-[ ] 
-[ ] 
-[ ] 
 [ ] 
 
 
@@ -15,3 +20,5 @@ TODO
 
 DONE
 ----
+[x] Edit tag dialoge
+[x] Shelf should call backend when it has booted
