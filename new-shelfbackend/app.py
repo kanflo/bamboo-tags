@@ -39,6 +39,8 @@ if __name__ == "__main__":
     num_workers: int = 4
     shelf_backend.initialize_data(num_workers)
 
+    p = remiapp.appstart(shelf_backend)
+
     # Create and start worker processes
     processes: list[multiprocessing.Process] = []
     for i in range(num_workers):
@@ -46,9 +48,9 @@ if __name__ == "__main__":
         processes.append(p)
         p.start()
 
-    # Start the printer (skipped for now)
-    #printer = bambuprinter.BambuPrinter(shelf_backend)
-    #printer.start()
+    # Start the printer
+    printer = bambuprinter.BambuPrinter(shelf_backend)
+    printer.start()
 
     # Wait for all processes to complete
     for p in processes:
@@ -57,5 +59,4 @@ if __name__ == "__main__":
     # Print final shared data
     logger.info(f"Final shared data: {dict(shelf_backend.shared_data)}")
 
-    p = remiapp.appstart(shelf_backend)
     p.join()

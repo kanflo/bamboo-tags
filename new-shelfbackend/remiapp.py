@@ -39,9 +39,9 @@ class MyApp(App):
         # returning the root widget
         return wid
 
- #   def idle(self):
- #       if shelf_backend:
- #       self.lbl.set_text()
+    def idle(self):
+        if shelf_backend:
+             self.lbl.set_text(f"Counter:{shelf_backend.get_data((0))}")
 
 
     # listener function
