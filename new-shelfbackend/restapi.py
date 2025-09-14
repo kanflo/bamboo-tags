@@ -1,18 +1,61 @@
 """The REST API used by the tag reader to interact with the application"""
 
-from flask import jsonify, Blueprint, current_app
+from flask import Flask, jsonify, Blueprint, current_app # type: ignore
+from flask_classful import FlaskView, route # type: ignore
 import shelfbackend
+import logging
+import socket
+import threading
 
 
-restapi = Blueprint("restapi", __name__)
+logger = logging.getLogger(__name__)
+
+#restapi = Blueprint("restapi", __name__)
 
 
-@restapi.route('/update/<int:worker_id>', methods=['POST'])
-def update_shared_data(worker_id: int) -> jsonify:
-    """Flask endpoint to update shared data for a specific worker."""
-    backend: shelfbackend.ShelfBackend = current_app.config["GLOBAL_DATA"]["shelf_backend"]
-    if worker_id not in backend.shared_data:
-        return jsonify({"error": "Invalid worker ID"}), 400
+FILAMENT_BACKEND_PORT = 5000
 
-    backend.update_data(worker_id)
-    return jsonify({"worker_id": worker_id, "new_value": backend.get_data(worker_id)})
+
+
+class RESTServer(FlaskView):
+    """The filament backend is a single instance running all the time.
+    This is different to the FilamentShelfApp that only starts running when a web
+    client connects. That of course means that the app cannot serve as a mediator
+    between the filament shelf and the printer as that would only work if you had
+    the app open in a web browser ;)
+    """
+    def __init__(self, shelf_backend: shelfbackend.ShelfBackend, port: int = FILAMENT_BACKEND_PORT):
+        self._shelf_backend = shelf_backend
+        self._port = port
+
+    def start(self):
+        self._app = Flask("RESTServer")
+        self.setup_routes()
+
+        self._flask_t = threading.Thread(target=self.flask_thread)
+        self._flask_t.start()
+        logger.info(f"RESTServer started")
+
+    def get_my_ip(self) -> str:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        my_ip: str = s.getsockname()[0]
+        s.close()
+        return my_ip
+
+    def flask_thread(self):
+        logger.info(f"⚪ Flask app starting")
+        self._app.run(host = "0.0.0.0", port = self._port, debug = False)
+        logger.error("Flask app exited!")
+
+    def setup_routes(self):
+        @self._app.route('/update/<int:worker_id>', methods=['POST'])
+        def update_shared_data(worker_id: int) -> jsonify:
+            """Flask endpoint to update shared data for a specific worker."""
+            backend: shelfbackend.ShelfBackend = self._shelf_backend
+            #backend: shelfbackend.ShelfBackend = current_app.config["GLOBAL_DATA"]["shelf_backend"]
+            if worker_id not in backend.shared_data:
+                return jsonify({"error": "Invalid worker ID"}), 400
+
+            backend.update_data(worker_id)
+            return jsonify({"worker_id": worker_id, "new_value": backend.get_data(worker_id)})
