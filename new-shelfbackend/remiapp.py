@@ -23,9 +23,11 @@ class MyApp(App):
 
         #creating a text label, "white-space":"pre" preserves newline
         self.lbl = gui.Label("Hello\n test", width="80%", height="50%", style={"white-space":"pre"})
+        if shelf_backend:
+            self.lbl.set_text(f"Counter:{shelf_backend.get_data((0))}")
 
         #a button for simple interaction
-        bt = gui.Button("Press me!", width=200, height=30)
+        bt = gui.Button("Update", width=200, height=30)
 
         #setting up the listener for the click event
         bt.onclick.do(self.on_button_pressed)
