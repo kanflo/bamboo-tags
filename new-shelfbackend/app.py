@@ -39,7 +39,7 @@ if __name__ == "__main__":
     num_workers: int = 4
     shelf_backend.initialize_data(num_workers)
 
-    p = remiapp.appstart(shelf_backend)
+    remi_p = remiapp.appstart(shelf_backend)
 
     # Create and start worker processes
     processes: list[multiprocessing.Process] = []
@@ -59,4 +59,4 @@ if __name__ == "__main__":
     # Print final shared data
     logger.info(f"Final shared data: {dict(shelf_backend.shared_data)}")
 
-    p.join()
+    remi_p.join()
