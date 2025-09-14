@@ -7,16 +7,16 @@ import logging
 import socket
 import threading
 import multiprocessing
+from typing import Dict, Any, Tuple
 
 from flask.wrappers import Response
 
 
 logger = logging.getLogger(__name__)
 
-FILAMENT_BACKEND_PORT = 5000
+FILAMENT_BACKEND_PORT = 8001
 
-from typing import Dict, Any, Tuple
-DataType = Tuple[Response, int]
+RESTResponseType = Tuple[Response, int]
 
 
 class RESTServer(FlaskView):
@@ -33,6 +33,9 @@ class RESTServer(FlaskView):
         #self._flask_p: multiprocessing.Process = multiprocessing.Process(target=self.flask_proc)
         #self._flask_p.start()
 
+        # TODO: This is not needed or can we use this to skip `setup_routes()`?
+        #SlotBackendServer.register(backend_server._app, route_base = "/") # type: ignore
+
         self._flask_t = threading.Thread(target=self.flask_thread)
         self._flask_t.start()
         logger.info(f"RESTServer started")
@@ -45,18 +48,18 @@ class RESTServer(FlaskView):
         return my_ip
 
     def flask_proc(self):
-        logger.info(f"⚪ Flask app starting")
+        logger.info(f"⚪ Flask process app starting")
         self._app.run(host = "0.0.0.0", port = self._port, debug = False)
         logger.error("Flask app exited!")
 
     def flask_thread(self):
-        logger.info(f"⚪ Flask app starting")
+        logger.info(f"⚪ Flask thread app starting")
         self._app.run(host = "0.0.0.0", port = self._port, debug = False)
         logger.error("Flask app exited!")
 
     def setup_routes(self):
         @self._app.route('/update/<int:worker_id>', methods=['POST'])
-        def update_shared_data(worker_id: int) -> DataType:
+        def update_shared_data(worker_id: int) -> RESTResponseType:
             """Flask endpoint to update shared data for a specific worker."""
             backend: shelfbackend.ShelfBackend = self._shelf_backend
             #backend: shelfbackend.ShelfBackend = current_app.config["GLOBAL_DATA"]["shelf_backend"]

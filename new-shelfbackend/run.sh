@@ -1,2 +1,2 @@
 #!/bin/fish
-. venv/bin/activate.fish && clear ; pymon app.py
+. venv/bin/activate.fish ; pymon -x ./launch.sh

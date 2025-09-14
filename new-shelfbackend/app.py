@@ -8,6 +8,7 @@ import bambuprinter
 from restapi import RESTServer
 
 from tag import Tag, TagState
+import remiapp
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ def worker(shelf_backend: shelfbackend.ShelfBackend, worker_id: int) -> None:
 if __name__ == "__main__":
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
     logging.info("🔵🔵🔵 Starting Filament Shelf App 🔵🔵🔵")
+
     manager = multiprocessing.Manager()
 
     # Create an instance of ShelfBackend
@@ -44,9 +46,9 @@ if __name__ == "__main__":
         processes.append(p)
         p.start()
 
-    # Start the printer
-    printer = bambuprinter.BambuPrinter(shelf_backend)
-    printer.start()
+    # Start the printer (skipped for now)
+    #printer = bambuprinter.BambuPrinter(shelf_backend)
+    #printer.start()
 
     # Wait for all processes to complete
     for p in processes:
@@ -54,3 +56,6 @@ if __name__ == "__main__":
 
     # Print final shared data
     logger.info(f"Final shared data: {dict(shelf_backend.shared_data)}")
+
+    p = remiapp.appstart(shelf_backend)
+    p.join()
