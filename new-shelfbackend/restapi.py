@@ -1,29 +1,26 @@
 """The REST API used by the tag reader to interact with the application"""
 
-from flask import Flask, jsonify, Blueprint, current_app # type: ignore
-from flask_classful import FlaskView, route # type: ignore
+from flask import Flask, jsonify # type: ignore
+from flask_classful import FlaskView # type: ignore
 import shelfbackend
 import logging
 import socket
 import threading
+import multiprocessing
+
+from flask.wrappers import Response
 
 
 logger = logging.getLogger(__name__)
 
-#restapi = Blueprint("restapi", __name__)
-
-
 FILAMENT_BACKEND_PORT = 5000
 
+from typing import Dict, Any, Tuple
+DataType = Tuple[Response, int]
 
 
 class RESTServer(FlaskView):
-    """The filament backend is a single instance running all the time.
-    This is different to the FilamentShelfApp that only starts running when a web
-    client connects. That of course means that the app cannot serve as a mediator
-    between the filament shelf and the printer as that would only work if you had
-    the app open in a web browser ;)
-    """
+    """Implements the REST API the tag reader interacts with"""
     def __init__(self, shelf_backend: shelfbackend.ShelfBackend, port: int = FILAMENT_BACKEND_PORT):
         self._shelf_backend = shelf_backend
         self._port = port
@@ -31,6 +28,10 @@ class RESTServer(FlaskView):
     def start(self):
         self._app = Flask("RESTServer")
         self.setup_routes()
+
+        # This causes a weird exception
+        #self._flask_p: multiprocessing.Process = multiprocessing.Process(target=self.flask_proc)
+        #self._flask_p.start()
 
         self._flask_t = threading.Thread(target=self.flask_thread)
         self._flask_t.start()
@@ -43,6 +44,11 @@ class RESTServer(FlaskView):
         s.close()
         return my_ip
 
+    def flask_proc(self):
+        logger.info(f"⚪ Flask app starting")
+        self._app.run(host = "0.0.0.0", port = self._port, debug = False)
+        logger.error("Flask app exited!")
+
     def flask_thread(self):
         logger.info(f"⚪ Flask app starting")
         self._app.run(host = "0.0.0.0", port = self._port, debug = False)
@@ -50,7 +56,7 @@ class RESTServer(FlaskView):
 
     def setup_routes(self):
         @self._app.route('/update/<int:worker_id>', methods=['POST'])
-        def update_shared_data(worker_id: int) -> jsonify:
+        def update_shared_data(worker_id: int) -> DataType:
             """Flask endpoint to update shared data for a specific worker."""
             backend: shelfbackend.ShelfBackend = self._shelf_backend
             #backend: shelfbackend.ShelfBackend = current_app.config["GLOBAL_DATA"]["shelf_backend"]
@@ -58,4 +64,4 @@ class RESTServer(FlaskView):
                 return jsonify({"error": "Invalid worker ID"}), 400
 
             backend.update_data(worker_id)
-            return jsonify({"worker_id": worker_id, "new_value": backend.get_data(worker_id)})
+            return jsonify({"worker_id": worker_id, "new_value": backend.get_data(worker_id)}), 200

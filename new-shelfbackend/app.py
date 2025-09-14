@@ -15,16 +15,16 @@ def worker(shelf_backend: shelfbackend.ShelfBackend, worker_id: int) -> None:
     """Function to be run by each worker process."""
     for _ in range(5):
         # Simulate some work
-        time.sleep(random.uniform(0.1, 0.5))
+        time.sleep(random.uniform(0.5, 1.5))
 
         # Update shared data
-        shelf_backend.update_data(worker_id)
-        logger.info(f"Worker {worker_id} updated shared data: {shelf_backend.get_data(worker_id)}")
+        shelf_backend.update_data(0)
+        logger.info(f"Worker {worker_id} updated shared data: {shelf_backend.get_data(0)}")
 
 
 if __name__ == "__main__":
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
-    logging.info("🔵🔵🔵🔵🔵🔵🔵 starting shelf app 🔵🔵🔵🔵🔵🔵🔵")
+    logging.info("🔵🔵🔵 Starting Filament Shelf App 🔵🔵🔵")
     manager = multiprocessing.Manager()
 
     # Create an instance of ShelfBackend

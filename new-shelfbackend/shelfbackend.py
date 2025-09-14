@@ -5,11 +5,13 @@ import multiprocessing
 import time
 import random
 import logging
-from multiprocessing import Manager, Lock, Process
+from typing import Dict, Any, Type
 
 logger = logging.getLogger(__name__)
 
 from slot import Slot
+
+SharedDataType = Dict[str, Any]
 
 class FilamentShelf:
     def __init__(self, num_slots: int):
@@ -60,11 +62,12 @@ class Shelf:
         return f"Slot {self._slot_index}"
 
 
-
 class ShelfBackend:
-    def __init__(self, manager: Manager) -> None:
-        self.shared_data: multiprocessing.Manager().dict = manager.dict()
-        self.lock: Lock = manager.Lock()
+    shared_data: SharedDataType
+
+    def __init__(self, manager: multiprocessing.Manager) -> None:
+        self.shared_data = manager.dict()
+        self.lock: multiprocessing.Lock = manager.Lock()
 
     def initialize_data(self, num_workers: int) -> None:
         """Initialize shared data for each worker."""
