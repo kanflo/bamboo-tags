@@ -7,8 +7,11 @@
 import multiprocessing
 import remi.gui as gui
 from remi import start, App
+import logging
 
 import shelfbackend
+
+logger = logging.getLogger(__name__)
 
 shelf_backend: shelfbackend.ShelfBackend|None = None
 
@@ -24,7 +27,7 @@ class MyApp(App):
         #creating a text label, "white-space":"pre" preserves newline
         self.lbl = gui.Label("Hello\n test", width="80%", height="50%", style={"white-space":"pre"})
         if shelf_backend:
-            self.lbl.set_text(f"Counter:{shelf_backend.get_data((0))}")
+            self.update()
 
         #a button for simple interaction
         bt = gui.Button("Update", width=200, height=30)
@@ -41,12 +44,20 @@ class MyApp(App):
 
     def idle(self):
         if shelf_backend:
-             self.lbl.set_text(f"Counter:{shelf_backend.get_data((0))}")
+             self.update()
 
+
+    def update(self):
+        if True:
+            self.lbl.set_text(f"Data:{shelf_backend.get_data()}, Last AMS update:{shelf_backend.get_last_ams_update()}")
+        else:
+            shelf: shelfbackend.FilamentShelf = shelf_backend.get_shelf()
+            logger.info(f" ⚪ REMI ⚪⚪⚪⚪⚪ {shelf._last_update}")
+            self.lbl.set_text(f"Last update:{shelf._last_update}")
 
     # listener function
     def on_button_pressed(self, emitter):
-        self.lbl.set_text(f"Counter:{shelf_backend.get_data((0))}")
+        self.update()
 
 def app_proc():
     start(MyApp, debug=True, address="0.0.0.0", port=8080)

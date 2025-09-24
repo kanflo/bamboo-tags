@@ -63,8 +63,8 @@ class RESTServer(FlaskView):
             """Flask endpoint to update shared data for a specific worker."""
             backend: shelfbackend.ShelfBackend = self._shelf_backend
             #backend: shelfbackend.ShelfBackend = current_app.config["GLOBAL_DATA"]["shelf_backend"]
-            if worker_id not in backend.shared_data:
-                return jsonify({"error": "Invalid worker ID"}), 400
+            #if worker_id not in backend.shared_data:
+            #    return jsonify({"error": "Invalid worker ID"}), 400
 
-            backend.update_data(worker_id)
-            return jsonify({"worker_id": worker_id, "new_value": backend.get_data(worker_id)}), 200
+            #backend.update_data(worker_id)
+            return jsonify({"worker_id": worker_id, "new_value": 0}), 200

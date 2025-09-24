@@ -16,10 +16,11 @@ class Slot:
     _is_syncing: bool
     # Tag present in this slot
     _tag: Tag
-    # Last synced printer filament code
-    _printer_filament_code: str|None = None
-    # Last synced printer filament color
-    _printer_filament_color: str|None = None
+    # Last synced AMS data
+    _ams_tray_loaded: bool = False
+    _ams_type_code: str|None = None
+    _ams_filament_name: str|None = None
+    _ams_color: str|None = None
 
     def __init__(self, slot_index: int):
         self._slot_index = slot_index
@@ -57,17 +58,20 @@ class Slot:
     def get_tag(self) -> Tag:
         return self._tag
 
-    def printer_slot_update(self, printer_filament_code: str|None, printer_filament_color: str|None):
+
+
+    def ams_update(self, tray_loaded: bool, type_code: str|None = None, filament_name: str|None = None, color: str|None = None):
         # Callback use when receiving printer updates for this slot
-        self._printer_filament_code = printer_filament_code
-        self._printer_filament_color = printer_filament_color
+        self._ams_tray_loaded = tray_loaded
+        self._ams_type_code = type_code
+        self._ams_filament_name = filament_name
+        self._ams_color = color
 
     @property
-    def printer_filament_code(self) -> str|None:
-        return self._printer_filament_code
+    def ams_filament_name(self) -> str|None:
+        return self._ams_filament_name
 
     @property
-    def printer_filament_color(self) -> str|None:
-        return self._printer_filament_color
-
+    def ams_color(self) -> str|None:
+        return self._ams_color
 

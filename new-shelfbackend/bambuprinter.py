@@ -32,6 +32,7 @@ class BambuPrinter:
         self._shelf_backend = shelf_backend
 
     def printer_worker(self):
+        logger.info("Printer worker running")
         asyncio.run(self.main())
 
     def start(self):
@@ -42,7 +43,6 @@ class BambuPrinter:
     def event_handler(self, event: str):
         global c
         logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Got event {event}")
-        self._shelf_backend.update_data(0)
         d: Device = c.get_device()
         ams: AMSList = d.ams
         l: list[AMSInstance] = ams.data
@@ -51,6 +51,8 @@ class BambuPrinter:
             for tray_id in range(len(trays)):
                 t: AMSTray = trays[tray_id]
                 logger.info(f"🟢 {tray_id} : {t.empty} *{t.idx:2s}* {t.name:10s} {t.type:10s} {t.sub_brands:10s} {t.color:10s}")
+                self._shelf_backend.ams_update(tray_id, not t.empty, t.idx, t.name, t.color)
+
         #logger.info(f"Event: {event}")
         try:
             logger.info(f"Temperature: {d.temperature.active_nozzle_temperature}")
