@@ -12,6 +12,7 @@ from datatypes.shelf import FilamentShelf
 
 logger = logging.getLogger(__name__)
 
+NUM_ATTEMPTS = 3
 
 class SheflClient:
     """A class for communicating with the filament shelf backend server."""
@@ -30,15 +31,21 @@ class SheflClient:
         #if self.socket is None:
         #    logger.warning("Not connected to server")
         #    return None
-        try:
-            data = pickle.dumps(message)
-            self.socket.sendall(data)
-            response_data = self.socket.recv(4096)
-            response_obj = pickle.loads(response_data)
-            return response_obj
-        except Exception as e:
-            logger.error(f"Error during message exchange: {e}")
-            return None
+        for _ in range(NUM_ATTEMPTS):
+            try:
+                data = pickle.dumps(message)
+                self.socket.sendall(data)
+                response_data = self.socket.recv(4096)
+                response_obj = pickle.loads(response_data)
+                return response_obj
+            except BrokenPipeError as e:
+                logger.error(f"Broken pipe error during message exchange: {e}", exc_info=e)
+                time.sleep(2)
+                self.connect()
+            except Exception as e:
+                logger.error(f"Error during message exchange: {e}", exc_info=e)
+                return None
+        return None
 
     def connect(self, timeout: float = 2.0) -> bool:
         """Connect to the server and send a Hello message."""
@@ -48,7 +55,7 @@ class SheflClient:
             self.socket.connect((self.host, self.port))
             response = self._exchange(messages.Hello(self.client_name))
             if response is None:
-                logger.error("No response from server after sending Hello")
+                logger.error("🔴 No response from server after sending Hello")
                 self.socket = None
                 return False
             logger.info(f"Connected to server, received response: {response}")
@@ -67,9 +74,10 @@ class SheflClient:
 
     def send_request(self, message: messages.Message) -> messages.Message|None:
         """Send a request message to the server and return the response."""
+        logger.info("🟠 Sending message")
         response = self._exchange(message)
         if not response:
-            logger.warning("No response from server")
+            logger.error("🔴 No response from server")
             return None
         if isinstance(response, messages.BackendResponse):
             if response.status != "OK":

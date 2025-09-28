@@ -7,6 +7,7 @@ import logging
 from typing import Dict, Any, Type
 
 from datatypes.amsslot import AMSSlot
+from datatypes.tag import Tag, TagState
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +17,9 @@ class FilamentShelf:
     """The entire filament shelf with multiple slots."""
     def __init__(self, num_slots: int):
         self._printer_is_connected = False
-        self._printer_name = "Printer Offline"
+        self._printer_name = "Bambu Printer"
+        self._status = "unknown"
+        self._esp32_connected = False
         self._slots: list[Slot] = []
         for i in range(num_slots):
             self._slots.append(Slot(i))
@@ -43,6 +46,14 @@ class FilamentShelf:
         return self._printer_name
 
     @property
+    def esp32_is_connected(self) -> bool:
+        return self._esp32_connected
+
+    def set_esp32_connected(self, connected: bool):
+        self._esp32_connected = connected
+        self.refresh()
+
+    @property
     def printer_is_connected(self) -> bool:
         return self._printer_is_connected
 
@@ -57,6 +68,13 @@ class FilamentShelf:
             logger.info(f"Setting printer name to {printer_name}")
             self.refresh()
 
+    def set_printjob_status(self, status: str):
+        """Set print job status"""
+        if self._status != status:
+            self._status = status
+            logger.info(f"Setting print job status to {status}")
+            self.refresh()
+
     def ams_update(self, ams_data: AMSSlot):
         """Update the shelf with data from the AMS."""
         self._slots[ams_data.tray_id].ams_update(ams_data)
@@ -65,11 +83,24 @@ class FilamentShelf:
     def refresh(self):
         """Mark the shelf as refreshed."""
         self._last_update = time.time()
-        logger.info(f"⚪⚪⚪⚪⚪⚪ Refreshing shelf: {self._last_update}")
+        logger.info(f"⚪ Refreshing shelf: {self._last_update}")
+
+    def set_slot_tag(self, slot_index: int, tag: Tag):
+        """Set the tag in the given slot."""
+        assert slot_index < len(self._slots)
+        self._slots[slot_index].set_tag(tag)
+        self.refresh()
+
+    def clear_slot_tag(self, slot_index: int):
+        """Clear the tag in the given slot."""
+        assert slot_index < len(self._slots)
+        self._slots[slot_index].clear_tag()
+        self.refresh()
 
     def __repr__(self) -> str:
         s = ""
-        s += f"Printer connected: {self._printer_is_connected}\n"
+        s += f"Printer: {self._printer_name} ({'online' if self._printer_is_connected else 'offline'}, {self._status})\n"
+        s += f"Tag reader online: {'yes' if self._esp32_connected else 'no'}\n"
         s += f"Last update: {self._last_update}\n"
         for slot in self._slots:
             s += f"{slot}\n"

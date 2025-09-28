@@ -72,11 +72,16 @@ class AMSUpdate(Message):
 
 class PrinterConnected(Message):
     """Message indicating that the printer has connected."""
-    def __init__(self):
+    def __init__(self, printer_name: str):
         super().__init__()
+        self._printer_name = printer_name
 
     def __repr__(self) -> str:
         return super().__repr__() + "(PrinterConnected)"
+
+    @property
+    def printer_name(self) -> str:
+        return self._printer_name
 
 class PrinterDisconnected(Message):
     """Message indicating that the printer has disconnected."""
@@ -85,3 +90,83 @@ class PrinterDisconnected(Message):
 
     def __repr__(self) -> str:
         return super().__repr__() + "(PrinterDisconnected)"
+
+class PrintJobStatus(Message):
+    """Message indicating the current print job status."""
+    def __init__(self, status: str):
+        super().__init__()
+        self._status = status
+
+    def __repr__(self) -> str:
+        return f"{self._status}"
+
+    @property
+    def status(self) -> str:
+        return self._status
+
+class TagFound(Message):
+    """Message indicating that a tag has been found in a slot."""
+    def __init__(self, slot_index: int, tag_data: str, uid: str):
+        super().__init__()
+        self._slot_index = slot_index # Slot index starts from 0
+        self._tag_data = tag_data
+        self._uid = uid
+
+    @property
+    def slot_index(self) -> int:
+        return self._slot_index
+
+    @property
+    def tag_data(self) -> str:
+        return self._tag_data
+
+    @property
+    def uid(self) -> str:
+        return self._uid
+
+    def __repr__(self) -> str:
+        return f"(slot_index={self.slot_index}, tag_data={self.tag_data}, uid={self.uid})"
+
+class TagRemoved(Message):
+    """Message indicating that a tag has been removed from a slot."""
+    def __init__(self, slot_index: int):
+        super().__init__()
+        self._slot_index = slot_index # Slot index starts from 0
+
+    @property
+    def slot_index(self) -> int:
+        return self._slot_index
+
+    def __repr__(self) -> str:
+        return f"(slot_index={self.slot_index})"
+
+class UnformattedTagFound(Message):
+    """Message indicating that an unformatted tag has been found in a slot."""
+    def __init__(self, slot_index: int, uid: str):
+        super().__init__()
+        self._slot_index = slot_index # Slot index starts from 0
+        self._uid = uid
+
+    @property
+    def slot_index(self) -> int:
+        return self._slot_index
+
+    @property
+    def uid(self) -> str:
+        return self._uid
+
+    def __repr__(self) -> str:
+        return f"(slot_index={self.slot_index}, uid={self.uid})"
+
+class TagReaderHeartbeat(Message):
+    """Heartbeat message to let the backend the RESP API is connected to the tag reader."""
+    def __init__(self, is_beating: bool = True):
+        super().__init__()
+        self._is_beating = is_beating
+
+    @property
+    def is_beating(self) -> bool:
+        return self._is_beating
+
+    def __repr__(self) -> str:
+        return f"(Heart is {'beating' if self._is_beating else 'not beating'})"

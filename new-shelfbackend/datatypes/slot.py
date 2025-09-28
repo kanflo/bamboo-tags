@@ -4,9 +4,8 @@ A slot in a filament shelf
 
 import logging
 
-#from tag import Tag, TagState
-
 from datatypes.amsslot import AMSSlot
+from datatypes.tag import Tag, TagState
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +26,26 @@ class Slot:
 
     def __init__(self, slot_index: int):
         self._slot_index = slot_index
-        #self._tag = Tag()
+        self._tag: Tag|None = None
         self._is_syncing = False
         self._ams_data: AMSSlot|None = None
 
     def __repr__(self) -> str:
-        return f"Slot {self._slot_index}: Syncing:{self._is_syncing} AMS data:{str(self._ams_data)}"
+        r = ""
+        r += f"Slot {self._slot_index}: syncing:{self._is_syncing}\n"
+        r += f"  Tag data:{str(self._tag)}\n"
+        r += f"  AMS data:{str(self._ams_data)}"
+        return r
+
+    def set_tag(self, tag: Tag):
+        """Set the tag in this slot."""
+        self._tag = tag
+        logger.info(f"Slot {self._slot_index} set tag: {tag}")
+
+    def clear_tag(self):
+        """Clear the tag in this slot."""
+        self._tag = None
+        logger.info(f"Slot {self._slot_index} clear tag")
 
     #def update_tag(self, tag: Tag):
     #    self._tag.copy(tag)

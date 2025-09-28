@@ -11,7 +11,6 @@ from pybambu.models import (
     AMSTray,
 )
 
-from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
 from client import SheflClient
 import messages
 from datatypes.amsslot import AMSSlot
@@ -62,8 +61,12 @@ class BambuPrinter:
                 logger.info(f"🟢 {tray_id} : {t.empty} idx:{t.idx:2s} name:{t.name:10s} type:{t.type:10s} sub_brand:{t.sub_brands:10s} color:{t.color:10s}")
                 data = AMSSlot(tray_id, not t.empty, str(t.idx), t.type, t.name, t.color)
                 if not self._client.send_request(messages.AMSUpdate(data)):
-                    logger.error("Failed to send AMS update to backend")
+                    logger.error("🔴 Failed to send AMS update to backend")
+        else:
+            logger.warning(f"No AMS data available from printer: {l}")
 
+        if d.hms.error_count > 0:
+            logger.warning(f"HMS errors: {d.hms}")
         #logger.info(f"Event: {event}")
         try:
             logger.info(f"Temperature: {d.temperature.active_nozzle_temperature}")
@@ -74,8 +77,8 @@ class BambuPrinter:
             logger.info(f"Fans: {d.fans}")
             logger.info(f"Speed: {d.speed}")
             logger.info(f"Stage: {d.stage}")
-            logger.info(f"AMS: {d.ams}")
-            logger.info(f"HMS: {d.hms}")
+            #logger.info(f"AMS: {d.ams}")
+            #logger.info(f"HMS: {d.hms}")
             logger.info(f"Print error: {d.print_error}")
         except AttributeError as e:
             logger.error("Failed to fetch data from response: ", exc_info=e)
@@ -97,20 +100,27 @@ class BambuPrinter:
         }
 
         self.bambu_client = pybambu.BambuClient(config)
-        logger.info("Connecting ro printer")
+        logger.info("Connecting to printer")
         await self.bambu_client.connect(self._event_handler)
         logger.info("Connected, starting main loop")
 
-        #d: Device = self.bambu_client.get_device()
+        d: Device = self.bambu_client.get_device()
 
-        connection_status = False
+        connection_status: bool|None = None
         while True:
             time.sleep(1)
+            self._client.send_request(messages.PrintJobStatus(d.print_job.gcode_state.lower()))
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected
-                logger.info(f"⚪⚪⚪⚪⚪⚪ Device online status changed to {'online' if connection_status else 'offline'} ⚪⚪⚪⚪⚪⚪")
+                logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'} ⚪⚪⚪⚪⚪⚪")
                 if self.bambu_client.connected:
-                    self._client.send_request(messages.PrinterConnected())
+                    # d.info.hw_ver='AP04'
+                    # d.info.sw_ver='01.06.01.00'
+                    # d.info.serial='<printer serial>'
+                    # d.print_job.gcode_state == "FINISH"
+                    # TODO : Handle d.info.hms
+                    # TODO : Handle d.info.print_error
+                    self._client.send_request(messages.PrinterConnected(d.info.device_type))
                 else:
                     self._client.send_request(messages.PrinterDisconnected())
             #if not connected:
@@ -119,6 +129,9 @@ class BambuPrinter:
             #        #self._client.send_request(messages.PrinterConnected())
     #       #         #self.bambu_client.set_ams_filament()
             #        connected = True
+
+# Use this for printing/not printing?
+# app_printer.py:80 INFO Stage: StageAction(_id=255, _print_type='idle', description='idle')
 
 
 if __name__ == "__main__":

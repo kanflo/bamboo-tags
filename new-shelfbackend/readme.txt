@@ -9,13 +9,13 @@ app_remi.py : the REMI app
 Running:
 
 . venv/bin/activate.fish
-pymon app_backend.py
+clear ; pymon app_backend.py
 
 . venv/bin/activate.fish
-python app_printer.py
+clear ; python app_printer.py
 
 . venv/bin/activate.fish
-python client.py
+clear ; python client.py
 
 
 

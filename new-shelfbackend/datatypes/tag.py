@@ -21,7 +21,7 @@ class TagState(Enum):
 class Tag:
     _state: TagState
     _data: str|None
-    _uuid: str|None
+    _uid: str|None
     _filament_desc: str
     _color_name: str
     _color_code: str
@@ -29,10 +29,10 @@ class Tag:
     _maker: str
     _owner: str|None
 
-    def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uuid: str|None = None):
+    def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uid: str|None = None):
         self._state = state
         self._data = data
-        self._uuid = uuid
+        self._uid = uid
         self._parse_tag_data()
 
     def _parse_tag_data(self):
@@ -66,7 +66,7 @@ class Tag:
             # TODO: Handle this
             #filaments = read_filaments()
             #filament = filaments[self._type_code]
-            ## If the filament is labaled as "Generic Something" but the user has entered the maker
+            ## If the filament is labeled as "Generic Something" but the user has entered the maker
             ## of the filament into the tag, display the maker name.
             #if "Generic" in filament and len(self._maker) > 0:
             #    self._filament_desc = f"{self._maker} {filament.replace('Generic ', '')}"
@@ -117,12 +117,12 @@ class Tag:
         self._parse_tag_data()
 
     @property
-    def uuid(self) -> str|None:
-        return self._uuid
+    def uid(self) -> str|None:
+        return self._uid
 
-    @uuid.setter
-    def uuid(self, uuid: str|None):
-        self._uuid = uuid
+    @uid.setter
+    def uid(self, uid: str|None):
+        self._uid = uid
 
     @property
     def descr(self) -> str:
@@ -186,9 +186,9 @@ class Tag:
     def copy(self, tag: "Tag"):
         self.state = tag.state
         self._data = tag._data
-        self.uuid = tag.uuid
+        self.uid = tag.uid
         self._parse_tag_data()
 
     def __repr__(self) -> str:
         #assert False
-        return f"state:{self._state} data:{self._data} uuid:{self._uuid}"
+        return f"state:{self._state} data:{self._data} uid:{self._uid}"
