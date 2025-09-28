@@ -12,5 +12,8 @@
         "algorithm": "c",
         "string": "c",
         "random": "c"
-    }
+    },
+    "cSpell.words": [
+        "noinit"
+    ]
 }
