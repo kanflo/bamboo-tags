@@ -19,17 +19,17 @@ if __name__ == "__main__":
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
     logging.info("🔵🔵🔵 Starting Filament Shelf App 🔵🔵🔵")
 
-    manager = multiprocessing.Manager()
+    with multiprocessing.Manager() as manager:
+        backend = manager.Namespace()
+        # Create an instance of ShelfBackend
+        backend.shelf = shelfbackend.ShelfBackend(AMS_SLOT_COUNT)
 
-    # Create an instance of ShelfBackend
-    shelf_backend: shelfbackend.ShelfBackend = shelfbackend.ShelfBackend(AMS_SLOT_COUNT, manager)
+        rest_server = RESTServer(backend.shelf)
+        rest_server.start()
+        remi_p = remiapp.appstart(backend.shelf)
 
-    rest_server = RESTServer(shelf_backend)
-    rest_server.start()
-    remi_p = remiapp.appstart(shelf_backend)
+        # Start the printer
+        printer = bambuprinter.BambuPrinter(backend.shelf)
+        printer.start()
 
-    # Start the printer
-    printer = bambuprinter.BambuPrinter(shelf_backend)
-    printer.start()
-
-    remi_p.join()
+        remi_p.join()
