@@ -460,16 +460,17 @@ bool restapi_tag_found(uint16_t slot_number)
             success = false;
             break;
         }
-        uid_encoded = (char*) malloc(2 * strlen((char*) uid));
+        uid_encoded = (char*) malloc(3 * strlen((char*) uid));
         if (!uid_encoded) {
             ESP_LOGE(TAG, "Failed to allocate memory for uid");
             success = false;
             break;
         }
 
+
         uint32_t tag_data_encoded_len = example_uri_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
         tag_data_encoded[tag_data_encoded_len] = 0;
-        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid_encoded));
+        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid));
         uid_encoded[uid_encoded_len] = 0;
 
         uint32_t query_len = 1 + strlen("slot=1&tag=&uid=") + strlen(tag_data_encoded) + strlen(uid_encoded);
