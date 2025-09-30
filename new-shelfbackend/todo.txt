@@ -1,8 +1,14 @@
 TODO
 ----
 
-[ ] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
+[ ] PrinterAPP said "Printer online status changed to offline" but backend was not updated to this
 [ ] Wrong LED indication for unwritten tag
+
+
+
+Probably obsolete
+
+[ ] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
 [ ] pymon does not kill all subprocesses (probably due to multiprocessing).
     Try using `pgrep -lP 144635` to kill anything unwanted.
 
@@ -12,5 +18,5 @@ TODO
 
 DONE
 ----
-[x] Edit tag dialoge
+[x] Edit tag dialog
 [x] Shelf should call backend when it has booted
