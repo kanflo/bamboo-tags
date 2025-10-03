@@ -7,7 +7,7 @@ import time
 import requests
 from flask import Flask, request
 
-from client import SheflClient
+from client import ShelfClient
 import messages
 
 
@@ -16,7 +16,7 @@ import messages
 logger = logging.getLogger(__name__)
 
 app = Flask("ShelfRestServer")
-shelf_client = SheflClient(client_name="RestAPI")
+shelf_client = ShelfClient(client_name="RestAPI")
 
 FILAMENT_BACKEND_PORT = 8000
 

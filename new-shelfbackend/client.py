@@ -14,28 +14,36 @@ logger = logging.getLogger(__name__)
 
 NUM_ATTEMPTS = 3
 
-class SheflClient:
+class ShelfClient:
     """A class for communicating with the filament shelf backend server."""
     def __init__(self, client_name: str, host: str|None = None, port: int|None = None):
         if host is None or port is None:
             host = BACKEND_ADDRESS
             port = BACKEND_PORT
-        self.client_name = client_name
-        self.host = host
-        self.port = port
-        self.socket = None
+        self._client_name: str = client_name
+        self._host: str = host
+        self._port: int = port
+        self._socket: socket.socket|None = None
+
+    @property
+    def client_name(self) -> str:
+        return self._client_name
+
+    @property
+    def socket(self) -> socket.socket:
+        return self._socket
 
     def _exchange(self, message: messages.Message) -> messages.Message|None:
         """Exchange a message with the server and return the response."""
-        assert self.socket is not None
-        #if self.socket is None:
+        assert self._socket is not None
+        #if self._socket is None:
         #    logger.warning("Not connected to server")
         #    return None
         for _ in range(NUM_ATTEMPTS):
             try:
                 data = pickle.dumps(message)
-                self.socket.sendall(data)
-                response_data = self.socket.recv(4096)
+                self._socket.sendall(data)
+                response_data = self._socket.recv(4096)
                 response_obj = pickle.loads(response_data)
                 return response_obj
             except BrokenPipeError as e:
@@ -50,26 +58,26 @@ class SheflClient:
     def connect(self, timeout: float = 2.0) -> bool:
         """Connect to the server and send a Hello message."""
         try:
-            self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            self.socket.settimeout(timeout)  # Set timeout in seconds
-            self.socket.connect((self.host, self.port))
+            self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._socket.settimeout(timeout)  # Set timeout in seconds
+            self._socket.connect((self._host, self._port))
             response = self._exchange(messages.Hello(self.client_name))
             if response is None:
                 logger.error("🔴 No response from server after sending Hello")
-                self.socket = None
+                self._socket = None
                 return False
             logger.info(f"Connected to server, received response: {response}")
             return True
         except (ConnectionError, socket.timeout) as e:
             logger.info(f"Connection error: {e}")
-            self.socket = None
+            self._socket = None
             return False
 
     def disconnect(self):
         """Disconnect from the server."""
-        if self.socket:
-            self.socket.close()
-            self.socket = None
+        if self._socket:
+            self._socket.close()
+            self._socket = None
             logger.info("Disconnected from server")
 
     def send_request(self, message: messages.Message) -> messages.Message|None:
@@ -86,7 +94,7 @@ class SheflClient:
 
     def is_connected(self) -> bool:
         """Check if the client is connected to the server."""
-        return self.socket is not None
+        return self._socket is not None
 
     def get_shelf(self) -> FilamentShelf|None:
         """Request the current shelf state from the server."""
@@ -98,7 +106,7 @@ class SheflClient:
 
 
 def main():
-    c = SheflClient(client_name="TestClient")
+    c = ShelfClient(client_name="TestClient")
     if not c.connect():
         logger.error("Failed to connect to server")
         return

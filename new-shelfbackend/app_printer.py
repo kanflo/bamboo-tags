@@ -1,7 +1,6 @@
 import time
 import logging
 import asyncio
-import multiprocessing
 
 import pybambu
 from pybambu.models import (
@@ -11,7 +10,7 @@ from pybambu.models import (
     AMSTray,
 )
 
-from client import SheflClient
+from client import ShelfClient
 import messages
 from datatypes.amsslot import AMSSlot
 
@@ -33,7 +32,7 @@ auth_token = ""
 class BambuPrinter:
     """An interface to the PyBambu library"""
     def __init__(self) -> None:
-        self._client = SheflClient(client_name="PrinterApp")
+        self._client = ShelfClient(client_name="PrinterApp")
         self.bambu_client: pybambu.BambuClient|None = None
 
     #def _printer_worker(self):

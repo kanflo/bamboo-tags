@@ -2,6 +2,7 @@
 The backend application for the filament shelf.
 """
 
+import sys
 import socket
 import select
 import pickle
@@ -10,6 +11,8 @@ import random
 import logging
 #import shelfbackend
 import messages
+
+from typing import Any
 
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
@@ -23,6 +26,34 @@ SHELF_SLOT_COUNT = 4
 
 shelf = FilamentShelf(SHELF_SLOT_COUNT)
 
+
+
+class Client:
+    def __init__(self, addr: tuple[str, int], client_name: str = "Unknown"):
+        self._addr: tuple[str, int] = addr
+        self._client_name: str = client_name
+        self._last_seen: float = time.time()
+
+    def seen(self):
+        self._last_seen = time.time()
+
+    @property
+    def addr(self) -> tuple[str, int]:
+        return self._addr
+
+    @property
+    def client_name(self) -> str:
+        return self._client_name
+
+    @property
+    def last_seen(self) -> float:
+        return self._last_seen
+
+    def set_client_name(self, client_name: str):
+        self._client_name = client_name
+
+
+
 def filament_backend():
     """Main function to run the filament backend."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_sock:
@@ -33,26 +64,27 @@ def filament_backend():
         logger.info(f"Server listening on {BACKEND_ADDRESS}:{BACKEND_PORT}")
 
         sockets: list[socket.socket] = [server_sock]
-        clients: dict[socket.socket, tuple[str, int]] = {}
+        clients: dict[socket.socket, Client] = {}
 
         while True:
             readable, _, _ = select.select(sockets, [], [])
-            for sock in readable:
-                if sock is server_sock:
-                    conn, addr = server_sock.accept()
-                    conn.setblocking(False)
-                    sockets.append(conn)
-                    clients[conn] = addr
+            for sock_iterator in readable:
+                if sock_iterator is server_sock:
+                    sock, addr = server_sock.accept()
+                    sock.setblocking(False)
+                    sockets.append(sock)
+                    clients[sock] = Client(addr)
                     logger.info(f"Connected by {addr}")
                 else:
                     data = sock.recv(4096)
                     if data:
                         try:
                             logger.info("🟠 Got message")
+                            clients[sock].seen()
                             msg: messages.Message = pickle.loads(data)
                             if isinstance(msg, messages.Hello):
                                 logger.info(f"Received hello from: {msg.client_name}")
-                                # TODO: Store client name somewhere
+                                clients[sock].set_client_name(msg.client_name)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.ShelfState):
                                 logger.info(f"Received shelf state")
@@ -92,9 +124,29 @@ def filament_backend():
                                 logger.info(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
                                 shelf.set_esp32_connected(msg.is_beating)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
+                            elif isinstance(msg, messages.TestPush):
+                                if "--test" in sys.argv:
+                                    logger.info(f"Received Test push")
+                                    sock.sendall(pickle.dumps(messages.BackendResponse()))
+                                    time.sleep(1)
+                                    sock.sendall(pickle.dumps(messages.TestPush()))
+                                else:
+                                    sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
+                            elif isinstance(msg, messages.TestQuit):
+                                if "--test" in sys.argv:
+                                    logger.info(f"Received Test quit")
+                                    sock.sendall(pickle.dumps(messages.BackendResponse()))
+                                    for sock in clients:
+                                        logger.info(f"Sending quit to {clients[sock].client_name}")
+                                        sock.sendall(pickle.dumps(messages.TestQuit()))
+                                        sock.close()
+                                    server_sock.close()
+                                    sys.exit()
+                                else:
+                                    sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
                             else:
                                 logger.error(f"🔴 Received unknown message: {msg}")
-                                sock.sendall(pickle.dumps(messages.BackendResponse("Unnown message type")))
+                                sock.sendall(pickle.dumps(messages.BackendResponse("Unknown message type")))
                         except Exception as e:
                             logger.error(f"🔴 Error unpickling data: {e}", exc_info=e)
                             sock.sendall(pickle.dumps(messages.BackendResponse("Protocol error")))
@@ -103,6 +155,7 @@ def filament_backend():
                         sockets.remove(sock)
                         sock.close()
                         del clients[sock]
+                        logger.info(clients)
 
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 

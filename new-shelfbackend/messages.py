@@ -48,7 +48,7 @@ class Login(Message):
     def __repr__(self) -> str:
         return super().__repr__() + f"(username={self.username}, password=****)"
 
-class ShelfState(Message):
+class ShelfState(BackendResponse):
     """The ShelfState message sent from server to client to convey the current state of the shelf."""
     def __init__(self, shelf: FilamentShelf|None = None):
         super().__init__()
@@ -170,3 +170,19 @@ class TagReaderHeartbeat(Message):
 
     def __repr__(self) -> str:
         return f"(Heart is {'beating' if self._is_beating else 'not beating'})"
+
+
+"""Messages used for testing below"""
+
+class TestPush(Message):
+    """A test message that will cause the server to push a message to the client"""
+
+    def __init__(self):
+        super().__init__()
+
+class TestQuit(Message):
+    """A test message that will cause the server send the TestQuit messages to all connected clients and then quit"""
+
+    def __init__(self):
+        super().__init__()
+
