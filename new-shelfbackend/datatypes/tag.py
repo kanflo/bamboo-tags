@@ -1,5 +1,11 @@
 """
-A representation of a Bambotags RFID tag
+A representation of a Bambootags RFID tag. Or, the payload of such a tag.
+
+The format of a tag is as follows:
+
+"FLMNT/<tag version>/<owner name>/<owner roll id>/<manufacturer>/<filament type>/<fancy color name>/<rgba color>/<temperature>/<bed temperature>/<hash>/END/"
+
+The FLMNT and END markers and CRC are not represented here, they are handled by the tag reader firmware.
 """
 
 from enum import Enum
@@ -36,7 +42,7 @@ class Tag:
         self._parse_tag_data()
 
     def _parse_tag_data(self):
-        if self._data is None:
+        if self._data is None or self._data == "":
             self._version: str = "v1"
             self._owner = None
             self._owner_serial: str = ""

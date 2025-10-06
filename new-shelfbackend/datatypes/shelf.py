@@ -99,7 +99,7 @@ class FilamentShelf:
 
     def __repr__(self) -> str:
         s = ""
-        s += f"Printer: {self._printer_name} ({'online' if self._printer_is_connected else 'offline'}, {self._status})\n"
+        s += f"Printer: {self._printer_name} ({'online' if self._printer_is_connected else 'offline'}, printing:{self._status})\n"
         s += f"Tag reader online: {'yes' if self._esp32_connected else 'no'}\n"
         s += f"Last update: {self._last_update}\n"
         for slot in self._slots:

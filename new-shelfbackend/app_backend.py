@@ -58,7 +58,17 @@ def filament_backend():
     """Main function to run the filament backend."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_sock:
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        server_sock.bind((BACKEND_ADDRESS, BACKEND_PORT))
+        start_time: float = time.time()
+        while time.time() - start_time < 5:
+            try:
+                server_sock.bind((BACKEND_ADDRESS, BACKEND_PORT))
+                break
+            except OSError as e:
+                logger.warning(f"Port {BACKEND_PORT} is in use, retrying in 1 second...")
+                time.sleep(1)
+        else:
+            logger.error(f"Could not bind to port {BACKEND_PORT}, exiting")
+            sys.exit(1)
         server_sock.listen()
         server_sock.setblocking(False)
         logger.info(f"Server listening on {BACKEND_ADDRESS}:{BACKEND_PORT}")
@@ -109,12 +119,12 @@ def filament_backend():
                                 shelf.set_printer_connected(True)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagFound):
-                                logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag_data} (uid: {msg.uid})")
-                                shelf.set_slot_tag(msg.slot_index, Tag(TagState.SYNCING, msg.tag_data, msg.uid))
+                                logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
+                                shelf.set_slot_tag(msg.slot_index, msg.tag)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.UnformattedTagFound):
                                 logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.uid})")
-                                shelf.set_slot_tag(msg.slot_index, Tag(TagState.INVALID, None, msg.uid))
+                                shelf.set_slot_tag(msg.slot_index, Tag(TagState.INVALID, "", msg.uid))
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagRemoved):
                                 logger.info(f"Tag removed from slot {msg.slot_index}")
