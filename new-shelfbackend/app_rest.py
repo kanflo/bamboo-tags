@@ -8,10 +8,9 @@ import requests
 from flask import Flask, request
 
 from client import ShelfClient
+from datatypes.tag import Tag
 import messages
 
-
-#from tag import Tag, TagState
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +38,20 @@ def get_my_ip() -> str:
 
 
 def send_shelf_init():
+    """Send the /init command to the tag reader to initialize it and let it know where this REST API runs."""
     logger.info("Sending shelf init to tag reader")
-    r = requests.get(f"http://bambootags.local:8000/init?server={get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
+    try:
+        r = requests.get(f"http://bambootags.local:8000/init?server={get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
+    except requests.exceptions.ConnectionError as e:
+        logger.error(f"Failed to connect to tag reader: {str(e)}")
+        return
+    if r.status_code != 200:
+        logger.error(f"Failed to initialize tag reader, status code: {r.status_code}")
 
 
-def heartbeat_check():
+def heartbeat_check_thread():
+    """A thread that checks if the heartbeat from the tag reader has been received recently.
+    If not, it calls the /init endpoint again to reinitialize the connection."""
     global last_heartbeat
     logger.info("Starting heartbeat check thread")
     send_shelf_init()
@@ -54,6 +62,9 @@ def heartbeat_check():
             logger.warning("No heartbeat received from tag reader")
             try:
                 send_shelf_init()
+                if not shelf_client.is_connected():
+                    logger.warning("Not connected to backend, trying to reconnect")
+                    shelf_client.connect()
                 if not shelf_client.send_request(messages.TagReaderHeartbeat(False)):
                     logger.error("Failed to send TagReaderHeartbeat message to backend")
             except Exception as e:
@@ -62,6 +73,7 @@ def heartbeat_check():
 
 @app.route("/heartbeat")
 def rest_heartbeat():
+    """Receive heartbeat from the tag reader and publish the heart beat to the backend."""
     global last_heartbeat
     last_heartbeat = time.time()
     if not shelf_client.send_request(messages.TagReaderHeartbeat(True)):
@@ -71,9 +83,12 @@ def rest_heartbeat():
 
 @app.route("/tagfound")
 def rest_tagfound():
+    """Receive tag found from the tag reader and publish the tag to the backend."""
     try:
-        logger.info(f"Found tag, args:{request.args}")
-        slot_number: int = int(request.args.get("slot")) # pyright: ignore[reportUnknownVariableType]
+        slot: str|None = request.args.get("slot")
+        if slot is None:
+            return "NOK"
+        slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         tag_data: str = request.args.get("tag") # type: ignore
         uid: str = request.args.get("uid").replace(" ", "") # type: ignore
@@ -88,12 +103,15 @@ def rest_tagfound():
 
 @app.route("/tagremoved")
 def rest_tag_removed():
+    """Receive tag removed from the tag reader and publish the tag removal to the backend."""
     try:
-        global filament_shelf
-        slot_number: int = int(request.args.get("slot")) # type: ignore
+        slot: str|None = request.args.get("slot")
+        if slot is None:
+            return "NOK"
+        slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         logger.info(f"Tag removed, slot:{slot_index}")
-        if not shelf_client.send_request(messages.TagRemoved(slot_index)):
+        if not shelf_client.send_request(messages.TagRemoved(slot_index)): # type: ignore
             logger.error("Failed to send TagRemoved message to backend")
             return "NOK"
     except Exception as e:
@@ -103,13 +121,16 @@ def rest_tag_removed():
 
 @app.route("/unformattedtagfound")
 def rest_unformattedtagfound():
+    """Receive unformatted tag found from the tag reader and publish the tag to the backend."""
     try:
-        global filament_shelf
-        slot_number: int = int(request.args.get("slot")) # type: ignore
+        slot: str|None = request.args.get("slot")
+        if slot is None:
+            return "NOK"
+        slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         uid: str = request.args.get("uid") # type: ignore
         logger.info(f"Unformatted tag, slot:{slot_index}")
-        if not shelf_client.send_request(messages.UnformattedTagFound(slot_index, uid)): # pyright: ignore[reportUnknownArgumentType]
+        if not shelf_client.send_request(messages.UnformattedTagFound(slot_index, Tag(uid))): # pyright: ignore[reportUnknownArgumentType]
             logger.error("Failed to send UnformattedTagFound message to backend")
             return "NOK"
     except Exception as e:
@@ -119,20 +140,21 @@ def rest_unformattedtagfound():
 
 
 if __name__ == '__main__':
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
-    logging.info("🔵 Starting Filament Shelf REST App")
-
     parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
-    parser.add_argument("-d", "--debug", help="Run in debug mode", action="store_true")
+    parser.add_argument("-d", "--debug", help="Run in debug mode, Flask will make the app restart if changed", action="store_true")
     args = parser.parse_args()
-    level = logging.DEBUG if args.verbose else logging.WARNING
+    level = logging.DEBUG if args.verbose else logging.INFO
 
-    heartbeat_thread = threading.Thread(target=heartbeat_check, daemon=True)
-    heartbeat_thread.start()
+    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    logging.info("🔵 Starting Filament Shelf REST App")
 
     while not shelf_client.connect():
         logger.warning("Failed to connect to backend, retrying in 5 seconds")
         time.sleep(5)
+    logger.info("Connected to backend")
+
+    heartbeat_thread = threading.Thread(target=heartbeat_check_thread, daemon=True)
+    heartbeat_thread.start()
 
     app.run(host = '0.0.0.0', port = FILAMENT_BACKEND_PORT, debug = args.debug)
