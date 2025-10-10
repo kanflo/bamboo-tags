@@ -16,7 +16,7 @@ from typing import Any
 
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
-from datatypes.tag import Tag, TagState
+from datatypes.tag import Tag
 
 from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
 
@@ -52,6 +52,8 @@ class Client:
     def set_client_name(self, client_name: str):
         self._client_name = client_name
 
+    def __repr__(self) -> str:
+        return f"Client({self._client_name}, {self._addr}, last seen: {time.ctime(self._last_seen)})"
 
 
 def filament_backend():
@@ -86,7 +88,19 @@ def filament_backend():
                     clients[sock] = Client(addr)
                     logger.info(f"Connected by {addr}")
                 else:
-                    data = sock.recv(4096)
+                    sock = sock_iterator
+                    try:
+                        print(sock)
+                        data = sock.recv(4096)
+                    except Exception as e:
+                        logger.error(f"Got {e} on recv, closing socket for client {clients[sock]}")
+                        logger.info(f"Disconnected {clients[sock]}")
+                        del clients[sock]
+                        for client in clients:
+                            logger.info(client)
+                        sockets.remove(sock)
+                        sock.close()
+                        continue
                     if data:
                         try:
                             logger.info("🟠 Got message")
@@ -124,7 +138,7 @@ def filament_backend():
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.UnformattedTagFound):
                                 logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.uid})")
-                                shelf.set_slot_tag(msg.slot_index, Tag(TagState.INVALID, "", msg.uid))
+                                shelf.set_slot_tag(msg.slot_index, Tag(msg.uid))
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagRemoved):
                                 logger.info(f"Tag removed from slot {msg.slot_index}")
