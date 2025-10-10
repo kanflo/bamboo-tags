@@ -93,7 +93,7 @@ def rest_tagfound():
         tag_data: str = request.args.get("tag") # type: ignore
         uid: str = request.args.get("uid").replace(" ", "") # type: ignore
         logger.info(f"Found tag, slot:{slot_index} data:{tag_data} uid:{uid}")
-        if not shelf_client.send_request(messages.TagFound(slot_index, tag_data, uid)): # type: ignore
+        if not shelf_client.send_request(messages.TagFound(slot_index, Tag(uid, tag_data))): # type: ignore
             logger.error("Failed to send TagFound message to backend")
             return "NOK"
     except Exception as e:
