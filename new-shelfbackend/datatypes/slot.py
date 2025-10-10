@@ -5,7 +5,7 @@ A slot in a filament shelf
 import logging
 
 from datatypes.amsslot import AMSSlot
-from datatypes.tag import Tag, TagState
+from datatypes.tag import Tag
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +25,9 @@ class Slot:
     #_ams_color: str|None = None
 
     def __init__(self, slot_index: int):
-        self._slot_index = slot_index
+        self._slot_index = slot_index  # Slot index (0..3)
         self._tag: Tag|None = None
-        self._is_syncing = False
+        self._is_syncing: bool = False
         self._ams_data: AMSSlot|None = None
 
     def __repr__(self) -> str:
@@ -40,19 +40,42 @@ class Slot:
     def set_tag(self, tag: Tag):
         """Set the tag in this slot."""
         self._tag = tag
+        self._is_syncing = True
         logger.info(f"Slot {self._slot_index} set tag: {tag}")
 
     def clear_tag(self):
         """Clear the tag in this slot."""
         self._tag = None
+        self._is_syncing = False
         logger.info(f"Slot {self._slot_index} clear tag")
+
+    @property
+    def tag(self) -> Tag|None:
+        """Get the tag in this slot."""
+        return self._tag
+
+    @property
+    def is_syncing(self) -> bool:
+        return self._is_syncing
+
+    @is_syncing.setter
+    def is_syncing(self, is_syncing: bool):
+        self._is_syncing = is_syncing
+
+    @property
+    def ams_data(self) -> AMSSlot|None:
+        return self._ams_data
+
+    @ams_data.setter
+    def ams_data(self, ams_data: AMSSlot|None):
+        self._ams_data = ams_data
 
     #def update_tag(self, tag: Tag):
     #    self._tag.copy(tag)
     #    logger.info(f"Slot {self._slot_index} updated, {tag}")
 
-    #def tag_present(self) -> bool:
-    #    return self._tag.is_present
+    def tag_present(self) -> bool:
+        return self._tag is not None and self._tag.is_valid
 
     #def tag_valid(self) -> bool:
     #    return self._tag.is_valid
@@ -79,6 +102,7 @@ class Slot:
         """Callback use when receiving printer updates for this slot"""
         logger.info(f"Slot {self._slot_index} AMS: {ams_data}")
         self._ams_data = ams_data
+        self._is_syncing = True
         # TODO: Check sync state
 
     #@property

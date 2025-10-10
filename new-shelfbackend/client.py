@@ -30,7 +30,7 @@ class ShelfClient:
         return self._client_name
 
     @property
-    def socket(self) -> socket.socket:
+    def socket(self) -> socket.socket|None:
         return self._socket
 
     def _exchange(self, message: messages.Message) -> messages.Message|None:
@@ -52,10 +52,11 @@ class ShelfClient:
                 self.connect()
             except Exception as e:
                 logger.error(f"Error during message exchange: {e}", exc_info=e)
-                return None
+                continue
+            logger.info("Retrying message exchange...")
         return None
 
-    def connect(self, timeout: float = 2.0) -> bool:
+    def connect(self, timeout: float = 2.0, log_errors: bool = True) -> bool:
         """Connect to the server and send a Hello message."""
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -69,7 +70,8 @@ class ShelfClient:
             logger.info(f"Connected to server, received response: {response}")
             return True
         except (ConnectionError, socket.timeout) as e:
-            logger.info(f"Connection error: {e}")
+            if log_errors:
+                logger.info(f"Connection error: {e}")
             self._socket = None
             return False
 

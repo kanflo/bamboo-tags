@@ -138,21 +138,21 @@ class TagRemoved(Message):
 
 class UnformattedTagFound(Message):
     """Message indicating that an unformatted tag has been found in a slot."""
-    def __init__(self, slot_index: int, uid: str):
+    def __init__(self, slot_index: int, tag: Tag):
         super().__init__()
         self._slot_index = slot_index # Slot index starts from 0
-        self._uid = uid
+        self._tag: Tag = tag
 
     @property
     def slot_index(self) -> int:
         return self._slot_index
 
     @property
-    def uid(self) -> str:
-        return self._uid
+    def tag(self) -> Tag:
+        return self._tag
 
     def __repr__(self) -> str:
-        return f"(slot_index={self.slot_index}, uid={self.uid})"
+        return f"(slot_index={self.slot_index}, tag={self._tag})"
 
 class TagReaderHeartbeat(Message):
     """Heartbeat message to let the backend the RESP API is connected to the tag reader."""

@@ -2,7 +2,7 @@
 class AMSSlot():
     """A single AMS slot in the connected printer."""
     def __init__(self, tray_id: int, tray_loaded: bool, filament_type_code: str, filament_type: str, filament_name: str, filament_color: str):
-        self._tray_id: int = tray_id
+        self._tray_id: int = tray_id  # Tray ID (0..3)
         self._tray_loaded: bool = tray_loaded
         self._filament_type_code: str = filament_type_code
         self._filament_type: str = filament_type

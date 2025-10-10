@@ -7,7 +7,7 @@ import logging
 from typing import Dict, Any, Type
 
 from datatypes.amsslot import AMSSlot
-from datatypes.tag import Tag, TagState
+from datatypes.tag import Tag
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,7 @@ class FilamentShelf:
     def ams_update(self, ams_data: AMSSlot):
         """Update the shelf with data from the AMS."""
         self._slots[ams_data.tray_id].ams_update(ams_data)
+        self.check_sync_state(ams_data.tray_id)
         self.refresh()
 
     def refresh(self):
@@ -89,6 +90,7 @@ class FilamentShelf:
         """Set the tag in the given slot."""
         assert slot_index < len(self._slots)
         self._slots[slot_index].set_tag(tag)
+        self.check_sync_state(slot_index)
         self.refresh()
 
     def clear_slot_tag(self, slot_index: int):
@@ -96,6 +98,51 @@ class FilamentShelf:
         assert slot_index < len(self._slots)
         self._slots[slot_index].clear_tag()
         self.refresh()
+
+    def check_sync_state(self, slot_index: int):
+        """Set the sync state of the given slot based on available AMS and tag data.
+        The data being compared are the filament color and type code.
+        If they do not match, the slot is marked as syncing.
+        Additionally, if there is a tag but no AMS data, the slot is marked as syncing."""
+        slot: Slot = self._slots[slot_index]
+        tag: Tag|None = slot.tag
+        ams_data: AMSSlot|None = slot.ams_data
+
+        if ams_data is None and tag is not None:
+            # Tag present but no AMS data
+            logger.info(f"Slot {slot_index} has no AMS data, syncing")
+            slot.is_syncing = True
+            return
+        elif tag is None:
+            # No tag present
+            logger.info(f"Slot {slot_index} has no tag, not syncing")
+            slot.is_syncing = False
+            return
+        # Tag and AMS data present, check if they match
+        elif not tag.is_valid:
+            logger.info(f"Slot {slot_index} has no valid tag, not syncing")
+            # Tag present but not valid
+            slot.is_syncing = False
+            return
+
+        temp_tag_color: str = tag.color_code
+        if len(temp_tag_color) != len(ams_data.filament_color):
+            # Strip alpha channel if present
+            temp_tag_color = temp_tag_color[0:len(ams_data.filament_color)]
+        temp_tag_color = temp_tag_color.lower()
+        temp_ams_color = ams_data.filament_color.lower()
+
+        if temp_tag_color != temp_ams_color:
+            logger.info(f"Slot {slot_index} has mismatch in colors {temp_tag_color} vs {temp_ams_color}")
+            slot.is_syncing = True
+            return
+        elif tag.type_code != ams_data.filament_type_code:
+            logger.info(f"Slot {slot_index} has mismatch in type code {tag.type_code} vs {ams_data.filament_type_code}")
+            slot.is_syncing = True
+            return
+        logger.info(f"Slot {slot_index} no longer syncing")
+        slot.is_syncing = False
+
 
     def __repr__(self) -> str:
         s = ""

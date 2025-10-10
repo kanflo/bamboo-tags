@@ -15,19 +15,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-class TagState(Enum):
-    """Describes the state of a tag. If > 1 the tag is present"""
-    NOT_PRESENT = 1
-    INVALID = 2
-    SYNCING = 3
-    SYNCED = 4
-    ERROR = 5  # TODO: Handle in GUI
-
-
 class Tag:
-    _state: TagState
-    _data: str|None
-    _uid: str|None
+    _uid: str  # UID of the tag, as read from the RFID chip. Always present.
+    _data: str|None  # The raw data from the tag or None if the tag is invalid
     _filament_desc: str
     _color_name: str
     _color_code: str
@@ -35,14 +25,14 @@ class Tag:
     _maker: str
     _owner: str|None
 
-    def __init__(self, state: TagState = TagState.NOT_PRESENT, data: str|None = None, uid: str|None = None):
-        self._state = state
+    def __init__(self, uid: str, data: str|None = None):
         self._data = data
         self._uid = uid
         self._parse_tag_data()
 
     def _parse_tag_data(self):
-        if self._data is None or self._data == "":
+        if self._data is None:
+            return
             self._version: str = "v1"
             self._owner = None
             self._owner_serial: str = ""
@@ -85,32 +75,10 @@ class Tag:
         # v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50
         tag_data: str = f"{self._version}/{self._owner}/{self._owner_serial}/{self._maker}/{self._type_code}/{self._color_name}/{self._color_code}/{self._print_temp}/{self._bed_temp}"
         self._data = tag_data
-        self._state = TagState.SYNCING
 
     @property
     def is_valid(self) -> bool:
-        return self._state.value > TagState.INVALID.value
-
-    @property
-    def is_present(self) -> bool:
-        return self._state != TagState.NOT_PRESENT
-
-    @property
-    def is_synced(self) -> bool:
-        return self._state == TagState.SYNCED
-
-    @property
-    def state(self) -> TagState:
-        return self._state
-
-    @state.setter
-    def state(self, state: TagState):
-        logger.info(f"Setting state of tag {self} to {state}")
-        self._state = state
-        if self._state in (TagState.NOT_PRESENT, TagState.INVALID):
-            # If tag is set to not present or invalid, make sure we don't leave any data dangling around
-            self._data = None
-            self._parse_tag_data()
+        return self._data is not None
 
     @property
     def data(self) -> str|None:
@@ -190,11 +158,9 @@ class Tag:
         self._update()
 
     def copy(self, tag: "Tag"):
-        self.state = tag.state
         self._data = tag._data
-        self.uid = tag.uid
+        self._uid = tag._uid
         self._parse_tag_data()
 
     def __repr__(self) -> str:
-        #assert False
-        return f"state:{self._state} data:{self._data} uid:{self._uid}"
+        return f"data:{self._data} uid:{self._uid}"
