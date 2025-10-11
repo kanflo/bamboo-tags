@@ -1,3 +1,7 @@
+"""
+The printer application for the filament shelf, listening to MQTT and sending updates to the backend.
+"""
+
 import time
 import logging
 import asyncio

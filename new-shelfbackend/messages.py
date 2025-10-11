@@ -19,17 +19,23 @@ class BackendResponse(Message):
         return self._status
 
 class Hello(Message):
-    """The Hello message sent from client to server to identify itself."""
-    def __init__(self, client_name: str):
+    """The Hello message sent from client to server to identify itself.
+    The `push_updates` parameter will cause the backend to push an update message when there has been an update"""
+    def __init__(self, client_name: str, push_updates: bool = False):
         super().__init__()
-        self._client_name = client_name
+        self._client_name: str = client_name
+        self._push_updates: bool = push_updates
 
     @property
     def client_name(self) -> str:
         return self._client_name
 
+    @property
+    def push_updates(self) -> bool:
+        return self._push_updates
+
     def __repr__(self) -> str:
-        return super().__repr__() + f"(client_name={self.client_name})"
+        return super().__repr__() + f"(client_name={self.client_name}, push_updates={self.push_updates})"
 
 class Login(Message):
     """The Login message sent from client to server to authenticate."""
@@ -166,6 +172,12 @@ class TagReaderHeartbeat(Message):
 
     def __repr__(self) -> str:
         return f"(Heart is {'beating' if self._is_beating else 'not beating'})"
+
+class ShelfUpdated(Message):
+    """A message sent to the clients when the shelf has been updated"""
+
+    def __init__(self):
+        super().__init__()
 
 
 """Messages used for testing below"""

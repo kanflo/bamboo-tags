@@ -33,8 +33,9 @@ class Client:
         self._addr: tuple[str, int] = addr
         self._client_name: str = client_name
         self._last_seen: float = time.time()
+        self._push_requested: bool = False
 
-    def seen(self):
+    def was_seen(self):
         self._last_seen = time.time()
 
     @property
@@ -45,12 +46,21 @@ class Client:
     def client_name(self) -> str:
         return self._client_name
 
+    @client_name.setter
+    def client_name(self, client_name: str):
+        self._client_name = client_name
+
     @property
     def last_seen(self) -> float:
         return self._last_seen
 
-    def set_client_name(self, client_name: str):
-        self._client_name = client_name
+    @property
+    def push_requested(self) -> bool:
+        return self._push_requested
+
+    @push_requested.setter
+    def push_requested(self, push_requested: bool):
+        self._push_requested = push_requested
 
     def __repr__(self) -> str:
         return f"Client({self._client_name}, {self._addr}, last seen: {time.ctime(self._last_seen)})"
@@ -78,6 +88,8 @@ def filament_backend():
         sockets: list[socket.socket] = [server_sock]
         clients: dict[socket.socket, Client] = {}
 
+        last_update: float = 0
+
         while True:
             readable, _, _ = select.select(sockets, [], [])
             for sock_iterator in readable:
@@ -104,11 +116,12 @@ def filament_backend():
                     if data:
                         try:
                             logger.info("🟠 Got message")
-                            clients[sock].seen()
+                            clients[sock].was_seen()
                             msg: messages.Message = pickle.loads(data)
                             if isinstance(msg, messages.Hello):
-                                logger.info(f"Received hello from: {msg.client_name}")
-                                clients[sock].set_client_name(msg.client_name)
+                                logger.info(f"Received hello from: {msg.client_name}{' (push updates)' if msg.push_updates else ''}")
+                                clients[sock].client_name = msg.client_name
+                                clients[sock].push_requested = msg.push_updates
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.ShelfState):
                                 logger.info(f"Received shelf state")
@@ -153,7 +166,10 @@ def filament_backend():
                                     logger.info(f"Received Test push")
                                     sock.sendall(pickle.dumps(messages.BackendResponse()))
                                     time.sleep(1)
-                                    sock.sendall(pickle.dumps(messages.TestPush()))
+                                    for s in clients:
+                                        if clients[s].push_requested:
+                                            logger.info(f"Sending test push to {clients[s].client_name}")
+                                            s.sendall(pickle.dumps(messages.TestPush()))
                                 else:
                                     sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
                             elif isinstance(msg, messages.TestQuit):
@@ -174,6 +190,15 @@ def filament_backend():
                         except Exception as e:
                             logger.error(f"🔴 Error unpickling data: {e}", exc_info=e)
                             sock.sendall(pickle.dumps(messages.BackendResponse("Protocol error")))
+
+                        # Check if we should inform clients with updated shelf state
+                        if shelf.last_update > last_update:
+                            last_update = shelf.last_update
+                            for s in clients:
+                                if clients[s].push_requested:
+                                    logger.info(f"Informing {clients[s].client_name} of shelf update")
+                                    s.sendall(pickle.dumps(messages.ShelfUpdated()))
+
                     else:
                         logger.info(f"Disconnected {clients[sock]}")
                         sockets.remove(sock)
@@ -184,7 +209,8 @@ def filament_backend():
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 
 if __name__ == "__main__":
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
+    level = logging.DEBUG if "-v" in sys.argv else logging.INFO
+    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
     logging.info("🔵 Starting Filament Backend App")
 
     filament_backend()

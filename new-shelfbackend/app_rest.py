@@ -88,12 +88,16 @@ def rest_tagfound():
         slot: str|None = request.args.get("slot")
         if slot is None:
             return "NOK"
+        uid: str|None = request.args.get("uid")
+        if uid is None:
+            return "NOK"
+        tag_data: str|None = request.args.get("tag")
+        if tag_data is None:
+            return "NOK"
         slot_number: int = int(slot)
         slot_index: int = slot_number - 1
-        tag_data: str = request.args.get("tag") # type: ignore
-        uid: str = request.args.get("uid").replace(" ", "") # type: ignore
         logger.info(f"Found tag, slot:{slot_index} data:{tag_data} uid:{uid}")
-        if not shelf_client.send_request(messages.TagFound(slot_index, Tag(uid, tag_data))): # type: ignore
+        if not shelf_client.send_request(messages.TagFound(slot_index, Tag(uid, tag_data))):
             logger.error("Failed to send TagFound message to backend")
             return "NOK"
     except Exception as e:
@@ -111,7 +115,7 @@ def rest_tag_removed():
         slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         logger.info(f"Tag removed, slot:{slot_index}")
-        if not shelf_client.send_request(messages.TagRemoved(slot_index)): # type: ignore
+        if not shelf_client.send_request(messages.TagRemoved(slot_index)):
             logger.error("Failed to send TagRemoved message to backend")
             return "NOK"
     except Exception as e:
@@ -126,11 +130,13 @@ def rest_unformattedtagfound():
         slot: str|None = request.args.get("slot")
         if slot is None:
             return "NOK"
+        uid: str|None = request.args.get("uid")
+        if uid is None:
+            return "NOK"
         slot_number: int = int(slot)
         slot_index: int = slot_number - 1
-        uid: str = request.args.get("uid") # type: ignore
         logger.info(f"Unformatted tag, slot:{slot_index}")
-        if not shelf_client.send_request(messages.UnformattedTagFound(slot_index, Tag(uid))): # pyright: ignore[reportUnknownArgumentType]
+        if not shelf_client.send_request(messages.UnformattedTagFound(slot_index, Tag(uid))):
             logger.error("Failed to send UnformattedTagFound message to backend")
             return "NOK"
     except Exception as e:

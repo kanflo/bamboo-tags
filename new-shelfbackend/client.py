@@ -27,11 +27,24 @@ class ShelfClient:
 
     @property
     def client_name(self) -> str:
+        """Return name of client"""
         return self._client_name
 
     @property
     def socket(self) -> socket.socket|None:
+        """Return client socket"""
         return self._socket
+
+    def recv_message(self) -> messages.Message|None:
+        """Receive a message. Returns None in case of errors or timeout"""
+        if self._socket is None:
+            return None
+        try:
+            response_data = self._socket.recv(4096)
+            response_obj = pickle.loads(response_data)
+            return response_obj
+        except (TimeoutError, EOFError):
+            return None
 
     def _exchange(self, message: messages.Message) -> messages.Message|None:
         """Exchange a message with the server and return the response."""
@@ -43,9 +56,7 @@ class ShelfClient:
             try:
                 data = pickle.dumps(message)
                 self._socket.sendall(data)
-                response_data = self._socket.recv(4096)
-                response_obj = pickle.loads(response_data)
-                return response_obj
+                return self.recv_message()
             except BrokenPipeError as e:
                 logger.error(f"Broken pipe error during message exchange: {e}", exc_info=e)
                 time.sleep(2)
@@ -56,13 +67,13 @@ class ShelfClient:
             logger.info("Retrying message exchange...")
         return None
 
-    def connect(self, timeout: float = 2.0, log_errors: bool = True) -> bool:
+    def connect(self, timeout: float = 2.0, request_push: bool = False, log_errors: bool = True) -> bool:
         """Connect to the server and send a Hello message."""
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.settimeout(timeout)  # Set timeout in seconds
             self._socket.connect((self._host, self._port))
-            response = self._exchange(messages.Hello(self.client_name))
+            response = self._exchange(messages.Hello(self.client_name, push_updates=request_push))
             if response is None:
                 logger.error("🔴 No response from server after sending Hello")
                 self._socket = None

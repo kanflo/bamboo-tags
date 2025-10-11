@@ -1,13 +1,14 @@
 TODO
 ----
 
-[ ] PrinterAPP said "Printer online status changed to offline" but backend was not updated to this
+[ ] When starting, backend should tell shelf to push its state
 [ ] Wrong LED indication for unwritten tag
 
 
 
 Probably obsolete
 
+[ ] PrinterAPP said "Printer online status changed to offline" but backend was not updated to this
 [ ] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
 [ ] pymon does not kill all subprocesses (probably due to multiprocessing).
     Try using `pgrep -lP 144635` to kill anything unwanted.

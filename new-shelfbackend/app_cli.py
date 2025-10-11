@@ -71,7 +71,8 @@ def cmd_ams_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
     if args[1] in filaments:
         ams_data = filaments[args[1]]
         return c.send_request(messages.AMSUpdate(ams_data))
-    return None
+    print(f"Unknown filament {args[1]}")
+    return False
 
 
 def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
@@ -96,7 +97,8 @@ def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
     if args[1] in tags:
         cmd = tags[args[1]]
         return c.send_request(cmd)
-    return None
+    print(f"Unknown tag {args[1]}")
+    return False
 
 
 def cmd_help(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
