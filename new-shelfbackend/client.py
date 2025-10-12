@@ -24,6 +24,9 @@ class ShelfClient:
         self._host: str = host
         self._port: int = port
         self._socket: socket.socket|None = None
+        self._request_push: bool = False
+        self._timeout = 2.0
+
 
     @property
     def client_name(self) -> str:
@@ -43,7 +46,14 @@ class ShelfClient:
             response_data = self._socket.recv(4096)
             response_obj = pickle.loads(response_data)
             return response_obj
-        except (TimeoutError, EOFError):
+        except TimeoutError:
+            return None
+        except EOFError:
+            logger.error("Client was disconnected from backend, reconnecting")
+            self.disconnect()
+            while not self.connect(self._timeout, self._request_push, False):
+                time.sleep(1)
+            logger.error("Client reconnected to backend")
             return None
 
     def _exchange(self, message: messages.Message) -> messages.Message|None:
@@ -70,6 +80,9 @@ class ShelfClient:
     def connect(self, timeout: float = 2.0, request_push: bool = False, log_errors: bool = True) -> bool:
         """Connect to the server and send a Hello message."""
         try:
+            # Save the following in case we need to reconnect
+            self._request_push = request_push
+            self._timeout = timeout
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.settimeout(timeout)  # Set timeout in seconds
             self._socket.connect((self._host, self._port))
