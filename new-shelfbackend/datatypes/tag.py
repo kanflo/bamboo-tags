@@ -9,7 +9,7 @@ The FLMNT and END markers and CRC are not represented here, they are handled by 
 """
 
 from enum import Enum
-
+import json
 import logging
 
 logger = logging.getLogger(__name__)
@@ -18,11 +18,11 @@ logger = logging.getLogger(__name__)
 class Tag:
     _uid: str  # UID of the tag, as read from the RFID chip. Always present.
     _data: str|None  # The raw data from the tag or None if the tag is invalid
-    _filament_desc: str
-    _color_name: str
-    _color_code: str
-    _type_code: str
-    _maker: str
+    _filament_description: str = ""
+    _color_name: str = ""
+    _color_code: str = ""
+    _type_code: str = ""
+    _maker: str = ""
     _owner: str|None
 
     def __init__(self, uid: str, data: str|None = None):
@@ -60,14 +60,19 @@ class Tag:
             self._print_temp = parts[7]
             self._bed_temp = parts[8]
             # TODO: Handle this
-            #filaments = read_filaments()
-            #filament = filaments[self._type_code]
-            ## If the filament is labeled as "Generic Something" but the user has entered the maker
-            ## of the filament into the tag, display the maker name.
-            #if "Generic" in filament and len(self._maker) > 0:
-            #    self._filament_desc = f"{self._maker} {filament.replace('Generic ', '')}"
-            #else:
-            #    self._filament_desc = filament
+            filaments: dict[str, str]
+            with open("filaments.json") as f:
+                filaments = json.load(f)
+            if self._type_code not in filaments:
+                self._filament_description = self._type_code
+                return
+            filament = filaments[self._type_code]
+            # If the filament is labeled as "Generic Something" but the user has entered the maker
+            # of the filament into the tag, display the maker name.
+            if "Generic" in filament and len(self._maker) > 0:
+                self._filament_description = f"{self._maker} {filament.replace('Generic ', '')}"
+            else:
+                self._filament_description = filament
 
     def _update(self):
         """Update filament data, See esp32-tags/main/tag.h for a description of the format
@@ -99,8 +104,8 @@ class Tag:
         self._uid = uid
 
     @property
-    def descr(self) -> str:
-        return self._filament_desc
+    def filament_description(self) -> str:
+        return self._filament_description
 
     @property
     def type_code(self) -> str:

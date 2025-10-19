@@ -75,22 +75,28 @@ class Slot:
     #    logger.info(f"Slot {self._slot_index} updated, {tag}")
 
     def tag_present(self) -> bool:
-        return self._tag is not None and self._tag.is_valid
+        return self._tag is not None # and self._tag.is_valid
 
-    #def tag_valid(self) -> bool:
-    #    return self._tag.is_valid
+    def tag_valid(self) -> bool:
+        return self._tag is not None and self._tag.is_valid
 
     #def is_synced(self) -> bool:
     #    return self._tag.is_synced
 
-    #def get_color_code(self) -> str:
-    #    return self._tag.color_code
+    def get_color_code(self) -> str:
+        if self._tag is not None:
+            return self._tag.color_code
+        return ""
 
-    #def get_color_name(self) -> str:
-    #    return self._tag.color_name
+    def get_color_name(self) -> str:
+        if self._tag is not None:
+            return self._tag.color_name
+        return ""
 
-    #def get_filament_descr(self) -> str:
-    #    return self._tag.descr
+    def get_filament_description(self) -> str:
+        if self._tag is not None:
+            return self._tag.filament_description
+        return ""
 
     #def get_tag_data(self) -> str|None:
     #    return self._tag.data

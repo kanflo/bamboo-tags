@@ -197,7 +197,7 @@ def filament_backend():
                             for s in clients:
                                 if clients[s].push_requested:
                                     logger.info(f"Informing {clients[s].client_name} of shelf update")
-                                    s.sendall(pickle.dumps(messages.ShelfUpdated()))
+                                    s.sendall(pickle.dumps(messages.ShelfUpdated(shelf.last_update)))
 
                     else:
                         logger.info(f"Disconnected {clients[sock]}")

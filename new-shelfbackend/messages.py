@@ -174,10 +174,18 @@ class TagReaderHeartbeat(Message):
         return f"(Heart is {'beating' if self._is_beating else 'not beating'})"
 
 class ShelfUpdated(Message):
-    """A message sent to the clients when the shelf has been updated"""
+    """A message sent to the clients when the shelf has been updated containing the current shelf update time"""
 
-    def __init__(self):
+    def __init__(self, timestamp: float):
         super().__init__()
+        self._timestamp: float = timestamp
+
+    @property
+    def timestamp(self) -> float:
+        return self._timestamp
+
+    def __repr__(self) -> str:
+        return f"Shelf updated {self._timestamp}"
 
 
 """Messages used for testing below"""
