@@ -8,7 +8,6 @@ The format of a tag is as follows:
 The FLMNT and END markers and CRC are not represented here, they are handled by the tag reader firmware.
 """
 
-from enum import Enum
 import json
 import logging
 

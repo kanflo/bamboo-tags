@@ -2,16 +2,13 @@
 The backend part of the shelf that keeps the state of the shelf and the printer.
 """
 import time
-import random
 import logging
-from typing import Dict, Any, Type
-
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
+from datatypes.slot import Slot
 
 logger = logging.getLogger(__name__)
 
-from datatypes.slot import Slot
 
 class FilamentShelf:
     """The entire filament shelf with multiple slots."""

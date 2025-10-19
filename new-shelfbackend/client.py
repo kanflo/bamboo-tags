@@ -2,7 +2,6 @@
 
 import socket
 import time
-import os
 import pickle
 import logging
 
@@ -26,7 +25,6 @@ class ShelfClient:
         self._socket: socket.socket|None = None
         self._request_push: bool = False
         self._timeout = 2.0
-
 
     @property
     def client_name(self) -> str:

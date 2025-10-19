@@ -3,28 +3,17 @@
 """The filament shelf frontend webb app."""
 
 
-from enum import Enum
 import logging
 from remi.gui import *
-from remi import start, App, gui
-import requests
-import socket
+from remi import start, App, gui # pyright: ignore[reportUnknownVariableType]
 import sys
-#import multiprocessing
-import multiprocessing as mp
 import time
 import json
-from typing import Any
-from config import config
-import datetime
-import client
-# from remiapp.tagdialog import TagDialog
 import remiapp.widgets as remiwidgets
 from remiapp.slotui import SlotUI
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
-
 from client import ShelfClient
 
 SLOT_COUNT = 4
