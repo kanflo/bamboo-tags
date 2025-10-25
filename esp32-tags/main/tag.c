@@ -225,7 +225,7 @@ void tag_set_picc(uint32_t index, rc522_picc_t *picc)
 }
 
 /**
- * @brief Clear PICC, used when the tag disapperars
+ * @brief Clear PICC, used when the tag disappears
  *
  * @param tag The tag
  */

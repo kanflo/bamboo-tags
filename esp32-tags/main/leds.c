@@ -169,7 +169,7 @@ static void led_task(void *arg)
             delay_ms(LED_DELAY);
         } else {
             switch(led_global_state) {
-                case led_global_state_wifi_conncting:
+                case led_global_state_wifi_connecting:
                     led_wifi_connect_flash();
                     break;
                 case led_global_state_wifi_provisioning:

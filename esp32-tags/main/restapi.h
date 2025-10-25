@@ -19,11 +19,11 @@
 #include <stdio.h>
 #include <stdint.h>
 
-/* These are endpoints the device can call on the shelf */
+/* These are endpoints the device can call on the backend */
 void restapi_init(void);
-bool restapi_tag_found(uint16_t tag_number);
-bool restapi_unformatted_tag_found(uint16_t tag_number);
-bool restapi_tag_removed(uint16_t tag_number);
-bool restapi_reboot(void);
+bool backend_tag_found(uint16_t tag_number);
+bool backend_unformatted_tag_found(uint16_t tag_number);
+bool backend_tag_removed(uint16_t tag_number);
+bool backend_reboot(void);
 
 #endif // __RESTAPI_H_

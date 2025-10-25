@@ -95,6 +95,9 @@ esp_err_t httpd_resp_sendf(httpd_req_t *req, const char *format, ...)
     return status;
 }
 
+/**
+ * @brief Initialize the local REST API
+ */
 void restapi_init(void)
 {
     ESP_LOGI(TAG, "REST API init");
@@ -425,17 +428,17 @@ static esp_err_t led_handler(httpd_req_t *req)
 }
 
 /**
- * @brief Called when a tag has been found, send tag data to server
+ * @brief Called when a tag has been found, send tag data to backend
  *
  * @todo Use thread with a queue
  *
  * @param slot_number Slot number (1..4)
  * @param tag_data Tag data
  * @param uid Tag UUID
- * @return true If posting was successfuk
+ * @return true If posting was successful
  * @return false If posting failed
  */
-bool restapi_tag_found(uint16_t slot_number)
+bool backend_tag_found(uint16_t slot_number)
 {
     tag_t *tag = tag_get(slot_number-1);
     uint8_t *tag_data = tag->tag_data;
@@ -505,7 +508,14 @@ bool restapi_tag_found(uint16_t slot_number)
     return success;
 }
 
-bool restapi_unformatted_tag_found(uint16_t slot_number)
+/**
+ * @brief Inform the backend that an unformatted tag was found
+ *
+ * @param slot_number Slot number where the tag was found (1..N)
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_unformatted_tag_found(uint16_t slot_number)
 {
     uint8_t *uid = tag_get_uid(slot_number-1);
     bool success = true;
@@ -566,8 +576,14 @@ bool restapi_unformatted_tag_found(uint16_t slot_number)
     return success;
 }
 
-/* Inform the shelf that a tag was removed */
-bool restapi_tag_removed(uint16_t slot_number)
+/**
+ * @brief Inform the backend that a tag was removed
+ *
+ * @param slot_number Slot number where the tag was found (1..N)
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_tag_removed(uint16_t slot_number)
 {
     bool success = true;
 
@@ -610,8 +626,14 @@ bool restapi_tag_removed(uint16_t slot_number)
     return success;
 }
 
-/* Inform the shelf that we have rebooted */
-bool restapi_reboot(void)
+/**
+ * @brief Inform the backend that we have rebooted
+ *
+ * @param slot_number Slot number where the tag was found (1..N)
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_reboot(void)
 {
     bool success = true;
 
