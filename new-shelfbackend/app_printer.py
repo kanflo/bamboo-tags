@@ -1,5 +1,6 @@
 """
 The printer application for the filament shelf, listening to MQTT and sending updates to the backend.
+Additionally it will receive AMS slot update jobs from the backend when a new tag has been read.
 """
 
 import time
@@ -46,18 +47,20 @@ class BambuPrinter:
     def start(self):
         logger.info("Connecting to backend")
         self._client.connect()
-        logger.info("Connecting to printer")
+        logger.info("Connected to printer")
         asyncio.run(self.main())
         #p: multiprocessing.Process = multiprocessing.Process(target=self._printer_worker)
         #p.start()
 
     def _event_handler(self, event: str):
         logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Got event {event}")
+        if not self.bambu_client:
+            return
         d: Device = self.bambu_client.get_device()
         ams: AMSList = d.ams
-        l: list[AMSInstance] = ams.data
-        if l is not None and len(l) > 0 and l[0] is not None:
-            trays: list[AMSTray] = l[0].tray
+        l: list[AMSInstance]|None = ams.data # pyright: ignore[reportAssignmentType]
+        if l is not None and len(l) > 0:  # and l[0] is not None:
+            trays: dict[int, AMSTray] = l[0].tray
             for tray_id in range(len(trays)):
                 t: AMSTray = trays[tray_id]
                 # TODO: Why is t.idx the type code (eg. GFL99) when it is defined as an int?
@@ -72,7 +75,7 @@ class BambuPrinter:
             logger.warning(f"HMS errors: {d.hms}")
         #logger.info(f"Event: {event}")
         try:
-            logger.info(f"Temperature: {d.temperature.active_nozzle_temperature}")
+            logger.info(f"Temperature: {d.temperature.active_nozzle_temperature}") # pyright: ignore[reportUnknownMemberType]
             logger.info(f"Target temperature: {d.temperature.active_nozzle_target_temperature}")
             logger.info(f"Lights: {d.lights}")
             logger.info(f"Info: {d.info}")
@@ -104,7 +107,7 @@ class BambuPrinter:
 
         self.bambu_client = pybambu.BambuClient(config)
         logger.info("Connecting to printer")
-        await self.bambu_client.connect(self._event_handler)
+        await self.bambu_client.connect(self._event_handler) # pyright: ignore[reportUnknownMemberType]
         logger.info("Connected, starting main loop")
 
         d: Device = self.bambu_client.get_device()
@@ -112,7 +115,8 @@ class BambuPrinter:
         connection_status: bool|None = None
         while True:
             time.sleep(1)
-            self._client.send_request(messages.PrintJobStatus(d.print_job.gcode_state.lower()))
+            # TODO: Why did I add this?
+            # self._client.send_request(messages.PrintJobStatus(d.print_job.gcode_state.lower()))
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected
                 logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'} ⚪⚪⚪⚪⚪⚪")
@@ -123,8 +127,10 @@ class BambuPrinter:
                     # d.print_job.gcode_state == "FINISH"
                     # TODO : Handle d.info.hms
                     # TODO : Handle d.info.print_error
+                    logger.info("111")
                     self._client.send_request(messages.PrinterConnected(d.info.device_type))
                 else:
+                    logger.info("222")
                     self._client.send_request(messages.PrinterDisconnected())
             #if not connected:
             #    if self.bambu_client.connected:

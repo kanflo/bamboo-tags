@@ -17,6 +17,7 @@ from typing import Any
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 from datatypes.tag import Tag
+from datatypes.client import Client
 
 from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
 
@@ -25,45 +26,6 @@ logger = logging.getLogger(__name__)
 SHELF_SLOT_COUNT = 4
 
 shelf = FilamentShelf(SHELF_SLOT_COUNT)
-
-
-
-class Client:
-    def __init__(self, addr: tuple[str, int], client_name: str = "Unknown"):
-        self._addr: tuple[str, int] = addr
-        self._client_name: str = client_name
-        self._last_seen: float = time.time()
-        self._push_requested: bool = False
-
-    def was_seen(self):
-        self._last_seen = time.time()
-
-    @property
-    def addr(self) -> tuple[str, int]:
-        return self._addr
-
-    @property
-    def client_name(self) -> str:
-        return self._client_name
-
-    @client_name.setter
-    def client_name(self, client_name: str):
-        self._client_name = client_name
-
-    @property
-    def last_seen(self) -> float:
-        return self._last_seen
-
-    @property
-    def push_requested(self) -> bool:
-        return self._push_requested
-
-    @push_requested.setter
-    def push_requested(self, push_requested: bool):
-        self._push_requested = push_requested
-
-    def __repr__(self) -> str:
-        return f"Client({self._client_name}, {self._addr}, last seen: {time.ctime(self._last_seen)})"
 
 
 def filament_backend():
@@ -161,6 +123,12 @@ def filament_backend():
                                 logger.info(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
                                 shelf.set_esp32_connected(msg.is_beating)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
+                            elif isinstance(msg, messages.ListClients):
+                                logger.info(f"Received client list request")
+                                client_list: list[Client] = []
+                                for s in clients:
+                                    client_list.append(clients[s])
+                                sock.sendall(pickle.dumps(messages.ListClients(client_list)))
                             elif isinstance(msg, messages.TestPush):
                                 if "--test" in sys.argv:
                                     logger.info(f"Received Test push")

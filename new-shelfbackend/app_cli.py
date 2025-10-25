@@ -1,6 +1,5 @@
 import select
 import sys
-import socket
 import time
 import logging
 import pickle
@@ -50,6 +49,11 @@ def cmd_shelf(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
 def cmd_push(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     del args
     return c.send_request(messages.TestPush())
+
+
+def cmd_clients(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
+    del args
+    return c.send_request(messages.ListClients())
 
 
 def cmd_ams_update(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
@@ -119,6 +123,7 @@ commands: list[Command] = [
     Command(["help", "h"], "Help", cmd_help),
     BackendCommand(["hello"], "Send Hello to server", cmd_hello),
     BackendCommand(["shelf", "s"], "Query shelf state", cmd_shelf),
+    BackendCommand(["clients", "c"], "List backend clients", cmd_clients),
     BackendCommand(["a", "ams"], "Send AMS update", cmd_ams_update),
     BackendCommand(["t", "tag"], "Send tag update", cmd_tag_update),
     BackendCommand(["serverquit", "sq"], "Tell server to tell all clients to quit", cmd_server_quit),
@@ -211,6 +216,9 @@ def main():
                                 if not resp:
                                     logger.info(f"Timeout")
                                 elif isinstance(resp, messages.BackendResponse) and resp.status == "OK":
+                                    for line in str(resp).split("\n"):
+                                        logger.info(f"| {line}")
+                                else:  # TODO: Why did I create the class BackendResponse?
                                     for line in str(resp).split("\n"):
                                         logger.info(f"| {line}")
                         else:

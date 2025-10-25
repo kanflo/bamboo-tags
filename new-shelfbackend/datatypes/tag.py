@@ -60,7 +60,7 @@ class Tag:
             self._bed_temp = parts[8]
             # TODO: Handle this
             filaments: dict[str, str]
-            with open("filaments.json") as f:
+            with open("data/filaments.json") as f:
                 filaments = json.load(f)
             if self._type_code not in filaments:
                 self._filament_description = self._type_code

@@ -1,6 +1,7 @@
 from datatypes.shelf import FilamentShelf
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
+from datatypes.client import Client
 
 
 class Message:
@@ -186,6 +187,26 @@ class ShelfUpdated(Message):
 
     def __repr__(self) -> str:
         return f"Shelf updated {self._timestamp}"
+
+class ListClients(Message):
+    """A message sent to the backend to retrieve the list of connected clients.
+    The same message is used as response"""
+
+    def __init__(self, clients: list[Client]|None = None):
+        super().__init__()
+        self._clients: list[Client]|None = clients
+
+    @property
+    def clients(self) -> list[Client]|None:
+        return self._clients
+
+    def __repr__(self) -> str:
+        if not self.clients:
+            return "No clients"
+        r: str = f"{len(self.clients)} client{'s' if len(self.clients) != 1 else ''}:\n"
+        for client in self.clients:
+            r += f" {client}\n"
+        return r
 
 
 """Messages used for testing below"""
