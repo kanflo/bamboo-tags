@@ -1,5 +1,5 @@
 /*
- * A module implementing the RESP API and providing functions for interacting with the RESP API of the backend.
+ * A module implementing the local RESP API.
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -16,6 +16,7 @@ static const char *TAG = "api";
 #include "protocol_examples_utils.h"
 #include "esp_http_client.h"
 
+#include "backend.h"
 #include "restapi.h"
 #include "leds.h"
 #include "tag.h"
@@ -182,7 +183,12 @@ static esp_err_t status_handler(httpd_req_t *req)
     return status;
 }
 
-/* The init handler */
+/**
+ * @brief The init handler that among other things receives the backend address
+ *
+ * @param req The request
+ * @return esp_err_t Status of call
+ */
 static esp_err_t init_handler(httpd_req_t *req)
 {
     char*  buf;
@@ -207,6 +213,7 @@ static esp_err_t init_handler(httpd_req_t *req)
                 ESP_LOGI(TAG, "Decoded server=%s", dec_param);
                 if (strlen(dec_param) < sizeof(backend_address)) {
                     strncpy((char*) backend_address, dec_param, sizeof(backend_address));
+                    backend_init((char*) backend_address, backend_port);
                 } else {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Server parameter too long");
                     free(buf);
@@ -425,240 +432,4 @@ static esp_err_t led_handler(httpd_req_t *req)
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
 
     return status;
-}
-
-/**
- * @brief Called when a tag has been found, send tag data to backend
- *
- * @todo Use thread with a queue
- *
- * @param slot_number Slot number (1..4)
- * @param tag_data Tag data
- * @param uid Tag UUID
- * @return true If posting was successful
- * @return false If posting failed
- */
-bool backend_tag_found(uint16_t slot_number)
-{
-    tag_t *tag = tag_get(slot_number-1);
-    uint8_t *tag_data = tag->tag_data;
-    uint8_t *uid = tag_get_uid(slot_number-1);
-
-    bool success = true;
-    esp_http_client_config_t config = {
-        .host = (const char*) backend_address,
-        .port = backend_port,
-        .path = "/tagfound",
-        .event_handler = NULL,
-    };
-
-    char *tag_data_encoded = 0;
-    char *uid_encoded = 0;
-    char *query_string = 0;
-
-    do {
-        tag_data_encoded = (char*) malloc(2 * strlen((char*) tag_data));
-        if (!tag_data_encoded) {
-            ESP_LOGE(TAG, "Failed to allocate memory for tag");
-            success = false;
-            break;
-        }
-        uid_encoded = (char*) malloc(3 * strlen((char*) uid));
-        if (!uid_encoded) {
-            ESP_LOGE(TAG, "Failed to allocate memory for uid");
-            success = false;
-            break;
-        }
-
-
-        uint32_t tag_data_encoded_len = example_uri_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
-        tag_data_encoded[tag_data_encoded_len] = 0;
-        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid));
-        uid_encoded[uid_encoded_len] = 0;
-
-        uint32_t query_len = 1 + strlen("slot=1&tag=&uid=") + strlen(tag_data_encoded) + strlen(uid_encoded);
-        query_string = malloc(query_len);
-        if (!query_string) {
-            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
-            success = false;
-            break;
-        }
-
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", slot_number, tag_data_encoded, uid_encoded);
-        ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
-        config.query = query_string;
-
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        esp_err_t err = esp_http_client_perform(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
-                    esp_http_client_get_status_code(client),
-                    esp_http_client_get_content_length(client));
-        } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    if (tag_data_encoded) free(tag_data_encoded);
-    if (uid_encoded) free(uid_encoded);
-    if (query_string) free(query_string);
-    return success;
-}
-
-/**
- * @brief Inform the backend that an unformatted tag was found
- *
- * @param slot_number Slot number where the tag was found (1..N)
- * @return true Call success
- * @return false Call failed
- */
-bool backend_unformatted_tag_found(uint16_t slot_number)
-{
-    uint8_t *uid = tag_get_uid(slot_number-1);
-    bool success = true;
-    esp_http_client_config_t config = {
-        .host = (const char*) backend_address,
-        .port = backend_port,
-        .path = "/unformattedtagfound",
-        .event_handler = NULL,
-    };
-
-    char *uid_encoded = 0;
-    char *query_string = 0;
-
-    do {
-        uid_encoded = (char*) malloc(2 * strlen((char*) uid));
-        if (!uid_encoded) {
-            ESP_LOGE(TAG, "Failed to allocate memory for uid");
-            success = false;
-            break;
-        }
-
-        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid_encoded));
-        uid_encoded[uid_encoded_len] = 0;
-
-        uint32_t query_len = 1 + strlen("slot=1&uid=") + strlen(uid_encoded);
-        query_string = malloc(query_len);
-        if (!query_string) {
-            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
-            success = false;
-            break;
-        }
-
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", slot_number, uid_encoded);
-
-        ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
-        config.query = query_string;
-
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        esp_err_t err = esp_http_client_perform(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
-                    esp_http_client_get_status_code(client),
-                    esp_http_client_get_content_length(client));
-        } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    if (uid_encoded) {
-        free((void*) uid_encoded);
-    }
-    if (query_string) {
-        free((void*) query_string);
-    }
-    return success;
-}
-
-/**
- * @brief Inform the backend that a tag was removed
- *
- * @param slot_number Slot number where the tag was found (1..N)
- * @return true Call success
- * @return false Call failed
- */
-bool backend_tag_removed(uint16_t slot_number)
-{
-    bool success = true;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) backend_address,
-        .port = backend_port,
-        .path = "/tagremoved",
-        .event_handler = NULL,
-    };
-
-    char *query_string = 0;
-    do {
-        uint32_t query_len = 1 + strlen("slot=1");
-        query_string = malloc(query_len);
-        if (!query_string) {
-            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
-            success = false;
-            break;
-        }
-        snprintf(query_string, query_len, "slot=%" PRIu8, slot_number);
-        config.query = query_string;
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        esp_err_t err = esp_http_client_perform(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
-                    esp_http_client_get_status_code(client),
-                    esp_http_client_get_content_length(client));
-        } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    if (query_string) {
-        free((void*) query_string);
-    }
-
-    return success;
-}
-
-/**
- * @brief Inform the backend that we have rebooted
- *
- * @param slot_number Slot number where the tag was found (1..N)
- * @return true Call success
- * @return false Call failed
- */
-bool backend_reboot(void)
-{
-    bool success = true;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) backend_address,
-        .port = backend_port,
-        .path = "/reboot",
-        .event_handler = NULL,
-    };
-
-    do {
-        config.query = "";
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        esp_err_t err = esp_http_client_perform(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
-                    esp_http_client_get_status_code(client),
-                    esp_http_client_get_content_length(client));
-        } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    return success;
 }

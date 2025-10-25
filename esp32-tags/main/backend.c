@@ -1,0 +1,355 @@
+/*
+ * A module providing functions for interacting with the RESP API of the backend.
+ */
+#include <stdio.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdlib.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include <esp_check.h>
+#include "esp_log.h"
+
+#include "protocol_examples_common.h"
+#include "protocol_examples_utils.h"
+#include "esp_http_client.h"
+
+#include "backend.h"
+#include "tag.h"
+#include "delay.h"
+
+static const char *TAG = "backend";
+
+#define HEARTBEAT_DELAY_S  (30)
+
+char *g_backend_address = NULL;
+uint32_t g_backend_port = 0;
+bool heartbeat_task_running = false;
+static TaskHandle_t heartbeat_handle;
+
+
+static void backend_heartbeat_task(void *arg)
+{
+    while (1) {
+        if (g_backend_address) {
+            (void) backend_heartbeat();
+        }
+        delay_ms(1000 * HEARTBEAT_DELAY_S);
+    }
+}
+
+/**
+ * @brief Set the backend address and port
+ *
+ * @param backend_address Address to backend
+ * @param backend_port Port number of backend
+ */
+void backend_init(char *backend_address, uint32_t backend_port)
+{
+    g_backend_address = backend_address;
+    g_backend_port = backend_port;
+    if (!heartbeat_task_running) {
+        ESP_LOGI(TAG, "Starting backend heartbeat task");
+        heartbeat_task_running = true;
+        xTaskCreate(backend_heartbeat_task, "heartbeat", 5*512, NULL, 21, &heartbeat_handle);
+    }
+}
+
+/**
+ * @brief Called when a tag has been found, send tag data to backend
+ *
+ * @todo Use thread with a queue
+ *
+ * @param slot_number Slot number (1..4)
+ * @param tag_data Tag data
+ * @param uid Tag UUID
+ * @return true If posting was successful
+ * @return false If posting failed
+ */
+bool backend_tag_found(uint16_t slot_number)
+{
+    if (!g_backend_address) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    tag_t *tag = tag_get(slot_number-1);
+    uint8_t *tag_data = tag->tag_data;
+    uint8_t *uid = tag_get_uid(slot_number-1);
+
+    bool success = true;
+    esp_http_client_config_t config = {
+        .host = (const char*) g_backend_address,
+        .port = g_backend_port,
+        .path = "/tagfound",
+        .event_handler = NULL,
+    };
+
+    char *tag_data_encoded = 0;
+    char *uid_encoded = 0;
+    char *query_string = 0;
+
+    do {
+        tag_data_encoded = (char*) malloc(2 * strlen((char*) tag_data));
+        if (!tag_data_encoded) {
+            ESP_LOGE(TAG, "Failed to allocate memory for tag");
+            success = false;
+            break;
+        }
+        uid_encoded = (char*) malloc(3 * strlen((char*) uid));
+        if (!uid_encoded) {
+            ESP_LOGE(TAG, "Failed to allocate memory for uid");
+            success = false;
+            break;
+        }
+
+
+        uint32_t tag_data_encoded_len = example_uri_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
+        tag_data_encoded[tag_data_encoded_len] = 0;
+        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid));
+        uid_encoded[uid_encoded_len] = 0;
+
+        uint32_t query_len = 1 + strlen("slot=1&tag=&uid=") + strlen(tag_data_encoded) + strlen(uid_encoded);
+        query_string = malloc(query_len);
+        if (!query_string) {
+            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
+            success = false;
+            break;
+        }
+
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", slot_number, tag_data_encoded, uid_encoded);
+        ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
+        config.query = query_string;
+
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            success = false;
+            break;
+        }
+    } while(0);
+
+    if (tag_data_encoded) free(tag_data_encoded);
+    if (uid_encoded) free(uid_encoded);
+    if (query_string) free(query_string);
+    return success;
+}
+
+/**
+ * @brief Inform the backend that an unformatted tag was found
+ *
+ * @param slot_number Slot number where the tag was found (1..N)
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_unformatted_tag_found(uint16_t slot_number)
+{
+    if (!g_backend_address) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    uint8_t *uid = tag_get_uid(slot_number-1);
+    bool success = true;
+    esp_http_client_config_t config = {
+        .host = (const char*) g_backend_address,
+        .port = g_backend_port,
+        .path = "/unformattedtagfound",
+        .event_handler = NULL,
+    };
+
+    char *uid_encoded = 0;
+    char *query_string = 0;
+
+    do {
+        uid_encoded = (char*) malloc(2 * strlen((char*) uid));
+        if (!uid_encoded) {
+            ESP_LOGE(TAG, "Failed to allocate memory for uid");
+            success = false;
+            break;
+        }
+
+        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid_encoded));
+        uid_encoded[uid_encoded_len] = 0;
+
+        uint32_t query_len = 1 + strlen("slot=1&uid=") + strlen(uid_encoded);
+        query_string = malloc(query_len);
+        if (!query_string) {
+            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
+            success = false;
+            break;
+        }
+
+        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", slot_number, uid_encoded);
+
+        ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
+        config.query = query_string;
+
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            success = false;
+            break;
+        }
+    } while(0);
+
+    if (uid_encoded) {
+        free((void*) uid_encoded);
+    }
+    if (query_string) {
+        free((void*) query_string);
+    }
+    return success;
+}
+
+/**
+ * @brief Inform the backend that a tag was removed
+ *
+ * @param slot_number Slot number where the tag was found (1..N)
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_tag_removed(uint16_t slot_number)
+{
+    if (!g_backend_address) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    bool success = true;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) g_backend_address,
+        .port = g_backend_port,
+        .path = "/tagremoved",
+        .event_handler = NULL,
+    };
+
+    char *query_string = 0;
+    do {
+        uint32_t query_len = 1 + strlen("slot=1");
+        query_string = malloc(query_len);
+        if (!query_string) {
+            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
+            success = false;
+            break;
+        }
+        snprintf(query_string, query_len, "slot=%" PRIu8, slot_number);
+        config.query = query_string;
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            success = false;
+            break;
+        }
+    } while(0);
+
+    if (query_string) {
+        free((void*) query_string);
+    }
+
+    return success;
+}
+
+/**
+ * @brief Inform the backend that we have rebooted
+ *
+ * @param slot_number Slot number where the tag was found (1..N)
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_reboot(void)
+{
+    if (!g_backend_address) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    bool success = true;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) g_backend_address,
+        .port = g_backend_port,
+        .path = "/reboot",
+        .event_handler = NULL,
+    };
+
+    do {
+        config.query = "";
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            success = false;
+            break;
+        }
+    } while(0);
+
+    return success;
+}
+
+/**
+ * @brief Send heartbeat to backend
+ * @return true Call success
+ * @return false Call failed
+ */
+bool backend_heartbeat(void)
+{
+    if (!g_backend_address) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    bool success = true;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) g_backend_address,
+        .port = g_backend_port,
+        .path = "/heartbeat",
+        .event_handler = NULL,
+    };
+
+    do {
+        config.query = "";
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            success = false;
+            break;
+        }
+    } while(0);
+
+    return success;
+}

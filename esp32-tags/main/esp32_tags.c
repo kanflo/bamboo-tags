@@ -32,6 +32,7 @@
 #include "config.h"
 #include "kanota.h"
 #include "restapi.h"
+#include "backend.h"
 #include "leds.h"
 #include "tag.h"
 

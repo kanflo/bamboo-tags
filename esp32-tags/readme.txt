@@ -1,5 +1,8 @@
 This is the tag reader running on an ESP32.
 
+[ ] Add led task for indicating that we have not connected to the backend yet
+    This cab be similar to the wifi led task but with the reverse scrolling
+
 Check the following on the ESP32:
 
 [ ] OTA (seems straight forward, see technologies/ota/)
