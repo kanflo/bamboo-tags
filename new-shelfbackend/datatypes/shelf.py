@@ -39,15 +39,29 @@ class FilamentShelf:
         return self._slots[slot_index]
 
     @property
+    def slots(self) -> list[Slot]:
+        """Return all slots."""
+        return self._slots
+
+    @property
     def printer_name(self) -> str:
         """Return the name of the connected printer."""
         return self._printer_name
+
+    @printer_name.setter
+    def printer_name(self, printer_name: str):
+        """Set the name of the connected printer."""
+        if self._printer_name != printer_name:
+            self._printer_name = printer_name
+            logger.info(f"Setting printer name to {printer_name}")
+            self.refresh()
 
     @property
     def esp32_is_connected(self) -> bool:
         return self._esp32_connected
 
-    def set_esp32_connected(self, connected: bool):
+    @esp32_is_connected.setter
+    def esp32_is_connected(self, connected: bool):
         self._esp32_connected = connected
         if connected:
             self._esp32_last_seen = time.time()
@@ -59,16 +73,13 @@ class FilamentShelf:
     def printer_is_connected(self) -> bool:
         return self._printer_is_connected
 
-    def set_printer_connected(self, connected: bool):
+    @printer_is_connected.setter
+    def printer_is_connected(self, connected: bool):
         self._printer_is_connected = connected
+        if not self._printer_is_connected:
+            for slot in self.slots:
+                slot.ams_data = None
         self.refresh()
-
-    def set_printer_name(self, printer_name: str):
-        """Set the name of the connected printer."""
-        if self._printer_name != printer_name:
-            self._printer_name = printer_name
-            logger.info(f"Setting printer name to {printer_name}")
-            self.refresh()
 
     def set_printjob_status(self, status: str):
         """Set print job status"""
@@ -118,6 +129,11 @@ class FilamentShelf:
         elif tag is None:
             # No tag present
             logger.info(f"Slot {slot_index} has no tag, not syncing")
+            slot.is_syncing = False
+            return
+        elif ams_data is None:
+            # Has not AMS data
+            logger.info(f"Slot {slot_index} has no AMS data, not syncing")
             slot.is_syncing = False
             return
         # Tag and AMS data present, check if they match

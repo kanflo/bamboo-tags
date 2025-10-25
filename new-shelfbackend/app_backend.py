@@ -64,7 +64,6 @@ def filament_backend():
                 else:
                     sock = sock_iterator
                     try:
-                        print(sock)
                         data = sock.recv(4096)
                     except Exception as e:
                         logger.error(f"Got {e} on recv, closing socket for client {clients[sock]}")
@@ -90,22 +89,22 @@ def filament_backend():
                                 sock.sendall(pickle.dumps(messages.ShelfState(shelf)))
                             elif isinstance(msg, messages.AMSUpdate):
                                 logger.info(f"Received AMS update: {msg.ams_data}")
-                                shelf.set_printer_connected(True)
+                                shelf.printer_is_connected = True
                                 shelf.ams_update(msg.ams_data)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.PrinterConnected):
                                 logger.info(f"Received printer connected message")
-                                shelf.set_printer_connected(True)
-                                shelf.set_printer_name(msg.printer_name)
+                                shelf.printer_is_connected = True
+                                shelf.printer_name = msg.printer_name
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.PrinterDisconnected):
                                 logger.info(f"Received printer disconnected message")
-                                shelf.set_printer_connected(False)
+                                shelf.printer_is_connected = False
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.PrintJobStatus):
                                 logger.info(f"Received printer job status")
                                 shelf.set_printjob_status(msg.status)
-                                shelf.set_printer_connected(True)
+                                shelf.printer_is_connected = True
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagFound):
                                 logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
@@ -121,7 +120,7 @@ def filament_backend():
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagReaderHeartbeat):
                                 logger.info(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
-                                shelf.set_esp32_connected(msg.is_beating)
+                                shelf.esp32_is_connected = msg.is_beating
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.ListClients):
                                 logger.info(f"Received client list request")
