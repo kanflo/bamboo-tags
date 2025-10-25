@@ -115,7 +115,7 @@ class BambuPrinter:
         connection_status: bool|None = None
         while True:
             time.sleep(1)
-            # TODO: Why did I add this?
+            # TODO: Why did I add this:
             # self._client.send_request(messages.PrintJobStatus(d.print_job.gcode_state.lower()))
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected

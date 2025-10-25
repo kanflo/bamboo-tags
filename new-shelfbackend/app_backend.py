@@ -112,8 +112,8 @@ def filament_backend():
                                 shelf.set_slot_tag(msg.slot_index, msg.tag)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.UnformattedTagFound):
-                                logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.uid})")
-                                shelf.set_slot_tag(msg.slot_index, Tag(msg.uid))
+                                logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
+                                shelf.set_slot_tag(msg.slot_index, Tag(msg.tag.uid))
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagRemoved):
                                 logger.info(f"Tag removed from slot {msg.slot_index}")

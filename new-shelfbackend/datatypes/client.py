@@ -37,4 +37,5 @@ class Client:
         self._push_requested = push_requested
 
     def __repr__(self) -> str:
-        return f"{self._client_name:15s} last seen: {time.ctime(self._last_seen)}, push:{'yes' if self.push_requested else 'no'}"
+        return f"{self._client_name:15s} last seen: {int(time.time() - self.last_seen)}s ago, push:{'yes' if self.push_requested else 'no'}"
+#        return f"{self._client_name:15s} last seen: {time.ctime(self._last_seen)}, push:{'yes' if self.push_requested else 'no'}"

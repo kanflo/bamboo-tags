@@ -95,11 +95,11 @@ class Tag:
         self._parse_tag_data()
 
     @property
-    def uid(self) -> str|None:
+    def uid(self) -> str:
         return self._uid
 
     @uid.setter
-    def uid(self, uid: str|None):
+    def uid(self, uid: str):
         self._uid = uid
 
     @property

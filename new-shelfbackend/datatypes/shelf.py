@@ -16,7 +16,8 @@ class FilamentShelf:
         self._printer_is_connected = False
         self._printer_name = "Bambu Printer"
         self._status = "unknown"
-        self._esp32_connected = False
+        self._esp32_connected: bool = False
+        self._esp32_last_seen: float = 0
         self._slots: list[Slot] = []
         for i in range(num_slots):
             self._slots.append(Slot(i))
@@ -48,6 +49,10 @@ class FilamentShelf:
 
     def set_esp32_connected(self, connected: bool):
         self._esp32_connected = connected
+        if connected:
+            self._esp32_last_seen = time.time()
+        else:
+            self._esp32_last_seen = 0
         self.refresh()
 
     @property
@@ -143,8 +148,9 @@ class FilamentShelf:
 
     def __repr__(self) -> str:
         s = ""
+        esp_last_seen = f", last seen {int(time.time() - self._esp32_last_seen)}s ago" if self._esp32_last_seen != 0 else ""
         s += f"Printer: {self._printer_name} ({'online' if self._printer_is_connected else 'offline'}, printing:{self._status})\n"
-        s += f"Tag reader online: {'yes' if self._esp32_connected else 'no'}\n"
+        s += f"Tag reader online: {'yes' if self._esp32_connected else 'no'}{esp_last_seen}\n"
         s += f"Last update: {self._last_update}\n"
         for slot in self._slots:
             s += f"{slot}\n"

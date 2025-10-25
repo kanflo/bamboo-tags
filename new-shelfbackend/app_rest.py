@@ -24,7 +24,7 @@ FILAMENT_BACKEND_PORT = 8000
 # This is needed because the ESP32 tag reader sometimes loses connection to the backend
 # and does not recover until /init endpoint is called again
 last_heartbeat: float = 0
-HEARTBEAT_INTERVAL = 15  # seconds
+TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
 
 # r = requests.get(f"http://bambootags.local:8000/init?server={self.get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
 
@@ -56,9 +56,9 @@ def heartbeat_check_thread():
     logger.info("Starting heartbeat check thread")
     send_shelf_init()
     while True:
-        time.sleep(HEARTBEAT_INTERVAL)
+        time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
         logger.info(f"{time.time() - last_heartbeat}")
-        if time.time() - last_heartbeat > HEARTBEAT_INTERVAL:
+        if time.time() - last_heartbeat > TAG_READER_HEARTBEAT_INTERVAL_S:
             logger.warning("No heartbeat received from tag reader")
             try:
                 send_shelf_init()
