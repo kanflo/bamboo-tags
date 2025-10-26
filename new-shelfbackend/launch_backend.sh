@@ -1,5 +1,4 @@
-#!/bin/fish
+#!/bin/bash
 clear
-ps -A -o 'pid,cmd' | sed 's/^[[:space:]]*//;s/[[:space:]]*$$//' | grep app_backend\.py | grep -v grep | cut -d\  -f1 | xargs -r kill -9
-# . venv/bin/activate.fish ; python app.py
+echo -en "\033]0;Backend\a"
 python app_backend.py --test
