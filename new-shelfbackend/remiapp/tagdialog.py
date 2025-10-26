@@ -1,27 +1,35 @@
+"""The dialog for editing tags"""
 
+
+import logging
 
 from remi.gui import *
-from remi import start, App, gui
+from remi import gui
+
+import remiapp.widgets as remiwidgets
+from datatypes.tag import Tag as NFCTag  # Remi has a `Tag` class
+
+
+logger = logging.getLogger(__name__)
 
 class TagDialog(gui.GenericDialog):
     """A dialog for editing tags"""
 
-    def __init__(self, slot_index: int, *args, **kwargs):
+    def __init__(self, slot_index: int, tag: NFCTag, *args, **kwargs):
         """
         Args:
             tag (Tag): The tag to edit.
             kwargs: See Container.__init__()
         """
         self.slot_index = slot_index
-        current_tag: Tag = filament_shelf.slot(slot_index).get_tag()
-        self.tag: Tag = Tag()
-        self.tag.copy(current_tag)
-        logger.info(f"Edit {self.tag.is_valid} {'' if self.tag.is_valid else 'new '}tag {self.tag} in slot {slot_index+1}")
+        self._tag: NFCTag = NFCTag("0")
+        self._tag.copy(tag)
+        logger.info(f"Edit {self._tag.is_valid} {'' if self._tag.is_valid else 'new '}filament {self._tag} in slot {slot_index+1}")
         super(GenericDialog, self).__init__(*args, **kwargs)
         self.set_layout_orientation(Container.LAYOUT_VERTICAL)
         self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"})
 
-        t = Label(f"Edit {'' if self.tag.is_valid else 'new '}tag in slot {slot_index+1}")
+        t = Label(f"Edit {'' if self._tag.is_valid else 'new '}tag in slot {slot_index+1}")
         t.add_class("DialogTitle")
         self.append(t, "title")
 
@@ -31,11 +39,11 @@ class TagDialog(gui.GenericDialog):
         self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"})
         self.container.set_layout_orientation(Container.LAYOUT_VERTICAL)
 
-        filaments = read_filaments()
+        filaments = NFCTag.read_filaments()
         filament_list: list[str] = []
-        if self.tag.type_code not in filaments:
+        if self._tag.type_code not in filaments:
             # In case our filament list is out of sync
-            filament_list.append(f"Unknown ({self.tag.type_code})")
+            filament_list.append(f"Unknown ({self._tag.type_code})")
 
         for f in filaments:
             filament_list.append(filaments[f])
@@ -45,14 +53,14 @@ class TagDialog(gui.GenericDialog):
         self.maker_field: TextInput = TextInput(single_line=True, width=200, height=20)
         self.color_name_field: TextInput = TextInput(single_line=True, width=200, height=20)
 
-        self.owner_field.set_text(self.tag.owner)
-        if self.tag.type_code in filaments:
-            self.filament_dropdown.select_by_value(filaments[self.tag.type_code])
-        self.maker_field.set_text(self.tag.maker)
-        self.color_name_field.set_text(self.tag.color_name)
+        self.owner_field.set_text(self._tag.owner)
+        if self._tag.type_code in filaments:
+            self.filament_dropdown.select_by_value(filaments[self._tag.type_code])
+        self.maker_field.set_text(self._tag.maker)
+        self.color_name_field.set_text(self._tag.color_name)
 
         # Convert color code into Remi supported color code
-        color_code = self.tag.color_code
+        color_code = self._tag.color_code
         if color_code == "":
             color_code = "000000"
         elif len(color_code) == 8:
@@ -155,7 +163,7 @@ class TagDialog(gui.GenericDialog):
         """
         del emitter
         logger.info("Starting tag writer thread")
-        t = threading.Thread(target=self.tag_writer_thread)
+        t = threading.Thread(target=self._tag_writer_thread)
         t.daemon = True
         t.start()
         return ()
@@ -174,28 +182,28 @@ class TagDialog(gui.GenericDialog):
         self.spinner.start()
 
         bumped_serial: bool = False
-        if self.tag.owner_serial == "":
+        if self._tag.owner_serial == "":
             bumped_serial = True
-            self.tag.owner_serial = f"{config['current_serial']:04x}"
-        self.tag.color_name = str(self.color_name_field.text)
-        self.tag.color_code = color_code
-        self.tag.maker = str(self.maker_field.text)
-        self.tag.owner = str(self.owner_field.text)
+            self._tag.owner_serial = f"{config['current_serial']:04x}"
+        self._tag.color_name = str(self.color_name_field.text)
+        self._tag.color_code = color_code
+        self._tag.maker = str(self.maker_field.text)
+        self._tag.owner = str(self.owner_field.text)
         filament_name: str = self.filament_dropdown.get_value()
         logger.info(f"'{filament_name}'")
         filaments = read_filaments()
         for f in filaments:
             if filament_name == filaments[f]:
-                self.tag.type_code = f
+                self._tag.type_code = f
                 break
 
-        logger.info(f"Writing tag {self.tag} in slot {self.slot_index}")
+        logger.info(f"Writing tag {self._tag} in slot {self.slot_index}")
 
         success: bool = False
         status_code: int = 0
         for _ in range(4):
             try:
-                r = requests.get(f"http://bambootags.local:8000/writetag?slot={self.slot_index+1}&tag={self.tag.data}")
+                r = requests.get(f"http://bambootags.local:8000/writetag?slot={self.slot_index+1}&tag={self._tag.data}")
                 logger.info(f"Request returned {r.status_code}")
                 status_code = r.status_code
                 if r.status_code == 200:
@@ -212,7 +220,7 @@ class TagDialog(gui.GenericDialog):
             if bumped_serial:
                 config["current_serial"] = int(config["current_serial"]) + 1
                 # TODO: Persist serial config on disc
-            filament_shelf.slot(self.slot_index).update_tag(self.tag)
+            filament_shelf.slot(self.slot_index).update_tag(self._tag)
             filament_shelf.refresh()
             self.hide()
         else:

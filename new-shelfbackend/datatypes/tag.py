@@ -58,10 +58,8 @@ class Tag:
             self._color_code = parts[6]
             self._print_temp = parts[7]
             self._bed_temp = parts[8]
-            # TODO: Handle this
-            filaments: dict[str, str]
-            with open("data/filaments.json") as f:
-                filaments = json.load(f)
+            # TODO: Handle this elsewhere
+            filaments: dict[str, str] = self.read_filaments()
             if self._type_code not in filaments:
                 self._filament_description = self._type_code
                 return
@@ -162,9 +160,16 @@ class Tag:
         self._update()
 
     def copy(self, tag: "Tag"):
+        logger.info(f"Making a copy of {tag}")
         self._data = tag._data
         self._uid = tag._uid
         self._parse_tag_data()
 
     def __repr__(self) -> str:
         return f"data:{self._data} uid:{self._uid}"
+
+    @staticmethod
+    def read_filaments() -> dict[str, str]:
+        with open("data/filaments.json") as f:
+            filaments = json.load(f)
+        return filaments

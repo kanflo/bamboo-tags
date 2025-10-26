@@ -5,13 +5,14 @@ from remi.gui import *
 from remi import start, gui # pyright: ignore[reportUnknownVariableType]
 from typing import Any
 import remiapp.widgets as remiwidgets
-
+from datatypes.tag import Tag as NCFTag  # Remi has a `Tag` class
 
 logger = logging.getLogger(__name__)
 
 class SlotUI():
     def __init__(self, slot_index: int):
         self.slot_index = slot_index
+        self._tag: NCFTag|None = None
         self.slot_box = VBox()
         self.slot_box.attr_class = "VBox"
         self.slot_box.attr_editor_newclass = False
@@ -81,6 +82,14 @@ class SlotUI():
         self.slot_box.append(self.bottom_box, "bottom_box") # pyright: ignore[reportUnknownMemberType]
 
         self.set_state("init")
+
+    @property
+    def tag(self) -> NCFTag|None:
+        return self._tag
+
+    @tag.setter
+    def tag(self, tag: NCFTag):
+        self._tag = tag
 
     def set_state(self, state: str):
         """Set shelf state"""

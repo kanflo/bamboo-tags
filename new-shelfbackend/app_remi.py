@@ -11,6 +11,7 @@ import time
 import json
 import remiapp.widgets as remiwidgets
 from remiapp.slotui import SlotUI
+from remiapp.tagdialog import TagDialog
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
@@ -26,12 +27,6 @@ def spinning_cursor():
     while True:
         for cursor in "⢿⣻⣽⣾⣷⣯⣟⡿":
             yield cursor
-
-def read_filaments() -> dict[str, str]:
-    """Read filament list"""
-    with open("filaments.json") as f:
-        filaments = json.load(f)
-    return filaments
 
 
 class FilamentShelfApp(App):
@@ -113,8 +108,11 @@ class FilamentShelfApp(App):
 
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         logger.info(f"Click on slot index {widget.slot_index+1}")
-        ui_slot: SlotUI = SlotUI(widget.slot_index)
-        self.dialog = TagDialog(widget.slot_index, width="500px")
+        ui_slot: SlotUI = self._slots[widget.slot_index]
+        if not ui_slot.tag:
+            logger.error(f"Internal error! Tag in slot {widget.slot_index+1} is none!")
+            return
+        self.dialog = TagDialog(widget.slot_index, ui_slot.tag, width="500px")
         #self.dialog.confirm_dialog.do(self.dialog_confirm)
         self.dialog.show(self)
 
@@ -302,6 +300,7 @@ class FilamentShelfApp(App):
                 slot: Slot = shelf.slot(i)
                 #logger.info(f"[{i}] {slot}")
                 ui_slot: SlotUI = self._slots[i]
+                ui_slot.tag = slot.tag # pyright: ignore[reportAttributeAccessIssue]
                 if not slot.tag_present():
                     ui_slot.set_state("notag")
                 else:
