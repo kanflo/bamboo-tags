@@ -75,7 +75,9 @@ typedef struct {
 void tag_init_slot(uint32_t index, rc522_handle_t scanner, SemaphoreHandle_t rc522_mutex);
 void tag_set_picc(uint32_t index, rc522_picc_t *picc);
 void tag_clear_picc(uint32_t index);
+void tag_clear_data(uint32_t index);
 tag_status_t tag_read(uint32_t index);
+tag_status_t tag_read_internal(uint32_t index);
 tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length);
 uint16_t crc16(char *data, uint16_t length);
 bool tag_present(uint32_t index);

@@ -244,7 +244,7 @@ static esp_err_t init_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* The write tag handler */
+/* The write tag handler. Responds with 200 if writing was successful, 500 otherwise */
 static esp_err_t writetag_handler(httpd_req_t *req)
 {
     char *buf = 0;
@@ -319,10 +319,20 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             uint16_t crc = crc16(tag_data, strlen(tag_data));
             snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
             ESP_LOGI(TAG, "write_data=%s", write_data);
-            tag_status_t tag_status = tag_write(slot_number-1, (uint8_t*) write_data, write_data_len);
+            tag_status_t tag_status = tag_write(slot_number - 1, (uint8_t*) write_data, write_data_len);
+#if 0 // Fails with some weird semaphore stuff in rc522_task
+            if (tag_status == tag_status_ok) {
+                // Read back tag as we have a cached copy of the tag in this module
+                ESP_LOGI(TAG, "Read back of tag");
+                tag_status = tag_read(slot_number - 1);
+                if (tag_status != tag_status_ok) {
+                    // Nothing much else to do...
+                    ESP_LOGE(TAG, "Failed to read tag in slot index %lu after writing", slot_number - 1);
+                }
+            }
+#endif
             ESP_LOGI(TAG, "status=%u", tag_status);
-            // if (status != tag_status_ok)
-            status = ESP_OK;
+            status = tag_status == tag_status_ok ? ESP_OK : ESP_FAIL;
         }
     }
 
@@ -331,9 +341,15 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     if (tag_data) free(tag_data);
     if (write_data) free(write_data);
 
-    const char* resp_str = "OK";
-    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    if (status == ESP_OK) {
+        const char* resp_str = "OK";
+        httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    } else {
+        ESP_LOGI(TAG, "Write tag API call errored");
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Error writing tag");
+    }
 
+    ESP_LOGI(TAG, "Write tag API call ended");
     return status;
 }
 

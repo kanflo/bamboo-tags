@@ -49,6 +49,8 @@ typedef enum {
 
 tag_t tags[CONFIG_READER_COUNT];
 
+#define MUTEX_TIMEOUT_MS  (10000)
+
 #ifdef TAG_DEBUG
 static void buf_to_hex(const uint8_t *buffer, uint8_t buflen, char *strbuf, uint8_t strbuflen)
 {
@@ -227,7 +229,7 @@ void tag_set_picc(uint32_t index, rc522_picc_t *picc)
 /**
  * @brief Clear PICC, used when the tag disappears
  *
- * @param tag The tag
+ * @param index Tag index, >= 0
  */
 void tag_clear_picc(uint32_t index)
 {
@@ -235,6 +237,18 @@ void tag_clear_picc(uint32_t index)
     tag_t *tag = &tags[index];
     tag->picc = NULL;
     tag->uid_str[0] = 0;
+    tag_clear_data(index);
+}
+
+/**
+ * @brief Clear tag data
+ *
+ * @param index Tag index, >= 0
+ */
+void tag_clear_data(uint32_t index)
+{
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
     if (tag->tag_data) {
         free((void*) tag->tag_data);
         tag->tag_data = NULL;
@@ -243,27 +257,51 @@ void tag_clear_picc(uint32_t index)
 }
 
 /**
- * @brief Read a tag. Tag data is stored in the `tag` struct.
+ * @brief Read a tag while acquiring the RC522 semaphore.
  *
- * @param tag The tag
+ * @param index Slot index
  * @return tag_status_t Outcome of reading
  */
 tag_status_t tag_read(uint32_t index)
 {
+    tag_status_t status;
+    tag_t *tag = &tags[index];
+    if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        return tag_error;
+    }
+    status = tag_read(index);
+    xSemaphoreGive(tag->rc522_mutex);
+    return status;
+}
+
+/**
+ * @brief Read a tag. Tag data is stored in the `tag` struct.
+ *
+ * @param index Slot index
+ * @return tag_status_t Outcome of reading
+ */
+tag_status_t tag_read_internal(uint32_t index)
+{
     assert(index < CONFIG_READER_COUNT);
+    ESP_LOGI(TAG, "Reading tag in slot %lu", index);
+
     tag_t *tag = &tags[index];
     tag_status_t tag_status = tag_status_ok;
     uint8_t page = RC522_NXP_USER_PAGE_START;
 
+    tag_clear_data(index);
     tag->tag_data = (uint8_t*) malloc(MAX_TAG_DATA_LENGTH);
     if (!tag->tag_data) {
         ESP_LOGE(TAG, "Failed to allocate tag data");
+        return tag_error;
     }
     tag->tag_data_length = MAX_TAG_DATA_LENGTH;
 
     uint8_t *read_p = tag->tag_data;
     uint16_t read_count = MAX_TAG_DATA_LENGTH / RC522_NXP_READ_SIZE;
     while(read_count > 0) {
+        // TODO: Do we already hold the semaphore when called from on_picc_state_changed?
         esp_err_t ret = rc522_nxp_read(tag->scanner, tag->picc, page, read_p);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Error in tag read on page %" PRIu16 " %" PRIi16, page, ret);
@@ -284,9 +322,10 @@ tag_status_t tag_read(uint32_t index)
     if (status > 0) {
         tag->tag_data_length = status;
     } else {
-        tag->tag_data_length = 0;
-        free((void*) tag->tag_data);
-        tag->tag_data = NULL;
+        tag_clear_data(index);
+        //tag->tag_data_length = 0;
+        //free((void*) tag->tag_data);
+        //tag->tag_data = NULL;
         tag_status = (tag_status_t) status;
     }
 #if 0
@@ -309,12 +348,16 @@ tag_status_t tag_read(uint32_t index)
 tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 {
     assert(index < CONFIG_READER_COUNT);
+    ESP_LOGI(TAG, "Writing tag in slot %lu", index);
     tag_t *tag = &tags[index];
     tag_status_t tag_status = tag_status_ok;
     int16_t remaining_size = length;
     uint8_t address = RC522_NXP_USER_PAGE_START;
     uint8_t *data_p = data;
-    xSemaphoreTake(tag->rc522_mutex, portMAX_DELAY);
+    if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        return false;
+    }
     do {
         ESP_LOGI(TAG, "Writing to page %d", address);
         esp_err_t err = rc522_nxp_write(tag->scanner, tag->picc, address, data_p);

@@ -155,7 +155,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         rc522_nxp_get_type(scanner, picc, &picc->type);
         rc522_picc_print(picc);
         tag_set_uid(scanner_idx, &picc->uid);
-        tag_status_t status = tag_read(scanner_idx);
+        tag_status_t status = tag_read_internal(scanner_idx);
         if (status == tag_status_ok) {
             if (backend_tag_found(scanner_idx + 1)) {
                 led_set(scanner_idx, led_state_ams_updating);
@@ -289,6 +289,8 @@ void app_main(void)
 
     restapi_init();
 
+    // TODO: Read from flash
+    backend_init("192.0.2.138", 8000);
     (void) backend_reboot();
 
     rc522_mutex = xSemaphoreCreateBinary();

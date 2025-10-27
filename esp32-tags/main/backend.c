@@ -34,10 +34,11 @@ static TaskHandle_t heartbeat_handle;
 static void backend_heartbeat_task(void *arg)
 {
     while (1) {
-        if (g_backend_address) {
-            (void) backend_heartbeat();
+        bool success = false;
+        if (g_backend_address && backend_heartbeat()) {
+            success = true;
         }
-        delay_ms(1000 * HEARTBEAT_DELAY_S);
+        delay_ms(success ? 1000 * HEARTBEAT_DELAY_S : 1000);
     }
 }
 
@@ -132,7 +133,7 @@ bool backend_tag_found(uint16_t slot_number)
                     esp_http_client_get_status_code(client),
                     esp_http_client_get_content_length(client));
         } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Tag found request failed: %s", esp_err_to_name(err));
             success = false;
             break;
         }
@@ -202,7 +203,7 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
                     esp_http_client_get_status_code(client),
                     esp_http_client_get_content_length(client));
         } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Unformatted tag request failed: %s", esp_err_to_name(err));
             success = false;
             break;
         }
@@ -259,7 +260,7 @@ bool backend_tag_removed(uint16_t slot_number)
                     esp_http_client_get_status_code(client),
                     esp_http_client_get_content_length(client));
         } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Tag removed request failed: %s", esp_err_to_name(err));
             success = false;
             break;
         }
@@ -305,7 +306,7 @@ bool backend_reboot(void)
                     esp_http_client_get_status_code(client),
                     esp_http_client_get_content_length(client));
         } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Reboot request failed: %s", esp_err_to_name(err));
             success = false;
             break;
         }
@@ -345,7 +346,7 @@ bool backend_heartbeat(void)
                     esp_http_client_get_status_code(client),
                     esp_http_client_get_content_length(client));
         } else {
-            ESP_LOGE(TAG, "HTTP GET request failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "Heartbeat request failed: %s", esp_err_to_name(err));
             success = false;
             break;
         }
