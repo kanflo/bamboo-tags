@@ -2,17 +2,19 @@
 The backend application for the filament shelf.
 """
 
+import argparse
 import sys
 import socket
 import select
 import pickle
 import time
-import random
 import logging
-#import shelfbackend
 import messages
+from datetime import datetime, timezone
 
 from typing import Any
+
+import peewee
 
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
@@ -26,9 +28,72 @@ logger = logging.getLogger(__name__)
 SHELF_SLOT_COUNT = 4
 
 shelf = FilamentShelf(SHELF_SLOT_COUNT)
+db: peewee.SqliteDatabase = peewee.SqliteDatabase(sys.argv[-1])
 
 
-def filament_backend():
+class Filament(peewee.Model):
+    id = peewee.PrimaryKeyField()
+    uid = peewee.CharField(unique=True)
+    filament_description = peewee.CharField()
+    color_name = peewee.CharField()
+    color_code = peewee.CharField()
+    type_code = peewee.CharField()
+    maker = peewee.CharField()
+    owner = peewee.CharField()
+    owner_serial = peewee.CharField()
+    weight = peewee.IntegerField()
+    created_at = peewee.DateTimeField(default=datetime.now().astimezone(timezone.utc))
+    updated_at = peewee.DateTimeField(default=datetime.now().astimezone(timezone.utc))
+    class Meta:
+        database = db  # use the SQLite database
+
+
+def db_add_tag(tag: Tag):
+    """Add a written tag to the database"""
+    try:
+        filament = Filament.get(Filament.uid == tag.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        updated: bool = False
+        if filament.filament_description != tag.filament_description: # pyright: ignore[reportUnknownMemberType]
+            filament.filament_description = tag.filament_description
+            updated = True
+        if filament.color_name != tag.color_name: # pyright: ignore[reportUnknownMemberType]
+            filament.color_name = tag.color_name
+            updated = True
+        if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
+            filament.color_code = tag.color_code
+            updated = True
+        if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
+            filament.color_code = tag.color_code
+            updated = True
+        if filament.type_code != tag.type_code: # pyright: ignore[reportUnknownMemberType]
+            filament.type_code = tag.type_code
+            updated = True
+        if filament.maker != tag.maker: # pyright: ignore[reportUnknownMemberType]
+            filament.maker = tag.maker
+            updated = True
+        if filament.owner != tag.owner: # pyright: ignore[reportUnknownMemberType]
+            filament.owner = tag.owner
+            updated = True
+        if filament.owner_serial != tag.owner_serial: # pyright: ignore[reportUnknownMemberType]
+            filament.owner_serial = tag.owner_serial
+        if updated:
+            filament.updated_at = datetime.now().astimezone(timezone.utc)
+            filament.save() # pyright: ignore[reportUnknownMemberType]
+            logger.info(f"Tag updated")
+    except peewee.DoesNotExist:
+        logger.info("Adding tag to database")
+        Filament.create(uid = tag.uid, # pyright: ignore[reportUnknownMemberType]
+                        filament_description = tag.filament_description,
+                        color_name = tag.color_name,
+                        color_code = tag.color_code,
+                        type_code = tag.type_code,
+                        maker = tag.maker,
+                        owner = tag.owner,
+                        owner_serial = tag.owner_serial,
+                        weight = 0)  # TODO: Handle weight
+
+
+def filament_backend(test_mode: bool):
     """Main function to run the filament backend."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_sock:
         server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -109,6 +174,7 @@ def filament_backend():
                             elif isinstance(msg, messages.TagFound):
                                 logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
                                 shelf.set_slot_tag(msg.slot_index, msg.tag)
+                                db_add_tag(msg.tag)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.UnformattedTagFound):
                                 logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
@@ -129,7 +195,7 @@ def filament_backend():
                                     client_list.append(clients[s])
                                 sock.sendall(pickle.dumps(messages.ListClients(client_list)))
                             elif isinstance(msg, messages.TestPush):
-                                if "--test" in sys.argv:
+                                if test_mode:
                                     logger.info(f"Received Test push")
                                     sock.sendall(pickle.dumps(messages.BackendResponse()))
                                     time.sleep(1)
@@ -140,7 +206,7 @@ def filament_backend():
                                 else:
                                     sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
                             elif isinstance(msg, messages.TestQuit):
-                                if "--test" in sys.argv:
+                                if test_mode:
                                     logger.info(f"Received Test quit")
                                     sock.sendall(pickle.dumps(messages.BackendResponse()))
                                     for sock in clients:
@@ -176,8 +242,17 @@ def filament_backend():
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 
 if __name__ == "__main__":
-    level = logging.DEBUG if "-v" in sys.argv else logging.INFO
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
-    logging.info("🔵 Starting Filament Backend App")
+    parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
+    parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
+    parser.add_argument("-t", "--test", help="Enable test mode", action="store_true")
+    parser.add_argument('database', type=str, help='Path to filament database')
 
-    filament_backend()
+    args = parser.parse_args()
+    level = logging.DEBUG if args.verbose else logging.INFO
+    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    db.connect()
+    db.create_tables([Filament])
+    # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PllyTerra", owner = "Johan", weight = 42)
+    logging.info("🔵 Starting Filament Backend App")
+    filament_backend(args.test)
+    db.close()
