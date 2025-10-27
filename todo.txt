@@ -36,9 +36,20 @@ Probably obsolete
 [ ] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
 
 
+REST
+-----
+[ ] Forward /rebooted call to backend the SQA
+
 
 ESP32
 -----
+[ ] Save backend address in flash
+[ ] When the ESP32 has rebooted, its current stat does not seem to end up in the backend
+[ ] When receiving the first init call, the heartbeat fails with:
+      esp-tls: [sock=59] delayed connect error: Connection reset by peer
+    When receiving the second init call, everything works.
+[ ] Sometimes the rc522 task fails with "rc522: rc522_task(243): failed to take mutex in 4000 ms"
+    Should we just pull the plug and reboot?
 [ ] Wrong LED indication for unwritten tag
 [ ] Add retries to calls to backend
 [ ] Check error paths in REST API
