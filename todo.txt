@@ -1,7 +1,7 @@
 TODO
 ====
-
 This is a todo for all parts of the system.
+
 
 REMI
 ----
@@ -15,6 +15,7 @@ REMI
 
 Printer
 -------
+[ ] Sync filaments with printer. Duh!
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
 
