@@ -2,42 +2,47 @@
 
 
 import logging
+import time
+
+import requests
 
 from remi.gui import *
 from remi import gui
 
 import remiapp.widgets as remiwidgets
+from client import ShelfClient
 from datatypes.tag import Tag as NFCTag  # Remi has a `Tag` class
-
+import messages
 
 logger = logging.getLogger(__name__)
 
 class TagDialog(gui.GenericDialog):
     """A dialog for editing tags"""
 
-    def __init__(self, slot_index: int, tag: NFCTag, *args, **kwargs):
+    def __init__(self, client: ShelfClient, slot_index: int, tag: NFCTag, *args, **kwargs):
         """
         Args:
             tag (Tag): The tag to edit.
             kwargs: See Container.__init__()
         """
+        self._client = client
         self.slot_index = slot_index
-        self._tag: NFCTag = NFCTag("0")
+        self._tag: NFCTag = NFCTag("0")  # Illegal UID, will be set below
         self._tag.copy(tag)
         logger.info(f"Edit {self._tag.is_valid} {'' if self._tag.is_valid else 'new '}filament {self._tag} in slot {slot_index+1}")
-        super(GenericDialog, self).__init__(*args, **kwargs)
-        self.set_layout_orientation(Container.LAYOUT_VERTICAL)
-        self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"})
+        super(GenericDialog, self).__init__(*args, **kwargs) # pyright: ignore[reportUnknownArgumentType]
+        self.set_layout_orientation(Container.LAYOUT_VERTICAL) # pyright: ignore[reportUnknownMemberType]
+        self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"}) # pyright: ignore[reportUnknownMemberType]
 
-        t = Label(f"Edit {'' if self._tag.is_valid else 'new '}tag in slot {slot_index+1}")
-        t.add_class("DialogTitle")
-        self.append(t, "title")
+        t = Label(f"Edit {'' if self._tag.is_valid else 'new '}filament in slot {slot_index+1}")
+        t.add_class("DialogTitle") # pyright: ignore[reportUnknownMemberType]
+        self.append(t, "title") # pyright: ignore[reportUnknownMemberType]
 
         self.inputs = {}
 
         self.container = Container()
-        self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"})
-        self.container.set_layout_orientation(Container.LAYOUT_VERTICAL)
+        self.container.style.update({"display": "block", "overflow": "auto", "margin": "5px"}) # pyright: ignore[reportUnknownMemberType]
+        self.container.set_layout_orientation(Container.LAYOUT_VERTICAL) # pyright: ignore[reportUnknownMemberType]
 
         filaments = NFCTag.read_filaments()
         filament_list: list[str] = []
@@ -49,15 +54,15 @@ class TagDialog(gui.GenericDialog):
             filament_list.append(filaments[f])
 
         self.owner_field: TextInput = TextInput(single_line=True, width=200, height=20)
-        self.filament_dropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20)
+        self.filament_dropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
         self.maker_field: TextInput = TextInput(single_line=True, width=200, height=20)
         self.color_name_field: TextInput = TextInput(single_line=True, width=200, height=20)
 
-        self.owner_field.set_text(self._tag.owner)
+        self.owner_field.set_text(self._tag.owner) # pyright: ignore[reportUnknownMemberType]
         if self._tag.type_code in filaments:
-            self.filament_dropdown.select_by_value(filaments[self._tag.type_code])
-        self.maker_field.set_text(self._tag.maker)
-        self.color_name_field.set_text(self._tag.color_name)
+            self.filament_dropdown.select_by_value(filaments[self._tag.type_code]) # pyright: ignore[reportUnknownMemberType]
+        self.maker_field.set_text(self._tag.maker) # pyright: ignore[reportUnknownMemberType]
+        self.color_name_field.set_text(self._tag.color_name) # pyright: ignore[reportUnknownMemberType]
 
         # Convert color code into Remi supported color code
         color_code = self._tag.color_code
@@ -81,28 +86,28 @@ class TagDialog(gui.GenericDialog):
         self.status_label.css_margin = "10px"  # Make the label align with the spinner
         self.spinner = remiwidgets.Spinner(size=16)
         self.cancel_button: Button = Button("Cancel")
-        self.cancel_button.set_size(100, 30)
+        self.cancel_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
         self.cancel_button.css_margin = "3px"
-        self.confirm_button: Button = Button("Ok")
-        self.confirm_button.set_size(100, 30)
-        self.confirm_button.css_margin = "3px"
-        hlay = Container(height=35)
-        hlay.css_display = "block"
-        hlay.style["overflow"] = "visible"
-        hlay.set_layout_orientation(Container.LAYOUT_HORIZONTAL)
+        self.save_button: Button = Button("Save")
+        self.save_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
+        self.save_button.css_margin = "3px"
+        container = Container(height=35)
+        container.css_display = "block"
+        container.style["overflow"] = "visible"
+        container.set_layout_orientation(Container.LAYOUT_HORIZONTAL) # pyright: ignore[reportUnknownMemberType]
 
-        hlay.append(self.spinner, "spinner")
-        hlay.append(self.status_label, "status_label")
-        hlay.append(self.confirm_button, "confirm_button")
-        hlay.append(self.cancel_button, "cancel_button")
-        self.confirm_button.style["float"] = "right"
+        container.append(self.spinner, "spinner") # pyright: ignore[reportUnknownMemberType]
+        container.append(self.status_label, "status_label") # pyright: ignore[reportUnknownMemberType]
+        container.append(self.save_button, "save_button") # pyright: ignore[reportUnknownMemberType]
+        container.append(self.cancel_button, "cancel_button") # pyright: ignore[reportUnknownMemberType]
+        self.save_button.style["float"] = "right"
         self.cancel_button.style["float"] = "right"
 
-        self.append(self.container, "central_container")
-        self.append(hlay, "buttons_container")
+        self.append(self.container, "central_container") # pyright: ignore[reportUnknownMemberType]
+        self.append(container, "buttons_container") # pyright: ignore[reportUnknownMemberType]
 
-        self.confirm_button.onclick.connect(self.confirm_dialog)
-        self.cancel_button.onclick.connect(self.cancel_dialog)
+        self.save_button.onclick.connect(self.confirm_dialog) # pyright: ignore[reportUnknownMemberType]
+        self.cancel_button.onclick.connect(self.cancel_dialog) # pyright: ignore[reportUnknownMemberType]
 
         self._base_app_instance = None
         self._old_root_widget = None
@@ -168,22 +173,24 @@ class TagDialog(gui.GenericDialog):
         t.start()
         return ()
 
-    def tag_writer_thread(self):
-        """A thread that checks the user input from the dialog.
-        This could include eg. an asynchronous call but for now we simply sleep
-        """
-        self.confirm_button.set_enabled(False)
+    def _tag_writer_thread(self):
+        """A thread that is started when the user clicks "ok" in the filament edit dialog.
+        It will post the tag update to the ESP32 tag reader and, if successful, close the
+        edit dialog. If any errors occur, the user will be informed."""
+
+        # Make sure the user does not hammer the "OK" button
+        self.save_button.set_enabled(False)
 
         color_code = str(self.color_picker.get_value()).lower()
-        color_code = color_code.replace("#", "")
+        color_code = color_code.replace("#", "")  # The format of the color code is RRGGBBAA
         color_code += "ff"  # Add transparency, something the color picker currently cannot handle
 
-        self.status_label.set_text("Writing Tag...")
+        self.status_label.set_text("Writing Filament Tag...")
         self.spinner.start()
 
-        bumped_serial: bool = False
+        bumped_tag_serial: bool = False
         if self._tag.owner_serial == "":
-            bumped_serial = True
+            bumped_tag_serial = True
             self._tag.owner_serial = f"{config['current_serial']:04x}"
         self._tag.color_name = str(self.color_name_field.text)
         self._tag.color_code = color_code
@@ -191,7 +198,7 @@ class TagDialog(gui.GenericDialog):
         self._tag.owner = str(self.owner_field.text)
         filament_name: str = self.filament_dropdown.get_value()
         logger.info(f"'{filament_name}'")
-        filaments = read_filaments()
+        filaments = NFCTag.read_filaments()
         for f in filaments:
             if filament_name == filaments[f]:
                 self._tag.type_code = f
@@ -203,7 +210,7 @@ class TagDialog(gui.GenericDialog):
         status_code: int = 0
         for _ in range(4):
             try:
-                r = requests.get(f"http://bambootags.local:8000/writetag?slot={self.slot_index+1}&tag={self._tag.data}")
+                r = requests.get(f"http://bambootags.local:8000/writetag?slot={self.slot_index+1}&tag={self._tag.data}", timeout=10)
                 logger.info(f"Request returned {r.status_code}")
                 status_code = r.status_code
                 if r.status_code == 200:
@@ -214,19 +221,22 @@ class TagDialog(gui.GenericDialog):
                     # TODO: Inform user, update UI
             except requests.exceptions.ConnectionError:
                 logger.warning("Failed to write tag")
+            except requests.exceptions.ReadTimeout:
+                logger.warning("Timeout occurred when writing tag")
             time.sleep(5)
 
         if success:
-            if bumped_serial:
+            if bumped_tag_serial:
                 config["current_serial"] = int(config["current_serial"]) + 1
-                # TODO: Persist serial config on disc
-            filament_shelf.slot(self.slot_index).update_tag(self._tag)
-            filament_shelf.refresh()
+                # TODO: Persist serial config on disk
+            response: messages.Message|None|bool = self._client.send_request(messages.TagFound(self.slot_index, self._tag))
+            logger.info(f"Published tag to backend: {response}")
             self.hide()
         else:
-            self.status_label.set_text(f"Failed to write tag {status_code}")
+            self.status_label.set_text(f"Failed to write tag ({status_code})")
+            self.save_button.set_enabled(True)
 
-        logger.info("Tag writer thread exit")
+        logger.info(f"Tag writer thread exit with success: {success}")
 
     @decorate_set_on_listener("(self,emitter)")
     @decorate_event

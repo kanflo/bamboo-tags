@@ -57,9 +57,9 @@ def heartbeat_check_thread():
     send_shelf_init()
     while True:
         time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
-        logger.info(f"{time.time() - last_heartbeat}")
+        logger.info(f"Time since last sleep: {int(time.time() - last_heartbeat)}d")
         if time.time() - last_heartbeat > TAG_READER_HEARTBEAT_INTERVAL_S:
-            logger.warning("No heartbeat received from tag reader")
+            logger.warning("🔴 No heartbeat received from tag reader")
             try:
                 send_shelf_init()
                 if not shelf_client.is_connected():
@@ -78,6 +78,13 @@ def rest_heartbeat():
     last_heartbeat = time.time()
     if not shelf_client.send_request(messages.TagReaderHeartbeat(True)):
         logger.error("Failed to send TagReaderHeartbeat message to backend")
+    return "OK"
+
+
+@app.route("/reboot")
+def rest_reboot():
+    """Called when the tag reader has rebooted."""
+    # TODO: Publish reboot to the backend
     return "OK"
 
 

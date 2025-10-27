@@ -112,8 +112,7 @@ class FilamentShelfApp(App):
         if not ui_slot.tag:
             logger.error(f"Internal error! Tag in slot {widget.slot_index+1} is none!")
             return
-        self.dialog = TagDialog(widget.slot_index, ui_slot.tag, width="500px")
-        #self.dialog.confirm_dialog.do(self.dialog_confirm)
+        self.dialog = TagDialog(self._client, widget.slot_index, ui_slot.tag, width="500px")
         self.dialog.show(self)
 
 
