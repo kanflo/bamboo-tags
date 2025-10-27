@@ -39,6 +39,7 @@ Probably obsolete
 REST
 -----
 [ ] Forward /rebooted call to backend the SQA
+[ ] Occasionally, sync tags with reader as a safe guard
 
 
 ESP32
