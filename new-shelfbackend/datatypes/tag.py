@@ -159,6 +159,14 @@ class Tag:
         self._color_code = color_code
         self._update()
 
+    @property
+    def print_temperature(self) -> int:
+        return int(self._print_temp)
+
+    @property
+    def bed_temperature(self) -> int:
+        return int(self._bed_temp)
+
     def copy(self, tag: "Tag"):
         logger.info(f"Making a copy of {tag}")
         self._data = tag._data

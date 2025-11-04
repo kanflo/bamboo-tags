@@ -88,23 +88,27 @@ class FilamentShelf:
             logger.info(f"Setting print job status to {status}")
             self.refresh()
 
-    def ams_update(self, ams_data: AMSSlot):
-        """Update the shelf with data from the AMS."""
+    def ams_update(self, ams_data: AMSSlot) -> bool:
+        """Update the shelf with data from the AMS.
+        Returns True if the slot now is synced, False otherwise"""
         self._slots[ams_data.tray_id].ams_update(ams_data)
-        self.check_sync_state(ams_data.tray_id)
+        in_sync: bool = self.check_sync_state(ams_data.tray_id)
         self.refresh()
+        return in_sync
 
     def refresh(self):
         """Mark the shelf as refreshed."""
         self._last_update = time.time()
         logger.info(f"⚪ Refreshing shelf: {self._last_update}")
 
-    def set_slot_tag(self, slot_index: int, tag: Tag):
-        """Set the tag in the given slot."""
+    def set_slot_tag(self, slot_index: int, tag: Tag) -> bool:
+        """Set the tag in the given slot.
+        Returns True if the slot now is synced, False otherwise"""
         assert slot_index < len(self._slots)
         self._slots[slot_index].set_tag(tag)
-        self.check_sync_state(slot_index)
+        in_sync: bool = self.check_sync_state(slot_index)
         self.refresh()
+        return in_sync
 
     def clear_slot_tag(self, slot_index: int):
         """Clear the tag in the given slot."""
@@ -112,11 +116,12 @@ class FilamentShelf:
         self._slots[slot_index].clear_tag()
         self.refresh()
 
-    def check_sync_state(self, slot_index: int):
+    def check_sync_state(self, slot_index: int) -> bool:
         """Set the sync state of the given slot based on available AMS and tag data.
         The data being compared are the filament color and type code.
         If they do not match, the slot is marked as syncing.
-        Additionally, if there is a tag but no AMS data, the slot is marked as syncing."""
+        Additionally, if there is a tag but no AMS data, the slot is marked as syncing.
+        Returns True when the slot went from syncing to synced, False otherwise"""
         slot: Slot = self._slots[slot_index]
         tag: Tag|None = slot.tag
         ams_data: AMSSlot|None = slot.ams_data
@@ -125,23 +130,23 @@ class FilamentShelf:
             # Tag present but no AMS data
             logger.info(f"Slot {slot_index} has no AMS data, syncing")
             slot.is_syncing = True
-            return
+            return False
         elif tag is None:
             # No tag present
             logger.info(f"Slot {slot_index} has no tag, not syncing")
             slot.is_syncing = False
-            return
+            return False
         elif ams_data is None:
             # Has not AMS data
             logger.info(f"Slot {slot_index} has no AMS data, not syncing")
             slot.is_syncing = False
-            return
+            return False
         # Tag and AMS data present, check if they match
         elif not tag.is_valid:
             logger.info(f"Slot {slot_index} has no valid tag, not syncing")
             # Tag present but not valid
             slot.is_syncing = False
-            return
+            return False
 
         temp_tag_color: str = tag.color_code
         if len(temp_tag_color) != len(ams_data.filament_color):
@@ -153,13 +158,15 @@ class FilamentShelf:
         if temp_tag_color != temp_ams_color:
             logger.info(f"Slot {slot_index} has mismatch in colors {temp_tag_color} vs {temp_ams_color}")
             slot.is_syncing = True
-            return
+            return False
         elif tag.type_code != ams_data.filament_type_code:
             logger.info(f"Slot {slot_index} has mismatch in type code {tag.type_code} vs {ams_data.filament_type_code}")
             slot.is_syncing = True
-            return
-        logger.info(f"Slot {slot_index} no longer syncing")
+            return False
+        logger.info(f"🔵🔵🔵🔵🔵 Slot {slot_index} is in sync")
+        old_state = slot.is_syncing
         slot.is_syncing = False
+        return old_state != slot.is_syncing
 
 
     def __repr__(self) -> str:

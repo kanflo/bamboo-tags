@@ -10,6 +10,7 @@ import pickle
 import time
 import logging
 import messages
+import requests
 from datetime import datetime, timezone
 
 from typing import Any
@@ -155,8 +156,13 @@ def filament_backend(test_mode: bool):
                             elif isinstance(msg, messages.AMSUpdate):
                                 logger.info(f"Received AMS update: {msg.ams_data}")
                                 shelf.printer_is_connected = True
-                                shelf.ams_update(msg.ams_data)
+                                in_sync: bool = shelf.ams_update(msg.ams_data)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
+                                if in_sync:
+                                    logger.info("🔵 🔵 🔵 🔵 🔵 🔵 🔵 🔵")
+                                    url =f"http://bambootags.local:8000/led?slot={msg.ams_data.tray_id+1}&state=ams_synced"
+                                    logger.info(url)
+                                    requests.get(url)
                             elif isinstance(msg, messages.PrinterConnected):
                                 logger.info(f"Received printer connected message")
                                 shelf.printer_is_connected = True
@@ -173,9 +179,21 @@ def filament_backend(test_mode: bool):
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.TagFound):
                                 logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
-                                shelf.set_slot_tag(msg.slot_index, msg.tag)
+                                in_sync: bool = shelf.set_slot_tag(msg.slot_index, msg.tag)
                                 db_add_tag(msg.tag)
+                                if msg.tag.is_valid:
+                                    for s in clients:
+                                        # TODO: Resend after 8-10s if the slot does not become synced
+                                        if clients[s].client_name == "PrinterApp Push":
+                                            logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
+                                            logger.info("Sending tag to PrinterApp Push")
+                                            s.sendall(pickle.dumps(msg))
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
+                                if in_sync:
+                                    logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
+                                    url: str = f"http://bambootags.local:8000/led?slot={msg.slot_index+1}&state=ams_synced"
+                                    logger.info(url)
+                                    requests.get(url)
                             elif isinstance(msg, messages.UnformattedTagFound):
                                 logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
                                 shelf.set_slot_tag(msg.slot_index, Tag(msg.tag.uid))

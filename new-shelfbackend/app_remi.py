@@ -307,7 +307,7 @@ class FilamentShelfApp(App):
                     if not slot.tag_valid():
                         ui_slot.set_state("newtag")
                     else:
-                        ui_slot.set_state("syncing")
+                        ui_slot.set_state("syncing" if slot.is_syncing else "synced")
                         ui_slot.set_color_code(slot.get_color_code())
                         ui_slot.set_color_name(slot.get_color_name())
                         ui_slot.set_filament_type(slot.get_filament_description())

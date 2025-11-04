@@ -6,6 +6,7 @@ Additionally it will receive AMS slot update jobs from the backend when a new ta
 import time
 import logging
 import asyncio
+from typing import Any
 
 import pybambu
 from pybambu.models import (
@@ -18,6 +19,7 @@ from pybambu.models import (
 from client import ShelfClient
 import messages
 from datatypes.amsslot import AMSSlot
+from datatypes.tag import Tag
 
 logger = logging.getLogger(__name__)
 
@@ -38,19 +40,15 @@ class BambuPrinter:
     """An interface to the PyBambu library"""
     def __init__(self) -> None:
         self._client = ShelfClient(client_name="PrinterApp")
+        self._push_client = ShelfClient(client_name="PrinterApp Push")
         self.bambu_client: pybambu.BambuClient|None = None
-
-    #def _printer_worker(self):
-    #    logger.info("Printer worker running")
-    #    asyncio.run(self.main())
 
     def start(self):
         logger.info("Connecting to backend")
         self._client.connect()
-        logger.info("Connected to printer")
+        self._push_client.connect(timeout=0.5, request_push=True)
+        logger.info("Connected to backend")
         asyncio.run(self.main())
-        #p: multiprocessing.Process = multiprocessing.Process(target=self._printer_worker)
-        #p.start()
 
     def _event_handler(self, event: str):
         logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Got event {event}")
@@ -89,6 +87,47 @@ class BambuPrinter:
         except AttributeError as e:
             logger.error("Failed to fetch data from response: ", exc_info=e)
 
+
+    def change_filament(self, tray_id: int, code: str, type: str, color: str, nozzle_temp_min: int, nozzle_temp_max: int, k: float = 0.02) -> bool:
+        """Change filament in an AMS slot
+
+        Args:
+            tray_id (int): Slot index (0..3)
+            code (str): BambuLab filament code (eg. "GFL99")
+            type (str): Type (eg "PLA")
+            color (str): Color in RRGGBBAA
+            nozzle_temp_min (int): Min nozzle temperature
+            nozzle_temp_max (int): Max nozzle temperature
+            k (float): K value
+
+        Returns:
+            bool: True if filament change was successful
+        """
+        ## TODO: What happens when the printer is offline?
+        ams_update: dict[str, Any] = {"print":{
+                        "sequence_id" : "0",
+                        "command" : "ams_filament_setting",
+                        "ams_id" : 0,
+                        "tray_id" : tray_id,
+                        "tray_info_idx" : code,
+                        "tray_color" : color.upper(),
+                        "nozzle_temp_min" : nozzle_temp_min,
+                        "nozzle_temp_max" : nozzle_temp_max,
+                        "tray_type" : type,
+                        "setting_id":"",
+                        #"tray_sub_brands":"eSun",  # Not standard
+                        #"tray_weight":"500",  # Not standard
+                        #"tray_diameter":"1.75",  # Not standard
+                        #"tray_temp":"55",  # Not standard
+                        #"bed_temp":"50",  # Not standard
+                        #"tray_uuid":"00000000000000000000000000000001",  #Not standard
+                        }
+                    }
+        logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
+        logger.info(f"{ams_update}")
+        self.bambu_client.publish(ams_update) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
+
+
     async def main(self):
         config: dict[str, str|int|bool] = {
             "host" : host,
@@ -114,9 +153,15 @@ class BambuPrinter:
 
         connection_status: bool|None = None
         while True:
+            message: messages.Message|None = self._push_client.recv_message()
+            if message:
+                logger.info(message)
+                if isinstance(message, messages.TagFound):
+                    tag: Tag = message.tag
+                    # TODO: We're currently not allowed to change print temperature
+                    self.change_filament(message.slot_index, tag.type_code, "PLA", tag.color_code, 0, 0)
+
             time.sleep(1)
-            # TODO: Why did I add this:
-            # self._client.send_request(messages.PrintJobStatus(d.print_job.gcode_state.lower()))
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected
                 logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'} ⚪⚪⚪⚪⚪⚪")
@@ -127,10 +172,8 @@ class BambuPrinter:
                     # d.print_job.gcode_state == "FINISH"
                     # TODO : Handle d.info.hms
                     # TODO : Handle d.info.print_error
-                    logger.info("111")
                     self._client.send_request(messages.PrinterConnected(d.info.device_type))
                 else:
-                    logger.info("222")
                     self._client.send_request(messages.PrinterDisconnected())
             #if not connected:
             #    if self.bambu_client.connected:
