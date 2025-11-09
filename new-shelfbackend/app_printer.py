@@ -162,6 +162,7 @@ class BambuPrinter:
                     self.change_filament(message.slot_index, tag.type_code, "PLA", tag.color_code, 0, 0)
 
             time.sleep(1)
+            # TODO: We do not seem to handle printer going offline very well
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected
                 logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'} ⚪⚪⚪⚪⚪⚪")
