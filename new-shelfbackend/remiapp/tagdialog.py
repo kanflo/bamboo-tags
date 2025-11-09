@@ -22,6 +22,7 @@ class TagDialog(gui.GenericDialog):
     def __init__(self, client: ShelfClient, slot_index: int, tag: NFCTag, *args, **kwargs):
         """
         Args:
+            client (ShelfClient): The backend client.
             tag (Tag): The tag to edit.
             kwargs: See Container.__init__()
         """
