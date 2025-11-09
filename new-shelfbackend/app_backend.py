@@ -13,12 +13,9 @@ import messages
 import requests
 from datetime import datetime, timezone
 
-from typing import Any
-
 import peewee
 
 from datatypes.shelf import FilamentShelf
-from datatypes.slot import Slot
 from datatypes.tag import Tag
 from datatypes.client import Client
 
@@ -48,60 +45,15 @@ class Filament(peewee.Model):
     class Meta:
         database = db  # use the SQLite database
 
-
-def db_add_tag(tag: Tag):
-    """Add a written tag to the database"""
-    try:
-        filament = Filament.get(Filament.uid == tag.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-        updated: bool = False
-        if filament.filament_description != tag.filament_description: # pyright: ignore[reportUnknownMemberType]
-            filament.filament_description = tag.filament_description
-            updated = True
-        if filament.color_name != tag.color_name: # pyright: ignore[reportUnknownMemberType]
-            filament.color_name = tag.color_name
-            updated = True
-        if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
-            filament.color_code = tag.color_code
-            updated = True
-        if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
-            filament.color_code = tag.color_code
-            updated = True
-        if filament.type_code != tag.type_code: # pyright: ignore[reportUnknownMemberType]
-            filament.type_code = tag.type_code
-            updated = True
-        if filament.maker != tag.maker: # pyright: ignore[reportUnknownMemberType]
-            filament.maker = tag.maker
-            updated = True
-        if filament.owner != tag.owner: # pyright: ignore[reportUnknownMemberType]
-            filament.owner = tag.owner
-            updated = True
-        if filament.owner_serial != tag.owner_serial: # pyright: ignore[reportUnknownMemberType]
-            filament.owner_serial = tag.owner_serial
-        if updated:
-            filament.updated_at = datetime.now().astimezone(timezone.utc)
-            filament.save() # pyright: ignore[reportUnknownMemberType]
-            logger.info(f"Tag updated")
-    except peewee.DoesNotExist:
-        logger.info("Adding tag to database")
-        Filament.create(uid = tag.uid, # pyright: ignore[reportUnknownMemberType]
-                        filament_description = tag.filament_description,
-                        color_name = tag.color_name,
-                        color_code = tag.color_code,
-                        type_code = tag.type_code,
-                        maker = tag.maker,
-                        owner = tag.owner,
-                        owner_serial = tag.owner_serial,
-                        weight = 0)  # TODO: Handle weight
-
-
-def filament_backend(test_mode: bool):
-    """Main function to run the filament backend."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_sock:
-        server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+class FilamentBackend:
+    """The filament backend, keeper of states"""
+    def __init__(self):
+        self._server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         start_time: float = time.time()
         while time.time() - start_time < 5:
             try:
-                server_sock.bind((BACKEND_ADDRESS, BACKEND_PORT))
+                self._server_sock.bind((BACKEND_ADDRESS, BACKEND_PORT))
                 break
             except OSError as e:
                 logger.warning(f"Port {BACKEND_PORT} is in use, retrying in 1 second...")
@@ -109,46 +61,107 @@ def filament_backend(test_mode: bool):
         else:
             logger.error(f"Could not bind to port {BACKEND_PORT}, exiting")
             sys.exit(1)
-        server_sock.listen()
-        server_sock.setblocking(False)
+        self._server_sock.listen()
+        self._server_sock.setblocking(False)
         logger.info(f"Server listening on {BACKEND_ADDRESS}:{BACKEND_PORT}")
 
-        sockets: list[socket.socket] = [server_sock]
-        clients: dict[socket.socket, Client] = {}
+        self._sockets: list[socket.socket] = [self._server_sock]
+        self._clients: dict[socket.socket, Client] = {}
 
+
+    def db_add_tag(self, tag: Tag):
+        """Add a written tag to the database"""
+        try:
+            filament = Filament.get(Filament.uid == tag.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            updated: bool = False
+            if filament.filament_description != tag.filament_description: # pyright: ignore[reportUnknownMemberType]
+                filament.filament_description = tag.filament_description
+                updated = True
+            if filament.color_name != tag.color_name: # pyright: ignore[reportUnknownMemberType]
+                filament.color_name = tag.color_name
+                updated = True
+            if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
+                filament.color_code = tag.color_code
+                updated = True
+            if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
+                filament.color_code = tag.color_code
+                updated = True
+            if filament.type_code != tag.type_code: # pyright: ignore[reportUnknownMemberType]
+                filament.type_code = tag.type_code
+                updated = True
+            if filament.maker != tag.maker: # pyright: ignore[reportUnknownMemberType]
+                filament.maker = tag.maker
+                updated = True
+            if filament.owner != tag.owner: # pyright: ignore[reportUnknownMemberType]
+                filament.owner = tag.owner
+                updated = True
+            if filament.owner_serial != tag.owner_serial: # pyright: ignore[reportUnknownMemberType]
+                filament.owner_serial = tag.owner_serial
+            if updated:
+                filament.updated_at = datetime.now().astimezone(timezone.utc)
+                filament.save() # pyright: ignore[reportUnknownMemberType]
+                logger.info(f"Tag updated")
+        except peewee.DoesNotExist:
+            logger.info("Adding tag to database")
+            Filament.create(uid = tag.uid, # pyright: ignore[reportUnknownMemberType]
+                            filament_description = tag.filament_description,
+                            color_name = tag.color_name,
+                            color_code = tag.color_code,
+                            type_code = tag.type_code,
+                            maker = tag.maker,
+                            owner = tag.owner,
+                            owner_serial = tag.owner_serial,
+                            weight = 0)  # TODO: Handle weight
+
+
+    def send_to(self, client_name: str, message: messages.Message):
+        """Send message to a client"""
+        message_sent: bool = False
+        for s in self._clients:
+            if self._clients[s].client_name == "PrinterApp Push":
+                logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
+                logger.info(f"Sending message to {client_name}")
+                s.sendall(pickle.dumps(message))
+                message_sent = True
+        if not message_sent:
+            logger.error(f"🔴 Client {client_name} not found!")
+
+
+    def run(self, test_mode: bool):
+        """Main function to run the filament backend."""
         last_update: float = 0
 
         while True:
-            readable, _, _ = select.select(sockets, [], [])
+            readable, _, _ = select.select(self._sockets, [], [])
             for sock_iterator in readable:
-                if sock_iterator is server_sock:
-                    sock, addr = server_sock.accept()
+                if sock_iterator is self._server_sock:
+                    sock, addr = self._server_sock.accept()
                     sock.setblocking(False)
-                    sockets.append(sock)
-                    clients[sock] = Client(addr)
+                    self._sockets.append(sock)
+                    self._clients[sock] = Client(addr)
                     logger.info(f"Connected by {addr}")
                 else:
                     sock = sock_iterator
                     try:
                         data = sock.recv(4096)
                     except Exception as e:
-                        logger.error(f"Got {e} on recv, closing socket for client {clients[sock]}")
-                        logger.info(f"Disconnected {clients[sock]}")
-                        del clients[sock]
-                        for client in clients:
+                        logger.error(f"Got {e} on recv, closing socket for client {self._clients[sock]}")
+                        logger.info(f"Disconnected {self._clients[sock]}")
+                        del self._clients[sock]
+                        for client in self._clients:
                             logger.info(client)
-                        sockets.remove(sock)
+                        self._sockets.remove(sock)
                         sock.close()
                         continue
                     if data:
                         try:
                             logger.info("🟠 Got message")
-                            clients[sock].was_seen()
+                            self._clients[sock].was_seen()
                             msg: messages.Message = pickle.loads(data)
                             if isinstance(msg, messages.Hello):
                                 logger.info(f"Received hello from: {msg.client_name}{' (push updates)' if msg.push_updates else ''}")
-                                clients[sock].client_name = msg.client_name
-                                clients[sock].push_requested = msg.push_updates
+                                self._clients[sock].client_name = msg.client_name
+                                self._clients[sock].push_requested = msg.push_updates
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                             elif isinstance(msg, messages.ShelfState):
                                 logger.info(f"Received shelf state")
@@ -180,14 +193,10 @@ def filament_backend(test_mode: bool):
                             elif isinstance(msg, messages.TagFound):
                                 logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
                                 in_sync: bool = shelf.set_slot_tag(msg.slot_index, msg.tag)
-                                db_add_tag(msg.tag)
+                                self.db_add_tag(msg.tag)
                                 if msg.tag.is_valid:
-                                    for s in clients:
-                                        # TODO: Resend after 8-10s if the slot does not become synced
-                                        if clients[s].client_name == "PrinterApp Push":
-                                            logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
-                                            logger.info("Sending tag to PrinterApp Push")
-                                            s.sendall(pickle.dumps(msg))
+                                    # TODO: Resend after 8-10s if the slot does not become synced
+                                    self.send_to("PrinterApp Push", msg)
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                                 if in_sync:
                                     logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
@@ -209,17 +218,17 @@ def filament_backend(test_mode: bool):
                             elif isinstance(msg, messages.ListClients):
                                 logger.info(f"Received client list request")
                                 client_list: list[Client] = []
-                                for s in clients:
-                                    client_list.append(clients[s])
+                                for s in self._clients:
+                                    client_list.append(self._clients[s])
                                 sock.sendall(pickle.dumps(messages.ListClients(client_list)))
                             elif isinstance(msg, messages.TestPush):
                                 if test_mode:
                                     logger.info(f"Received Test push")
                                     sock.sendall(pickle.dumps(messages.BackendResponse()))
                                     time.sleep(1)
-                                    for s in clients:
-                                        if clients[s].push_requested:
-                                            logger.info(f"Sending test push to {clients[s].client_name}")
+                                    for s in self._clients:
+                                        if self._clients[s].push_requested:
+                                            logger.info(f"Sending test push to {self._clients[s].client_name}")
                                             s.sendall(pickle.dumps(messages.TestPush()))
                                 else:
                                     sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
@@ -227,11 +236,11 @@ def filament_backend(test_mode: bool):
                                 if test_mode:
                                     logger.info(f"Received Test quit")
                                     sock.sendall(pickle.dumps(messages.BackendResponse()))
-                                    for sock in clients:
-                                        logger.info(f"Sending quit to {clients[sock].client_name}")
+                                    for sock in self._clients:
+                                        logger.info(f"Sending quit to {self._clients[sock].client_name}")
                                         sock.sendall(pickle.dumps(messages.TestQuit()))
                                         sock.close()
-                                    server_sock.close()
+                                    self._server_sock.close()
                                     sys.exit()
                                 else:
                                     sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
@@ -245,22 +254,22 @@ def filament_backend(test_mode: bool):
                         # Check if we should inform clients with updated shelf state
                         if shelf.last_update > last_update:
                             last_update = shelf.last_update
-                            for s in clients:
-                                if clients[s].push_requested:
-                                    logger.info(f"Informing {clients[s].client_name} of shelf update")
+                            for s in self._clients:
+                                if self._clients[s].push_requested:
+                                    logger.info(f"Informing {self._clients[s].client_name} of shelf update")
                                     s.sendall(pickle.dumps(messages.ShelfUpdated(shelf.last_update)))
 
                     else:
-                        logger.info(f"Disconnected {clients[sock]}")
-                        sockets.remove(sock)
+                        logger.info(f"Disconnected {self._clients[sock]}")
+                        self._sockets.remove(sock)
                         sock.close()
-                        del clients[sock]
-                        logger.info(clients)
+                        del self._clients[sock]
+                        logger.info(self._clients)
 
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
+    parser = argparse.ArgumentParser(description="This is the BambooTag Backend")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-t", "--test", help="Enable test mode", action="store_true")
     parser.add_argument('database', type=str, help='Path to filament database')
@@ -269,8 +278,9 @@ if __name__ == "__main__":
     level = logging.DEBUG if args.verbose else logging.INFO
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
     db.connect()
-    db.create_tables([Filament])
+    db.create_tables([Filament]) # pyright: ignore[reportUnknownMemberType]
     # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PllyTerra", owner = "Johan", weight = 42)
     logging.info("🔵 Starting Filament Backend App")
-    filament_backend(args.test)
+    backend = FilamentBackend()
+    backend.run(args.test)
     db.close()
