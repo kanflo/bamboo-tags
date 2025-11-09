@@ -15,6 +15,7 @@ REMI
 
 Printer
 -------
+[ ] Printer does not report online/offline to backend correctly
 [ ] Sync filaments with printer. Duh!
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
