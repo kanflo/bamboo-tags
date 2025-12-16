@@ -1,13 +1,14 @@
 TODO
 ====
 This is a todo for all parts of the system.
-
+(****) indicates current work in progress
 
 REMI
 ----
-[ ] Edit tag dialog
+[-] Edit tag dialog
+    Mostly complete, any other requirements?
 [ ] Dialog for viewing filaments from the filament database. If should be possible to updated
-    the weight of the filament.
+    the weight of the filament. (****)
 [ ] Bambu cloud integration. REMI should be able to access the bambu cloud enabling us to monitor
     print jobs and download filament usage. The REMI app is a suitable place to log onto the cloud,
     sending the token to the backend that in turns sends it to the printer app.
@@ -19,7 +20,7 @@ Printer
 [ ] Sync filaments with printer. Duh!
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
-
+    (****)
 
 Backend
 -------
@@ -27,7 +28,7 @@ Backend
     or should the backend tell the REST API to make it on its behalf? That would probably require
     the REST API to have a push client.
 [ ] Tag/filament database. The backend should have a database of all tags allowing us to keep track of our filaments
-    including remaining weight.
+    including remaining weight. See `sqlitebrowser data/filaments.sql`
 [ ] Bambu cloud integration. When a print job starts, download filament usage from the cloud and send
     to the backend.
 
@@ -42,6 +43,7 @@ REST
 -----
 [ ] Forward /rebooted call to backend the SQA
 [ ] Occasionally, sync tags with reader as a safe guard
+[ ] SQA: implement /health endpoint, see ESP32
 
 
 ESP32
@@ -62,7 +64,7 @@ ESP32
 [ ] Indicate tag reader errors on LEDs.
 [ ] Call REST API endpoint in case of reader errors
 [ ] SQA: keep tabs on reader errors and other things (uptime, free memory, ...)
-[ ] SQA: implement /health endpoint
+[ ] SQA: implement /health endpoint in the REST API
       Restart counter (RTC_NOINIT_ATTR uint32_t rtc_noinit_data)
       esp_reset_reason()
       esp_get_free_heap_size()
