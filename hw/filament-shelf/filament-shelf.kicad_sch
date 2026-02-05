@@ -5668,69 +5668,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Mechanical:MountingHole")
-		(at 134.62 191.77 0)
-		(unit 1)
-		(exclude_from_sim yes)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "3b2f4ea4-2b7e-4234-a43f-d4964614ac80")
-		(property "Reference" "H6"
-			(at 140.97 190.754 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Mounting Hole M3"
-			(at 140.97 193.294 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad_TopBottom"
-			(at 134.62 191.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "~"
-			(at 134.62 191.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "Mounting Hole without connection"
-			(at 134.62 191.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(instances
-			(project "filament-shelf"
-				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
-					(reference "H6")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:LED")
 		(at 154.94 71.12 180)
 		(unit 1)
@@ -6291,7 +6228,7 @@
 	)
 	(symbol
 		(lib_id "Mechanical:MountingHole")
-		(at 134.62 172.72 0)
+		(at 134.62 179.07 0)
 		(unit 1)
 		(exclude_from_sim yes)
 		(in_bom no)
@@ -6299,7 +6236,7 @@
 		(dnp no)
 		(uuid "7e6a3b24-692a-4374-b430-36d5fd64be3a")
 		(property "Reference" "H3"
-			(at 140.97 171.704 0)
+			(at 140.97 178.054 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6308,7 +6245,7 @@
 			)
 		)
 		(property "Value" "Mounting Hole M3"
-			(at 140.97 174.244 0)
+			(at 140.97 180.594 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6317,7 +6254,7 @@
 			)
 		)
 		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad_TopBottom"
-			(at 134.62 172.72 0)
+			(at 134.62 179.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6326,7 +6263,7 @@
 			)
 		)
 		(property "Datasheet" "~"
-			(at 134.62 172.72 0)
+			(at 134.62 179.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6335,7 +6272,7 @@
 			)
 		)
 		(property "Description" "Mounting Hole without connection"
-			(at 134.62 172.72 0)
+			(at 134.62 179.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6508,7 +6445,7 @@
 	)
 	(symbol
 		(lib_id "Mechanical:MountingHole")
-		(at 134.62 166.37 0)
+		(at 134.62 172.72 0)
 		(unit 1)
 		(exclude_from_sim yes)
 		(in_bom no)
@@ -6516,7 +6453,7 @@
 		(dnp no)
 		(uuid "87fa1102-091f-46fd-bd99-dcd9a953512f")
 		(property "Reference" "H2"
-			(at 140.97 165.354 0)
+			(at 140.97 171.704 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6525,7 +6462,7 @@
 			)
 		)
 		(property "Value" "Mounting Hole M3"
-			(at 140.97 167.894 0)
+			(at 140.97 174.244 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6534,7 +6471,7 @@
 			)
 		)
 		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad_TopBottom"
-			(at 134.62 166.37 0)
+			(at 134.62 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6543,7 +6480,7 @@
 			)
 		)
 		(property "Datasheet" "~"
-			(at 134.62 166.37 0)
+			(at 134.62 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6552,7 +6489,7 @@
 			)
 		)
 		(property "Description" "Mounting Hole without connection"
-			(at 134.62 166.37 0)
+			(at 134.62 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6839,7 +6776,7 @@
 	)
 	(symbol
 		(lib_id "Mechanical:MountingHole")
-		(at 134.62 179.07 0)
+		(at 134.62 185.42 0)
 		(unit 1)
 		(exclude_from_sim yes)
 		(in_bom no)
@@ -6847,7 +6784,7 @@
 		(dnp no)
 		(uuid "99f1d704-e843-4959-ae10-f5c5cab06377")
 		(property "Reference" "H4"
-			(at 140.97 178.054 0)
+			(at 140.97 184.404 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6856,7 +6793,7 @@
 			)
 		)
 		(property "Value" "Mounting Hole M3"
-			(at 140.97 180.594 0)
+			(at 140.97 186.944 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6865,7 +6802,7 @@
 			)
 		)
 		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad_TopBottom"
-			(at 134.62 179.07 0)
+			(at 134.62 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6874,7 +6811,7 @@
 			)
 		)
 		(property "Datasheet" "~"
-			(at 134.62 179.07 0)
+			(at 134.62 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6883,7 +6820,7 @@
 			)
 		)
 		(property "Description" "Mounting Hole without connection"
-			(at 134.62 179.07 0)
+			(at 134.62 185.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7824,69 +7761,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Mechanical:MountingHole")
-		(at 134.62 185.42 0)
-		(unit 1)
-		(exclude_from_sim yes)
-		(in_bom no)
-		(on_board yes)
-		(dnp no)
-		(uuid "d432be0f-688b-4c53-8a9e-7936a7db5cb7")
-		(property "Reference" "H5"
-			(at 140.97 184.404 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Mounting Hole M3"
-			(at 140.97 186.944 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad_TopBottom"
-			(at 134.62 185.42 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "~"
-			(at 134.62 185.42 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "Mounting Hole without connection"
-			(at 134.62 185.42 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(instances
-			(project "filament-shelf"
-				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
-					(reference "H5")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Connector_Generic:Conn_02x12_Odd_Even")
 		(at 67.31 111.76 0)
 		(mirror y)
@@ -8023,7 +7897,7 @@
 	)
 	(symbol
 		(lib_id "Mechanical:MountingHole")
-		(at 134.62 160.02 0)
+		(at 134.62 166.37 0)
 		(unit 1)
 		(exclude_from_sim yes)
 		(in_bom no)
@@ -8031,7 +7905,7 @@
 		(dnp no)
 		(uuid "db547189-a573-48f9-bb8b-0ae9c67cc42c")
 		(property "Reference" "H1"
-			(at 140.97 159.004 0)
+			(at 140.97 165.354 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8040,7 +7914,7 @@
 			)
 		)
 		(property "Value" "Mounting Hole M3"
-			(at 140.97 161.544 0)
+			(at 140.97 167.894 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8049,7 +7923,7 @@
 			)
 		)
 		(property "Footprint" "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad_TopBottom"
-			(at 134.62 160.02 0)
+			(at 134.62 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8058,7 +7932,7 @@
 			)
 		)
 		(property "Datasheet" "~"
-			(at 134.62 160.02 0)
+			(at 134.62 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8067,7 +7941,7 @@
 			)
 		)
 		(property "Description" "Mounting Hole without connection"
-			(at 134.62 160.02 0)
+			(at 134.62 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
