@@ -2214,6 +2214,18 @@
 			(justify bottom)
 		)
 	)
+	(gr_text "v1"
+		(at 191.2 95.75 90)
+		(layer "F.SilkS")
+		(uuid "60de2643-570f-4698-a73a-72fc5d2459ba")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.1)
+			)
+			(justify left bottom)
+		)
+	)
 	(gr_text "github.com/kanflo/\nbamboo-tags"
 		(at 196.5 108.2 90)
 		(layer "F.SilkS")
@@ -2227,10 +2239,550 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "github.com/kanflo/\nbamboo-tags"
-		(at 193 77 0)
+	(gr_text "v1"
+		(at 191.2 119.3 90)
 		(layer "B.SilkS")
-		(uuid "4ab0b06c-0a96-45c8-80c4-45eb2ee10ac3")
+		(uuid "5a47739f-a35a-471b-b0dd-ecc04e5a5d26")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.1)
+			)
+			(justify left bottom mirror)
+		)
+	)
+	(gr_text "GND"
+		(at 204.75 66.76 0)
+		(layer "B.SilkS")
+		(uuid "85606510-d1ae-47c9-a1cc-6d7540b172f9")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO43/U0TXD"
+		(at 204.75 69.3 0)
+		(layer "B.SilkS")
+		(uuid "92dbc4d9-2b0c-44b8-bcee-62ee47593c5d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO44/U0RXD"
+		(at 204.75 71.84 0)
+		(layer "B.SilkS")
+		(uuid "de29b386-1247-4c0d-8798-fabaa27b8fac")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO1"
+		(at 204.75 74.38 0)
+		(layer "B.SilkS")
+		(uuid "260d9bc4-5e6a-4cc4-9a19-f1a9f87a08ba")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO2"
+		(at 204.75 76.92 0)
+		(layer "B.SilkS")
+		(uuid "39be9e80-1b90-47cc-bb04-bf060abe86a4")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO42/MTMS"
+		(at 204.75 79.46 0)
+		(layer "B.SilkS")
+		(uuid "9da7f14f-26c7-4b9c-add7-363eea95ff44")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO41/MTDI"
+		(at 204.75 82 0)
+		(layer "B.SilkS")
+		(uuid "3463a073-205b-4c67-8126-e6e39b3d882b")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO40/MTDO"
+		(at 204.75 84.54 0)
+		(layer "B.SilkS")
+		(uuid "d4354f73-2565-4521-bd14-0d23c959f7e8")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO39/MTCK"
+		(at 204.75 87.08 0)
+		(layer "B.SilkS")
+		(uuid "27ef798c-41d7-43e3-b8b4-eac681afeec1")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO38"
+		(at 204.75 89.62 0)
+		(layer "B.SilkS")
+		(uuid "fd039eec-b89b-438a-9672-8aae38bf23fe")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO37"
+		(at 204.75 92.16 0)
+		(layer "B.SilkS")
+		(uuid "b39f94f5-d70d-43df-8063-b96bab60d62e")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO36"
+		(at 204.75 94.7 0)
+		(layer "B.SilkS")
+		(uuid "e7ec1465-b5a6-4a22-bd27-37356b4d27ce")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO35"
+		(at 204.75 97.24 0)
+		(layer "B.SilkS")
+		(uuid "10f89d0c-6433-4c0a-b2ee-eab696b1aaa2")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO0"
+		(at 204.75 99.78 0)
+		(layer "B.SilkS")
+		(uuid "2d301118-b143-410a-bc1f-c90949062023")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO45"
+		(at 204.75 102.32 0)
+		(layer "B.SilkS")
+		(uuid "60832d98-94f1-4ed9-9d90-7a165cfafb60")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO48"
+		(at 204.75 104.86 0)
+		(layer "B.SilkS")
+		(uuid "10113c67-b890-4a3d-94b9-692ea2fdfeea")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO47"
+		(at 204.75 107.4 0)
+		(layer "B.SilkS")
+		(uuid "efc0dcf5-c5e7-4c4c-a318-e319960cb4ba")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO21"
+		(at 204.75 109.94 0)
+		(layer "B.SilkS")
+		(uuid "37c2c738-f9fc-4529-925a-19714384f2ad")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO20"
+		(at 204.75 112.48 0)
+		(layer "B.SilkS")
+		(uuid "f488b8e8-6032-4c5a-a2c0-27d859d1612d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GPIO19"
+		(at 204.75 115.02 0)
+		(layer "B.SilkS")
+		(uuid "a3bd802e-498e-456b-a613-fe6f11f0080e")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GND"
+		(at 204.75 117.56 0)
+		(layer "B.SilkS")
+		(uuid "ff7d7b70-2444-42ed-9453-2275ebe7c2fa")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "GND"
+		(at 204.75 120.1 0)
+		(layer "B.SilkS")
+		(uuid "d6ec509b-eaab-4fd5-bdbd-8699de2e5b9e")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left mirror)
+		)
+	)
+	(gr_text "3V3"
+		(at 181.89 66.76 0)
+		(layer "B.SilkS")
+		(uuid "aa843ac4-584a-4254-8f5e-dc3fd9cc0c53")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "3V3"
+		(at 181.89 69.3 0)
+		(layer "B.SilkS")
+		(uuid "400f83f4-752a-481d-a4da-6d01759bcebf")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "RST"
+		(at 181.89 71.91 0)
+		(layer "B.SilkS")
+		(uuid "e09ef3e9-5627-44ad-ba64-ed6ec2e1d1c5")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO4"
+		(at 181.89 74.38 0)
+		(layer "B.SilkS")
+		(uuid "313c51da-493a-4814-b658-3a564f8d3fa6")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO5"
+		(at 181.89 76.92 0)
+		(layer "B.SilkS")
+		(uuid "f64c72f7-ddf7-4e9c-86d3-346154ee3eea")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO6"
+		(at 181.89 79.46 0)
+		(layer "B.SilkS")
+		(uuid "9766cd45-24b4-45e3-a5b8-d1ae26f64b0e")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO7"
+		(at 181.89 82 0)
+		(layer "B.SilkS")
+		(uuid "ac48b3dc-9283-442a-a445-4ddffe89ce14")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO15"
+		(at 181.89 84.54 0)
+		(layer "B.SilkS")
+		(uuid "8b653d9e-b799-4cf0-9b7f-64159f83d460")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO16"
+		(at 181.89 87.08 0)
+		(layer "B.SilkS")
+		(uuid "5ffaf8b4-cda9-469e-8877-28a0b8a71062")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO17"
+		(at 181.89 89.62 0)
+		(layer "B.SilkS")
+		(uuid "04c70486-9c44-4009-8c49-00bd5f4b96de")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO18"
+		(at 181.89 92.16 0)
+		(layer "B.SilkS")
+		(uuid "8e073dc0-ba31-43d2-a78d-b692ebc8c088")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO8"
+		(at 181.89 94.7 0)
+		(layer "B.SilkS")
+		(uuid "324f60c4-3a25-4804-af21-9e97cfb91e80")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO3"
+		(at 181.89 97.24 0)
+		(layer "B.SilkS")
+		(uuid "a62fa5dc-e12c-4245-a7cb-d8bb0acb2cfa")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO46"
+		(at 181.89 99.78 0)
+		(layer "B.SilkS")
+		(uuid "16e4d8e2-4dae-49d6-b16d-a5d313eb098b")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO9"
+		(at 181.89 102.32 0)
+		(layer "B.SilkS")
+		(uuid "91abe753-7b3d-4fbc-a9a3-74e1d395a6c3")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO10"
+		(at 181.89 104.86 0)
+		(layer "B.SilkS")
+		(uuid "22794436-a4bc-40e9-8bd3-3e1f6f5bdf78")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO11"
+		(at 181.89 107.4 0)
+		(layer "B.SilkS")
+		(uuid "cdc823ee-c993-4b84-8b85-5811062a01fc")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO12"
+		(at 181.89 109.94 0)
+		(layer "B.SilkS")
+		(uuid "18323cf2-ea3a-4fb5-b38c-db8eb033ad51")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO13"
+		(at 181.89 112.48 0)
+		(layer "B.SilkS")
+		(uuid "af56d18e-970c-4a13-b270-73c65cff7db7")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GPIO14"
+		(at 181.89 115.02 0)
+		(layer "B.SilkS")
+		(uuid "a1178954-ad6f-40ef-bcaf-2cd2dfb13f72")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "5V"
+		(at 182.14032 117.55728 0)
+		(layer "B.SilkS")
+		(uuid "2e997dcb-8d3d-4334-8612-8f55b26698de")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "GND"
+		(at 182.14032 120.09728 0)
+		(layer "B.SilkS")
+		(uuid "f6cccbc6-44ca-4e28-936b-6830decd6f3c")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify right mirror)
+		)
+	)
+	(gr_text "github.com/kanflo/\nbamboo-tags"
+		(at 196.4 107.9 90)
+		(layer "B.SilkS")
+		(uuid "65736ac8-d14c-4f32-a62b-d0a61b71cc8d")
 		(effects
 			(font
 				(size 1.2 1.2)
@@ -2241,12 +2793,12 @@
 		)
 	)
 	(gr_text "YD-ESP32-S3"
-		(at 193 70 0)
+		(at 191.4 107.7 90)
 		(layer "B.SilkS")
-		(uuid "f4d7755f-dd14-481c-9d3a-010f3748f037")
+		(uuid "b47381b4-750d-4298-8e00-6f460aef54d0")
 		(effects
 			(font
-				(size 2 1.7)
+				(size 2 2)
 				(thickness 0.3)
 			)
 			(justify mirror)
