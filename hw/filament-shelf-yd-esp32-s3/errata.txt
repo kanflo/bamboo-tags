@@ -1,0 +1,16 @@
+Errata
+======
+
+v1
+--
+Remove silk from front layer as it causes confusion regarding the soldering of the ESP module
+
+
+
+Improvements
+============
+
+v1
+--
+PCB is too tall, cut away 1-2mm at the bottom to make better room for angled pin header
+Automatic reset during programming: route GPIO0 to pin 23 or 24. Is if sufficient with a pull up/down?

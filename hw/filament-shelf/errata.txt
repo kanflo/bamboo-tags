@@ -1,0 +1,16 @@
+Errata
+======
+
+v1
+--
+Silk for "Reset" and "WiFi Clear" swapped
+
+
+
+Improvements
+============
+
+v1
+--
+Automatic reset during programming: route nRST to CTS and route GPIO0 to DTR of debug connector
+Move silk screen for all pin headers to front of pin header
