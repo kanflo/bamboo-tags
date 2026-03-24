@@ -54,6 +54,7 @@ SemaphoreHandle_t rc522_mutex;
 
 static uint32_t tag_counter = 0;
 
+// @todo: enable reset signal
 #ifdef ENABLE_SCANNER_1
 static rc522_spi_config_t scanner_1_config = {
     .host_id = SPI3_HOST,
@@ -64,10 +65,10 @@ static rc522_spi_config_t scanner_1_config = {
         .intr_flags = 0,
     },
     .dev_config = {
-        .spics_io_num = GPIO_nCS1,  // Controlled by HW
+        .spics_io_num = GPIO_RC522_nCS1,  // Controlled by HW
     },
-    .rst_io_num = -1, // GPIO_nRESET,
-    ///.ncs_io_num = GPIO_nCS2,  // Controlled by SW
+    .rst_io_num = -1, // GPIO_RC522_nRESET,
+    ///.ncs_io_num = GPIO_RC522_nCS2,  // Controlled by SW
 };
 static rc522_driver_handle_t driver_1;
 static rc522_handle_t scanner_1;
@@ -77,9 +78,9 @@ static rc522_handle_t scanner_1;
 static rc522_spi_config_t scanner_2_config = {
     .host_id = SPI3_HOST,
     .dev_config = {
-        .spics_io_num = GPIO_nCS2,
+        .spics_io_num = GPIO_RC522_nCS2,
     },
-    .rst_io_num = -1, // GPIO_nRESET,
+    .rst_io_num = -1, // GPIO_RC522_nRESET,
     //.ncs_io_num = GPIO_nCS2,
 };
 static rc522_driver_handle_t driver_2;
@@ -90,10 +91,10 @@ static rc522_handle_t scanner_2;
 static rc522_spi_config_t scanner_3_config = {
     .host_id = SPI3_HOST,
     .dev_config = {
-        .spics_io_num = GPIO_nCS3,
+        .spics_io_num = GPIO_RC522_nCS3,
     },
-    .rst_io_num = -1, // GPIO_nRESET,
-//    .ncs_io_num = GPIO_nCS3,
+    .rst_io_num = -1, // GPIO_RC522_nRESET,
+//    .ncs_io_num = GPIO_RC522_nCS3,
 };
 static rc522_driver_handle_t driver_3;
 static rc522_handle_t scanner_3;
@@ -105,8 +106,8 @@ static rc522_spi_config_t scanner_4_config = {
     .dev_config = {
         .spics_io_num = -1,
     },
-    .rst_io_num = -1, // GPIO_nRESET,
-    .ncs_io_num = GPIO_nCS4,
+    .rst_io_num = -1, // GPIO_RC522_nRESET,
+    .ncs_io_num = GPIO_RC522_nCS4,
 };
 static rc522_driver_handle_t driver_4;
 static rc522_handle_t scanner_4;
@@ -219,25 +220,25 @@ void gpio_init(void)
     // Config GPIO outputs
     io_conf.mode = GPIO_MODE_OUTPUT;
 
-    io_conf.pin_bit_mask = 1 << GPIO_nRESET;
+    io_conf.pin_bit_mask = 1ULL << GPIO_RC522_nRESET;
     gpio_config(&io_conf);
-    gpio_set_level(GPIO_nRESET, 1);
+    gpio_set_level(GPIO_RC522_nRESET, 1);
 
-    io_conf.pin_bit_mask = 1 << GPIO_nCS1;
+    io_conf.pin_bit_mask = 1ULL << GPIO_RC522_nCS1;
     gpio_config(&io_conf);
-    gpio_set_level(GPIO_nCS1, 1);
+    gpio_set_level(GPIO_RC522_nCS1, 1);
 
-    io_conf.pin_bit_mask = 1 << GPIO_nCS2;
+    io_conf.pin_bit_mask = 1ULL << GPIO_RC522_nCS2;
     gpio_config(&io_conf);
-    gpio_set_level(GPIO_nCS2, 1);
+    gpio_set_level(GPIO_RC522_nCS2, 1);
 
-    io_conf.pin_bit_mask = 1 << GPIO_nCS3;
+    io_conf.pin_bit_mask = 1ULL << GPIO_RC522_nCS3;
     gpio_config(&io_conf);
-    gpio_set_level(GPIO_nCS3, 1);
+    gpio_set_level(GPIO_RC522_nCS3, 1);
 
-    io_conf.pin_bit_mask = 1 << GPIO_nCS4;
+    io_conf.pin_bit_mask = 1ULL << GPIO_RC522_nCS4;
     gpio_config(&io_conf);
-    gpio_set_level(GPIO_nCS4, 1);
+    gpio_set_level(GPIO_RC522_nCS4, 1);
 }
 
 

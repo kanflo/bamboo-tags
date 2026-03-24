@@ -14,18 +14,24 @@
 #define ENABLE_SCANNER_3
 #define ENABLE_SCANNER_4
 
-#define GPIO_GREEN_LED1     (1)
-#define GPIO_GREEN_LED2     (2)
-#define GPIO_GREEN_LED3     (3)
-#define GPIO_GREEN_LED4     (4)
-#define GPIO_nRESET         (8)  // Orance
-#define GPIO_nCS1           (7)  // Yellow
-#define GPIO_nCS2           (17) // Yellow
-#define GPIO_nCS3           (18) // Yellow
-#define GPIO_nCS4           (21) // Yellow
+#define GPIO_GREEN_LED1          (9)
+#define GPIO_GREEN_LED2         (17)
+#define GPIO_GREEN_LED3         (35)
+#define GPIO_GREEN_LED4         (47)
 
-#define RC522_SPI_BUS_GPIO_SCLK (12) // White
-#define RC522_SPI_BUS_GPIO_MOSI (11) // Grey
-#define RC522_SPI_BUS_GPIO_MISO (13) // Purple
+#define GPIO_RED_LED1            (8)
+#define GPIO_RED_LED2            (7)
+#define GPIO_RED_LED3           (45)
+#define GPIO_RED_LED4           (21)
+
+#define GPIO_RC522_nRESET       (38)
+#define GPIO_RC522_nCS1         (10)
+#define GPIO_RC522_nCS2         (18)
+#define GPIO_RC522_nCS3         (36)
+#define GPIO_RC522_nCS4         (48)
+
+#define RC522_SPI_BUS_GPIO_SCLK (12)
+#define RC522_SPI_BUS_GPIO_MOSI (11)
+#define RC522_SPI_BUS_GPIO_MISO (13)
 
 #endif // __CONFIG_H__
