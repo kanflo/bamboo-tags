@@ -4891,7 +4891,7 @@
 		(descr "SOD-123")
 		(tags "SOD-123")
 		(property "Reference" "D9"
-			(at -0.15 -2.5 180)
+			(at -0.15 -2.5 0)
 			(layer "F.SilkS")
 			(uuid "7533b9c1-9d6a-4954-beb2-ee8f9201da18")
 			(effects
@@ -4912,7 +4912,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "~"
+		(property "Datasheet" ""
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
@@ -4925,7 +4925,7 @@
 				)
 			)
 		)
-		(property "Description" "Diode"
+		(property "Description" "Diode SOD123FL"
 			(at 0 0 270)
 			(unlocked yes)
 			(layer "F.Fab")
