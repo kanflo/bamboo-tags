@@ -6,8 +6,9 @@
 	(paper "A4")
 	(title_block
 		(title "Filament Shelf")
-		(date "2025-12-31")
-		(rev "1")
+		(date "2026-03-24")
+		(rev "2 - Non released")
+		(company "Johan Kanflo")
 	)
 	(lib_symbols
 		(symbol "Connector:Barrel_Jack"
@@ -4952,7 +4953,7 @@
 			(uuid "32883459-d7e9-4de6-91bd-7c2e6b4c2593")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "C1")
 					(unit 1)
@@ -5321,7 +5322,7 @@
 			(uuid "ce6ef417-6dbd-4207-ad85-2e816477c108")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "J7")
 					(unit 1)
@@ -5392,7 +5393,7 @@
 			(uuid "f36e3cfc-0c7b-4582-b5d1-903e78f38c59")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "U2")
 					(unit 1)
@@ -5458,7 +5459,7 @@
 			(uuid "261b6f6d-181f-42e6-85ea-e1fa533acb85")
 		)
 		(instances
-			(project "filament-shelf-esp32s3"
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "#PWR05")
 					(unit 1)
@@ -5526,7 +5527,7 @@
 			(uuid "949e1c61-9e7c-4149-ad50-dd34ca2fef35")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "D2")
 					(unit 1)
@@ -5727,7 +5728,7 @@
 			(uuid "89adfc4c-fe8e-4b7d-83b6-2a4cf12dee25")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "D3")
 					(unit 1)
@@ -5795,7 +5796,7 @@
 			(uuid "8193fa8f-6fac-416d-b39a-88d895d9f13b")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "D1")
 					(unit 1)
@@ -5952,7 +5953,7 @@
 			(uuid "46132332-2a4d-4b63-8ea1-bed6c1184bf4")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "J2")
 					(unit 1)
@@ -6084,7 +6085,7 @@
 			(uuid "c75ae79d-0a5d-49fa-b96d-18d3e098819c")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "#PWR02")
 					(unit 1)
@@ -6367,7 +6368,7 @@
 			(uuid "0f8a90c1-07d8-4370-a786-925bfcc56e73")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "D9")
 					(unit 1)
@@ -6498,7 +6499,7 @@
 			)
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "H2")
 					(unit 1)
@@ -6566,7 +6567,7 @@
 			(uuid "5b8aa892-cb45-48b6-972a-03e9441c327a")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "J1")
 					(unit 1)
@@ -6634,7 +6635,7 @@
 			(uuid "62caf09a-3b3f-4c45-be81-86f24cc5a905")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "SW1")
 					(unit 1)
@@ -6967,7 +6968,7 @@
 			(uuid "509dc2bf-1139-48ef-9097-330ca3b191e7")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "C2")
 					(unit 1)
@@ -7102,7 +7103,7 @@
 			(uuid "e655b59c-a2c9-419a-95bb-a0845436c4f7")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "D4")
 					(unit 1)
@@ -7238,7 +7239,7 @@
 			(uuid "58b2a415-038f-424d-8960-fc6dbe5d6215")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "SW2")
 					(unit 1)
@@ -7372,7 +7373,7 @@
 			(uuid "4fbb0f73-932d-4dc5-8185-c00f9d9d10dd")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "R1")
 					(unit 1)
@@ -7752,7 +7753,7 @@
 			(uuid "bc32c02d-6468-421c-9a5c-6ca9885d3955")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "J3")
 					(unit 1)
@@ -7887,7 +7888,7 @@
 			(uuid "534ff9ae-18ed-4124-b627-50729e2cb619")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "J6")
 					(unit 1)
@@ -8151,7 +8152,7 @@
 			(uuid "28de04d8-45a8-46b7-967e-6937e9c17285")
 		)
 		(instances
-			(project ""
+			(project "filament-shelf"
 				(path "/e287a261-7770-4619-b499-eb7d9dfdc79b"
 					(reference "#PWR01")
 					(unit 1)

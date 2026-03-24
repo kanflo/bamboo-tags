@@ -922,7 +922,7 @@
 				)
 			)
 		)
-		(property "Value" "140"
+		(property "Value" "160"
 			(at -0.108 -1.412 0)
 			(layer "F.Fab")
 			(uuid "117b16dd-479e-4659-bb73-3569d4a9b193")
@@ -1123,7 +1123,7 @@
 				)
 			)
 		)
-		(property "Value" "140"
+		(property "Value" "100"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "357c4bbe-02c4-48af-bcf7-a3e7bc5c8313")
@@ -3285,7 +3285,7 @@
 				)
 			)
 		)
-		(property "Value" "140"
+		(property "Value" "160"
 			(at 0.06 -1.7 0)
 			(layer "F.Fab")
 			(uuid "c5c2bac4-af3b-4c45-a1cc-d15f1e2d0548")
@@ -3476,7 +3476,7 @@
 		(descr "Through hole straight socket strip, 1x08, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
 		(tags "Through hole socket strip THT 1x08 2.54mm single row")
 		(property "Reference" "J3"
-			(at 2.5 18.38 0)
+			(at 0.15 20.58 0)
 			(layer "F.SilkS")
 			(uuid "8a1d1eaf-498b-4475-ba51-d8ba0f7dcc8e")
 			(effects
@@ -4177,7 +4177,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
 		(tags "resistor")
 		(property "Reference" "R9"
-			(at 0 -1.55 0)
+			(at 0.1 1.7 0)
 			(layer "F.SilkS")
 			(uuid "5439130a-ab78-4af6-801c-8a6ecbee4f63")
 			(effects
@@ -5441,7 +5441,7 @@
 		(descr "Through hole straight socket strip, 1x08, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
 		(tags "Through hole socket strip THT 1x08 2.54mm single row")
 		(property "Reference" "J5"
-			(at 2.65 18.53 0)
+			(at 0 21.48 0)
 			(layer "F.SilkS")
 			(uuid "5ac46af3-3f3e-4433-b417-b2ccf1dae0ca")
 			(effects
@@ -6120,7 +6120,7 @@
 		(descr "Through hole straight socket strip, 1x08, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
 		(tags "Through hole socket strip THT 1x08 2.54mm single row")
 		(property "Reference" "J2"
-			(at 2.6 18.73 0)
+			(at 0.1 20.63 0)
 			(layer "F.SilkS")
 			(uuid "7e7fa2d4-1f56-4f0e-bf02-882f1177c08b")
 			(effects
@@ -7124,7 +7124,7 @@
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
 		(tags "resistor")
 		(property "Reference" "R4"
-			(at 2.49 -0.05 90)
+			(at -0.01 1.6 180)
 			(layer "F.SilkS")
 			(uuid "e2d5bfbd-a857-4dee-b8c8-5694819ab02a")
 			(effects
@@ -7134,7 +7134,7 @@
 				)
 			)
 		)
-		(property "Value" "140"
+		(property "Value" "100"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "72d1de4b-28c8-4590-a5c7-5a2cd9267a77")
@@ -9009,7 +9009,7 @@
 		(property "Reference" "SW2"
 			(at 2.3 -1.18 180)
 			(layer "F.SilkS")
-			(uuid "da0456d1-799b-49c4-b4ba-971b943a90a9")
+			(uuid "874b64aa-c654-4f3c-b4da-948eed0b9625")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9021,7 +9021,7 @@
 			(at 1.815 1.42 90)
 			(layer "F.SilkS")
 			(hide yes)
-			(uuid "0f1e8052-d1e7-4a52-994a-c0ffae803808")
+			(uuid "0484e359-3f2d-418f-a5e5-f76ad5de207b")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9033,7 +9033,7 @@
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "77c50e2f-d46b-4123-a34d-f5881d258265")
+			(uuid "3f46e209-0f01-427d-b3e0-88b5d9dfd2cc")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9045,7 +9045,7 @@
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "07afc041-87c9-43e5-90cc-1917eacc5df4")
+			(uuid "93588e14-cf5e-4863-99f3-dc0ef6588b80")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9707,7 +9707,7 @@
 		(descr "Through hole straight socket strip, 1x08, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
 		(tags "Through hole socket strip THT 1x08 2.54mm single row")
 		(property "Reference" "J4"
-			(at 2.5 18.53 0)
+			(at 0.45 20.38 0)
 			(layer "F.SilkS")
 			(uuid "65ffdeba-2c78-488e-99fd-7cbd2f5696cd")
 			(effects
@@ -10038,7 +10038,7 @@
 				)
 			)
 		)
-		(property "Value" "140"
+		(property "Value" "100"
 			(at 0 1.43 0)
 			(layer "F.Fab")
 			(uuid "cdf4e4cf-c242-4834-ad91-530c5aa525f0")
@@ -10239,7 +10239,7 @@
 				)
 			)
 		)
-		(property "Value" "140"
+		(property "Value" "160"
 			(at 0.112 -1.412 0)
 			(layer "F.Fab")
 			(uuid "4b77dae1-8d10-42b9-9cb5-7eac07ebd197")
@@ -10656,7 +10656,7 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "v1"
+	(gr_text "v2 - non rel"
 		(at 164.8 38.6 0)
 		(layer "F.SilkS")
 		(uuid "e1e0c39e-cdba-4066-8902-de9d5de634e5")
@@ -10681,7 +10681,7 @@
 		)
 	)
 	(gr_text "3.3V"
-		(at 81.2 30 45)
+		(at 80.75 37 45)
 		(layer "F.SilkS")
 		(uuid "0e8b52c6-3d30-4017-b04b-b55574d073fa")
 		(effects
@@ -10693,7 +10693,7 @@
 		)
 	)
 	(gr_text "3.3V"
-		(at 178.2 30 45)
+		(at 177.7 37 45)
 		(layer "F.SilkS")
 		(uuid "d704f583-0ff3-409d-b4e4-96b078afe6bf")
 		(effects
@@ -10705,7 +10705,7 @@
 		)
 	)
 	(gr_text "3.3V"
-		(at 275.2 30 45)
+		(at 274.55 37 45)
 		(layer "F.SilkS")
 		(uuid "9bc0ceae-aa0f-4e38-a895-715e6fe6b098")
 		(effects
@@ -10717,7 +10717,7 @@
 		)
 	)
 	(gr_text "GND"
-		(at 312.6 28.4 45)
+		(at 311.5 34.5 45)
 		(layer "F.SilkS")
 		(uuid "11b3cc3e-7b53-47e9-a3ea-5086c6810ddd")
 		(effects
@@ -10728,8 +10728,8 @@
 			(justify left bottom)
 		)
 	)
-	(gr_text "TXD"
-		(at 320.4 28.4 45)
+	(gr_text "RXI"
+		(at 319.28435 34.5 45)
 		(layer "F.SilkS")
 		(uuid "d7aac273-9cf7-4c78-93c9-1715dbc07389")
 		(effects
@@ -10740,8 +10740,8 @@
 			(justify left bottom)
 		)
 	)
-	(gr_text "RXD"
-		(at 322.4 28.4 45)
+	(gr_text "TXO"
+		(at 321.48435 34.5 45)
 		(layer "F.SilkS")
 		(uuid "15c10eff-783f-4d09-8cf9-ece8f113cf7b")
 		(effects
@@ -10753,7 +10753,7 @@
 		)
 	)
 	(gr_text "3.3V"
-		(at 372.4 30 45)
+		(at 371.7 37 45)
 		(layer "F.SilkS")
 		(uuid "bca4b30a-0bf2-41c5-8c33-38ad675f382d")
 		(effects
@@ -10778,7 +10778,7 @@
 		)
 	)
 	(gr_text "Debug UART"
-		(at 319 33.8 0)
+		(at 318.95 37.3 0)
 		(layer "F.SilkS")
 		(uuid "8e7032fe-4573-49b1-a61f-0f45f246e257")
 		(effects
@@ -10828,10 +10828,10 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "Reset"
-		(at 236.5 48 0)
+	(gr_text "WiFi Clear"
+		(at 236.9 60.4 0)
 		(layer "F.SilkS")
-		(uuid "8f25f1f6-e985-4157-9ab3-f92d701d439a")
+		(uuid "afbf3c08-39e4-4d09-8249-08a4b6b3dfcc")
 		(effects
 			(font
 				(size 1.5 1.5)
@@ -10867,10 +10867,10 @@
 			(justify bottom)
 		)
 	)
-	(gr_text "WiFi Clear"
-		(at 333.85 47.1 0)
+	(gr_text "Reset"
+		(at 332.3 59.55 0)
 		(layer "F.SilkS")
-		(uuid "afbf3c08-39e4-4d09-8249-08a4b6b3dfcc")
+		(uuid "8f25f1f6-e985-4157-9ab3-f92d701d439a")
 		(effects
 			(font
 				(size 1.5 1.5)
@@ -11623,7 +11623,7 @@
 		(uuid "ca5bb8bb-c0e7-42c4-aa67-54b9b3ce23b0")
 	)
 	(via
-		(at 319.7 32.05)
+		(at 319.15 31.85)
 		(size 0.6)
 		(drill 0.3)
 		(layers "F.Cu" "B.Cu")
