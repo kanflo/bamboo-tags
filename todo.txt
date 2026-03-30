@@ -5,6 +5,7 @@ This is a todo for all parts of the system.
 
 REMI
 ----
+[ ] Settings dialog
 [-] Edit tag dialog
     Mostly complete, any other requirements?
 [ ] Dialog for viewing filaments from the filament database. If should be possible to updated
@@ -24,6 +25,7 @@ Printer
 
 Backend
 -------
+[ ] Save shelf name
 [ ] When starting, backend should tell ESP32 to push its state. Should the backend make this call
     or should the backend tell the REST API to make it on its behalf? That would probably require
     the REST API to have a push client.
@@ -48,7 +50,8 @@ REST
 
 ESP32
 -----
-[ ] Save backend address in flash
+[ ] Save backend address in flash, and other settings
+[ ] Shelf should call backend when it has booted, need to persist backend address
 [ ] When the ESP32 has rebooted, its current stat does not seem to end up in the backend
 [ ] When receiving the first init call, the heartbeat fails with:
       esp-tls: [sock=59] delayed connect error: Connection reset by peer
@@ -74,9 +77,8 @@ ESP32
       #tags read
 [ ] Indicate server HTTP errors on the LEDs
 [ ] Timeout on AMS sync ok, indicate on LEDs
-[ ] Shelf should call backend when it has booted, need to persist backend address
 [ ] Wrong LED indication for unwritten tag
-[ ] 
+[ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 
 
 DONE
