@@ -7,3 +7,6 @@
 [submodule "docs/esp32/YD-ESP32-S3"]
 	path = docs/esp32/YD-ESP32-S3
 	url = git@github.com:vcc-gnd/YD-ESP32-S3.git
+[submodule "docs/esp32/YD-ESP32-S3-kicad"]
+	path = docs/esp32/YD-ESP32-S3-kicad
+	url = git@github.com:shkuznetsov/YD-ESP32-S3.git
