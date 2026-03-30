@@ -1,0 +1,139 @@
+"""A class for the ESP32 tag reader API.
+This is used to read tags from the ESP32 tag reader and to write tags to it."""
+
+
+import logging
+import time
+
+import requests
+
+logger = logging.getLogger(__name__)
+
+
+class ReaderAPI:
+    """A class for the ESP32 tag reader API. This is used to read tags from the ESP32 tag reader and to write tags to it."""
+
+    def __init__(self, reader_address: str, local_server_address: str):
+        """Initialize the API class
+
+        Args:
+            reader_address (str): Address of reader, IP address or host name eg. "bambootags.local:8000"
+            local_server_address (str): Local IP address and port of the backend REST API, eg. "192.0.2.1:8080
+        """
+        self.reader_address = reader_address
+        self.local_server_address = local_server_address
+        self.session = requests.Session()
+
+    def ping(self) -> bool:
+        """Pings the ESP32 tag reader to check if it is online. Returns True if the reader is online, False otherwise."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/ping", timeout=5)
+            response.raise_for_status()
+            return True
+        except requests.RequestException as e:
+            logging.error(f"Error pinging tag reader: {e}")
+            return False
+
+    def init_reader(self) -> bool:
+        """Initializes the ESP32 tag reader. Returns True if successful, False otherwise."""
+        try:
+            server_address : str = self.local_server_address if ":" in self.local_server_address else f"{self.local_server_address}:80"
+            server_port = self.local_server_address.split(":")[1] if ":" in self.local_server_address else "80"
+            response = self.session.get(f"http://{self.reader_address}/init?server={server_address}&port={server_port}", timeout=5)
+            response.raise_for_status()
+            return True
+        except requests.RequestException as e:
+            logging.error(f"Error initializing tag reader: {e}")
+            return False
+
+    def rename_reader(self, name: str) -> bool:
+        """Renames the ESP32 tag reader. Returns True if successful, False otherwise."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/rename?name={name}", timeout=5)
+            response.raise_for_status()
+            self.reader_address = f"{name}.local"
+            start_time = time.time()
+            while time.time() - start_time < 15:
+                status: bool = self.ping()
+                if status:
+                    return True
+                logger.info("Waiting for tag reader to be reachable at new address...")
+                time.sleep(5)
+        except requests.RequestException as e:
+            logging.error(f"Error renaming tag reader: {e}")
+        return False
+
+    def set_led(self, slot_number: int, state: str) -> bool:
+        """Sets the LED state of the ESP32 tag reader. Returns True if successful, False otherwise.
+        Args:
+            slot_number (int): The number of the LED slot to set (1-4)
+            state (str): The state to set the LED to. One of "ams_updating", "ams_synced", "ams_error"
+        """
+        try:
+            response = self.session.get(f"http://{self.reader_address}/led?slot={slot_number}&state={state}", timeout=5)
+            response.raise_for_status()
+            return response.text.strip() == "OK"
+        except requests.RequestException as e:
+            logging.error(f"Error setting LED state: {e}")
+            return False
+
+    def get_status(self) -> dict[str, str]:
+        """Gets the status of the ESP32 tag reader, including present tags. Returns a dictionary with the status information."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/status", timeout=5)
+            response.raise_for_status()
+            return response.json()
+        except (requests.RequestException, ValueError) as e:
+            logging.error(f"Error getting tag reader status: {e}")
+            return {}
+
+    def reboot_reader(self) -> bool:
+        """Reboots the ESP32 tag reader. Returns True if successful, False otherwise."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/restart", timeout=5)
+            response.raise_for_status()
+            start_time = time.time()
+            while time.time() - start_time < 15:
+                status: bool = self.ping()
+                if status:
+                    return True
+                logger.info("Waiting for tag reader reboot...")
+                time.sleep(5)
+        except requests.RequestException as e:
+            logging.error(f"Error rebooting tag reader: {e}")
+        return False
+
+    """
+    /ping
+    *    Returns "pong\n"
+    *  /init/?server=<server>&port=<port>
+    *    Set IP address and port of backend server
+    *  /rename?name=<server>
+    *    Rename the device, reflected in mDNS hostname
+    *  /led?slot=<slot>&state=<state>
+    *    Set led (slot:1..4, state:[ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
+    *  /writetag?slot=<slot>&tag=<data>
+    *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
+    *  /status
+    *    Return reader status, including present tags
+    *  /reboot
+    *    Reboot the device
+    """
+
+    def write_tag(self, slot_number: int, tag_data: str) -> bool:
+        """Writes a tag to the ESP32 tag reader. Returns True if successful, False otherwise."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/writetag?slot={slot_number}&tag={tag_data}", timeout=10)
+            response.raise_for_status()
+            return True
+        except requests.RequestException as e:
+            logging.error(f"Error writing tag: {e}")
+            return False
+
+
+if __name__ == "__main__":
+    api = ReaderAPI("bambootags.local:8000", "192.0.2.131:8000")
+    if api.ping():
+        print("Tag reader is online")
+    else:
+        print("Tag reader is offline")

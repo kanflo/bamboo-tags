@@ -12,6 +12,7 @@ import json
 import remiapp.widgets as remiwidgets
 from remiapp.slotui import SlotUI
 from remiapp.tagdialog import TagDialog
+from remiapp.settingsdialog import SettingsDialog
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
@@ -106,7 +107,14 @@ class FilamentShelfApp(App):
 
             self.last_shelf_update = temp
 
+
+    def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
+        """Settings button was pressed. Present settings dialog"""
+        self.dialog = SettingsDialog(self._client, width="500px")
+        self.dialog.show(self)
+
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
+        """Filament edit button was pressed. Present tag editor dialog"""
         logger.info(f"Click on slot index {widget.slot_index+1}")
         ui_slot: SlotUI = self._slots[widget.slot_index]
         if not ui_slot.tag:
@@ -227,6 +235,7 @@ class FilamentShelfApp(App):
         settings_button.css_width = "100px"
         settings_button.text = "Settings"
         settings_button.variable_name = "settings_button"
+        settings_button.onclick.do(self.on_settings_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
         top_button_box.append(settings_button, "settings_button") # pyright: ignore[reportUnknownMemberType]
         top_box.append(top_button_box, "top_button_box") # pyright: ignore[reportUnknownMemberType]
         main_box.append(top_box, "top_box") # pyright: ignore[reportUnknownMemberType]

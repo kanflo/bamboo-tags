@@ -10,14 +10,14 @@ from flask import Flask, request
 from client import ShelfClient
 from datatypes.tag import Tag
 import messages
+import readerapi
+import config
 
 
 logger = logging.getLogger(__name__)
 
 app = Flask("ShelfRestServer")
 shelf_client = ShelfClient(client_name="RestAPI")
-
-FILAMENT_BACKEND_PORT = 8000
 
 # Add a heart beat to the ESP32 tag reader. When the heat beat has not been received
 # for a while, call the /init endpoint again to reinitialize the connection.
@@ -26,27 +26,27 @@ FILAMENT_BACKEND_PORT = 8000
 last_heartbeat: float = 0
 TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
 
-# r = requests.get(f"http://bambootags.local:8000/init?server={self.get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
-
-def get_my_ip() -> str:
-    """Get the IP address of the current machine."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.connect(("8.8.8.8", 80))
-    my_ip: str = s.getsockname()[0]
-    s.close()
-    return my_ip
-
 
 def send_shelf_init():
     """Send the /init command to the tag reader to initialize it and let it know where this REST API runs."""
     logger.info("Sending shelf init to tag reader")
-    try:
-        r = requests.get(f"http://bambootags.local:8000/init?server={get_my_ip()}&port={FILAMENT_BACKEND_PORT}")
-    except requests.exceptions.ConnectionError as e:
-        logger.error(f"Failed to connect to tag reader: {str(e)}")
+    shelf_address: str = ""
+    rest_api_address: str = ""
+
+    response: messages.Message|messages.GetShelfAddressResponse|None = shelf_client.send_request(messages.GetShelfAddress())
+    if not response:
+        logger.error("Failed to get shelf address from backend")
         return
-    if r.status_code != 200:
-        logger.error(f"Failed to initialize tag reader, status code: {r.status_code}")
+    if isinstance(response, messages.GetShelfAddressResponse):
+        shelf_address = response.shelf_address
+        rest_api_address = response.rest_api_address
+        logger.info(f"Got shelf address from backend: {shelf_address}")
+
+    api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address, rest_api_address)
+    if api.init_reader():
+        logger.info("Successfully initialized tag reader")
+    else:
+        logger.error(f"Failed to initialize tag reader")
 
 
 def heartbeat_check_thread():
@@ -57,7 +57,7 @@ def heartbeat_check_thread():
     send_shelf_init()
     while True:
         time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
-        logger.info(f"Time since last sleep: {int(time.time() - last_heartbeat)}d")
+        logger.info(f"Time since last sleep: {int(time.time() - last_heartbeat)}s")
         if time.time() - last_heartbeat > TAG_READER_HEARTBEAT_INTERVAL_S:
             logger.warning("🔴 No heartbeat received from tag reader")
             try:
@@ -170,4 +170,4 @@ if __name__ == '__main__':
     heartbeat_thread = threading.Thread(target=heartbeat_check_thread, daemon=True)
     heartbeat_thread.start()
 
-    app.run(host = '0.0.0.0', port = FILAMENT_BACKEND_PORT, debug = args.debug)
+    app.run(host = '0.0.0.0', port = config.FILAMENT_BACKEND_REST_PORT, debug = args.debug)

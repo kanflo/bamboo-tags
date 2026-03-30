@@ -1,8 +1,18 @@
+from enum import Enum
+
 from datatypes.shelf import FilamentShelf
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 from datatypes.client import Client
 
+
+class BambuCloudState(Enum):
+    UNKNOWN = 1
+    LOGGED_OUT = 2
+    CODE_SENT = 3
+    LOGGING_IN = 4
+    LOGGED_IN = 5
+    BLOCKED = 6
 
 class Message:
     """The base class used for messages exchanged between client and server."""
@@ -207,6 +217,109 @@ class ListClients(Message):
         for client in self.clients:
             r += f" {client}\n"
         return r
+
+class BambuCloudLogin(Message):
+    """Message for starting the Bambu cloud login process. Sent from REMI -> Backend -> Printer"""
+    def __init__(self, user_name: str = "", password: str = ""):
+        super().__init__()
+        self._user_name = user_name
+        self._password = password
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(BambuCloudLogin:{self.user_name : self.password})"
+
+    @property
+    def user_name(self) -> str:
+        return self._user_name
+
+    @user_name.setter
+    def user_name(self, user_name: str):
+        self._user_name = user_name
+
+    @property
+    def password(self) -> str:
+        return self._password
+
+    @password.setter
+    def password(self, password: str):
+        self._password = password
+
+class BambuCloud2FACode(Message):
+    """Message for sending the Bambu cloud 2FA code the user entered. Sent from REMI -> Backend -> Printer"""
+    def __init__(self, code: str):
+        super().__init__()
+        self._code = code
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(BambuCloud2FACode:{self.code})"
+
+    @property
+    def code(self) -> str:
+        return self.code
+
+class BambuSetCloudState(Message):
+    """Message for updating the Bambu cloud state."""
+    def __init__(self, state: BambuCloudState):
+        super().__init__()
+        self._state = state
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(BambuSetCloudState:{self.state})"
+
+    @property
+    def state(self) -> BambuCloudState:
+        return self._state
+
+    @state.setter
+    def state(self, state: BambuCloudState):
+        self._state = state
+
+class BambuGetCloudState(Message):
+    """Message for querying the Bambu cloud status."""
+    def __init__(self):
+        super().__init__()
+        self._state: BambuCloudState = BambuCloudState.UNKNOWN
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(BambuGetCloudState:{self.state})"
+
+    @property
+    def state(self) -> BambuCloudState:
+        return self.state
+
+    @state.setter
+    def state(self, state: BambuCloudState):
+        self._state = state
+
+class SetShelfAddress(Message):
+    """Message for setting the shelf address of the tag reader."""
+    def __init__(self, address: str):
+        super().__init__()
+        self._address = address
+
+    @property
+    def address(self) -> str:
+        return self._address
+
+class GetShelfAddress(Message):
+    """Message for querying the address of the shelf."""
+    def __init__(self):
+        super().__init__()
+
+class GetShelfAddressResponse(Message):
+    """Message for responding to GetShelfAddress with the address of the shelf."""
+    def __init__(self, shelf_address: str, rest_api_address: str):
+        super().__init__()
+        self._shelf_address = shelf_address
+        self._rest_api_address = rest_api_address
+
+    @property
+    def shelf_address(self) -> str:
+        return self._shelf_address
+
+    @property
+    def rest_api_address(self) -> str:
+        return self._rest_api_address
 
 
 """Messages used for testing below"""

@@ -11,8 +11,10 @@ from remi import gui
 
 import remiapp.widgets as remiwidgets
 from client import ShelfClient
+from config import config
 from datatypes.tag import Tag as NFCTag  # Remi has a `Tag` class
 import messages
+import readerapi
 
 logger = logging.getLogger(__name__)
 
@@ -177,7 +179,8 @@ class TagDialog(gui.GenericDialog):
     def _tag_writer_thread(self):
         """A thread that is started when the user clicks "ok" in the filament edit dialog.
         It will post the tag update to the ESP32 tag reader and, if successful, close the
-        edit dialog. If any errors occur, the user will be informed."""
+        edit dialog. If any errors occur, the user will be informed and the save button will
+        be re-enabled so that the user can try again."""
 
         # Make sure the user does not hammer the "OK" button
         self.save_button.set_enabled(False)
@@ -205,26 +208,22 @@ class TagDialog(gui.GenericDialog):
                 self._tag.type_code = f
                 break
 
+        success: bool = False
         logger.info(f"Writing tag {self._tag} in slot {self.slot_index}")
 
-        success: bool = False
-        status_code: int = 0
-        for _ in range(4):
-            try:
-                r = requests.get(f"http://bambootags.local:8000/writetag?slot={self.slot_index+1}&tag={self._tag.data}", timeout=10)
-                logger.info(f"Request returned {r.status_code}")
-                status_code = r.status_code
-                if r.status_code == 200:
+        response: messages.Message|None|bool = self._client.send_request(messages.GetShelfAddress())
+        if not response:
+            logger.error("Failed to get shelf address from backend")
+            self.status_label.set_text("Failed to get shelf address from backend")
+            self.save_button.set_enabled(True)
+            return
+        if isinstance(response, messages.GetShelfAddressResponse):
+            api = readerapi.ReaderAPI(response.shelf_address, response.rest_api_address)
+            for _ in range(4):
+                if api.write_tag(self.slot_index+1, str(self._tag.data)):
                     success = True
                     break
-                else:
-                    logger.error(f"Error writing tag: {r.status_code}")
-                    # TODO: Inform user, update UI
-            except requests.exceptions.ConnectionError:
-                logger.warning("Failed to write tag")
-            except requests.exceptions.ReadTimeout:
-                logger.warning("Timeout occurred when writing tag")
-            time.sleep(5)
+                time.sleep(5)
 
         if success:
             if bumped_tag_serial:
@@ -234,7 +233,7 @@ class TagDialog(gui.GenericDialog):
             logger.info(f"Published tag to backend: {response}")
             self.hide()
         else:
-            self.status_label.set_text(f"Failed to write tag ({status_code})")
+            self.status_label.set_text(f"Failed to write tag")
             self.save_button.set_enabled(True)
 
         logger.info(f"Tag writer thread exit with success: {success}")

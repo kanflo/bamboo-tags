@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 import peewee
 
+import config
 from datatypes.shelf import FilamentShelf
 from datatypes.tag import Tag
 from datatypes.client import Client
@@ -45,11 +46,20 @@ class Filament(peewee.Model):
     class Meta:
         database = db  # use the SQLite database
 
+def get_my_ip() -> str:
+    """Get the IP address of the current machine."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.connect(("8.8.8.8", 80))
+    my_ip: str = s.getsockname()[0]
+    s.close()
+    return my_ip
+
 class FilamentBackend:
     """The filament backend, keeper of states"""
     def __init__(self):
         self._server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._shelf_address: str = "bambootags.local:8000"  # TODO: Save in database or config file
         start_time: float = time.time()
         while time.time() - start_time < 5:
             try:
@@ -173,7 +183,7 @@ class FilamentBackend:
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                                 if in_sync:
                                     logger.info("🔵 🔵 🔵 🔵 🔵 🔵 🔵 🔵")
-                                    url =f"http://bambootags.local:8000/led?slot={msg.ams_data.tray_id+1}&state=ams_synced"
+                                    url =f"http://{self._shelf_address}/led?slot={msg.ams_data.tray_id+1}&state=ams_synced"
                                     logger.info(url)
                                     requests.get(url)
                             elif isinstance(msg, messages.PrinterConnected):
@@ -200,7 +210,7 @@ class FilamentBackend:
                                 sock.sendall(pickle.dumps(messages.BackendResponse()))
                                 if in_sync:
                                     logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
-                                    url: str = f"http://bambootags.local:8000/led?slot={msg.slot_index+1}&state=ams_synced"
+                                    url: str = f"http://{self._shelf_address}/led?slot={msg.slot_index+1}&state=ams_synced"
                                     logger.info(url)
                                     requests.get(url)
                             elif isinstance(msg, messages.UnformattedTagFound):
@@ -221,6 +231,13 @@ class FilamentBackend:
                                 for s in self._clients:
                                     client_list.append(self._clients[s])
                                 sock.sendall(pickle.dumps(messages.ListClients(client_list)))
+                            elif isinstance(msg, messages.SetShelfAddress):
+                                logger.info(f"Received set shelf address request: {msg.address}")
+                                self._shelf_address = msg.address
+                                sock.sendall(pickle.dumps(messages.BackendResponse()))
+                            elif isinstance(msg, messages.GetShelfAddress):
+                                logger.info(f"Received get shelf address request")
+                                sock.sendall(pickle.dumps(messages.GetShelfAddressResponse(self._shelf_address, f"{get_my_ip()}:{config.FILAMENT_BACKEND_REST_PORT}")))
                             elif isinstance(msg, messages.TestPush):
                                 if test_mode:
                                     logger.info(f"Received Test push")
@@ -279,7 +296,7 @@ if __name__ == "__main__":
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
     db.connect()
     db.create_tables([Filament]) # pyright: ignore[reportUnknownMemberType]
-    # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PllyTerra", owner = "Johan", weight = 42)
+    # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)
     logging.info("🔵 Starting Filament Backend App")
     backend = FilamentBackend()
     backend.run(args.test)

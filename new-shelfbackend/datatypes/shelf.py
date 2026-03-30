@@ -168,7 +168,6 @@ class FilamentShelf:
         slot.is_syncing = False
         return old_state != slot.is_syncing
 
-
     def __repr__(self) -> str:
         s = ""
         esp_last_seen = f", last seen {int(time.time() - self._esp32_last_seen)}s ago" if self._esp32_last_seen != 0 else ""

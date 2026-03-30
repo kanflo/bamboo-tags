@@ -15,13 +15,13 @@ NUM_ATTEMPTS = 3
 
 class ShelfClient:
     """A class for communicating with the filament shelf backend server."""
-    def __init__(self, client_name: str, host: str|None = None, port: int|None = None):
-        if host is None or port is None:
-            host = BACKEND_ADDRESS
-            port = BACKEND_PORT
+    def __init__(self, client_name: str, backend_host: str|None = None, backend_port: int|None = None):
+        if backend_host is None or backend_port is None:
+            backend_host = BACKEND_ADDRESS
+            backend_port = BACKEND_PORT
         self._client_name: str = client_name
-        self._host: str = host
-        self._port: int = port
+        self._backend_host: str = backend_host
+        self._backend_port: int = backend_port
         self._socket: socket.socket|None = None
         self._request_push: bool = False
         self._timeout = 2.0
@@ -83,7 +83,7 @@ class ShelfClient:
             self._timeout = timeout
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.settimeout(timeout)  # Set timeout in seconds
-            self._socket.connect((self._host, self._port))
+            self._socket.connect((self._backend_host, self._backend_port))
             response = self._exchange(messages.Hello(self.client_name, push_updates=request_push))
             if response is None:
                 logger.error("🔴 No response from server after sending Hello")
