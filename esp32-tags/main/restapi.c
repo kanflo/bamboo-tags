@@ -8,7 +8,11 @@
 #include <stdlib.h>
 
 #include <esp_check.h>
-#include "esp_log.h"
+#include <esp_log.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <esp_system.h>
+
 static const char *TAG = "api";
 
 #include <esp_http_server.h>
@@ -20,11 +24,13 @@ static const char *TAG = "api";
 #include "restapi.h"
 #include "leds.h"
 #include "tag.h"
+#include "settings.h"
+#include "delay.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
 #define MAX_BACKEND_ADDRESS  (32)
-char backend_address[MAX_BACKEND_ADDRESS] = "192.0.2.138";  // @todo: persist in flash
+char backend_address[MAX_BACKEND_ADDRESS] = "192.0.2.131";  // @todo: persist in flash
 uint32_t backend_port = 8001;
 
 uint32_t local_rest_port = 8000;
@@ -35,6 +41,8 @@ static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
 static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
+static esp_err_t rename_handler(httpd_req_t *req);
+static esp_err_t restart_handler(httpd_req_t *req);
 
 static const httpd_uri_t ping_endpoint = {
     .uri       = "/ping",
@@ -65,6 +73,18 @@ static const httpd_uri_t led_endpoint = {
     .uri       = "/led",
     .method    = HTTP_GET,
     .handler   = led_handler,
+};
+
+static const httpd_uri_t rename_endpoint = {
+    .uri       = "/rename",
+    .method    = HTTP_GET,
+    .handler   = rename_handler,
+};
+
+static const httpd_uri_t restart_endpoint = {
+    .uri       = "/restart",
+    .method    = HTTP_GET,
+    .handler   = restart_handler,
 };
 
 /**
@@ -118,6 +138,8 @@ void restapi_init(void)
         httpd_register_uri_handler(server, &writetag_endpoint);
         httpd_register_uri_handler(server, &status_endpoint);
         httpd_register_uri_handler(server, &led_endpoint);
+        httpd_register_uri_handler(server, &rename_endpoint);
+        httpd_register_uri_handler(server, &restart_endpoint);
 #if CONFIG_EXAMPLE_BASIC_AUTH
         httpd_register_basic_auth(server);
 #endif
@@ -448,4 +470,96 @@ static esp_err_t led_handler(httpd_req_t *req)
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
 
     return status;
+}
+
+/* The rename handler */
+static esp_err_t rename_handler(httpd_req_t *req)
+{
+    char *buf = 0;
+    char *encoded_param_data = 0;
+    char *name = 0;
+    size_t buf_len;
+    bool request_ok = false;
+    esp_err_t status = ESP_FAIL;
+
+    ESP_LOGI(TAG, "Rename device");
+
+    // Read URL query string, extra byte for null termination.
+    buf_len = httpd_req_get_url_query_len(req) + 1;
+    do {
+        if (buf_len > 1) {
+            buf = malloc(buf_len);
+            if (!buf) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 1");
+                status = ESP_ERR_NO_MEM;
+                break;
+            }
+            encoded_param_data = malloc(buf_len);
+            if (!encoded_param_data) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 2");
+                status = ESP_ERR_NO_MEM;
+                break;
+            }
+            name = malloc(buf_len);
+            if (!name) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 3");
+                status = ESP_ERR_NO_MEM;
+                break;
+            }
+
+            memset(buf, 0, buf_len);
+            memset(encoded_param_data, 0, buf_len);
+            memset(name, 0, buf_len);
+
+            if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                /* Get value of expected key from query string */
+                if (httpd_query_key_value(buf, "name", encoded_param_data, buf_len) == ESP_OK) {
+                    example_uri_decode(name, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    ESP_LOGI(TAG, "name=%s", name);
+                    if (true) {
+                        // @todo: Handler illegal names better, and enforce some kind of length limit
+                    } else {
+                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal name parameter");
+                        break;
+                    }
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing name parameter");
+                    break;
+                }
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+            }
+        }
+        request_ok = true;
+    } while(0);
+
+    if (request_ok) {
+        ESP_LOGI(TAG, "Rename request OK");
+        status = ESP_OK;
+        settings_set_string(settings_item_mdns_hostname, name);
+    } else {
+        ESP_LOGI(TAG, "Rename request NOK");
+    }
+
+    if (buf) free(buf);
+    if (encoded_param_data) free(encoded_param_data);
+    if (name) free(name);
+
+    const char* resp_str = request_ok ? "OK" : "FAIL";
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+
+    return status;
+}
+
+/* The rename handler */
+static esp_err_t restart_handler(httpd_req_t *req)
+{
+    (void) req;
+    ESP_LOGI(TAG, "******************** Restarting device ********************");
+    const char* resp_str = "OK";
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+   delay_ms(250);
+    esp_restart(); // Reboots the ESP32
+    return true;
 }

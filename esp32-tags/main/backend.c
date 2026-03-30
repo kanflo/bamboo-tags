@@ -50,6 +50,7 @@ static void backend_heartbeat_task(void *arg)
  */
 void backend_init(char *backend_address, uint32_t backend_port)
 {
+    ESP_LOGI(TAG, "Backend init with address=%s, port=%" PRIu32, backend_address, backend_port);
     g_backend_address = backend_address;
     g_backend_port = backend_port;
     if (!heartbeat_task_running) {
@@ -322,6 +323,8 @@ bool backend_reboot(void)
  */
 bool backend_heartbeat(void)
 {
+    ESP_LOGI(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
+
     if (!g_backend_address) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;

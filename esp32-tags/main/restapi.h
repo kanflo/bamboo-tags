@@ -6,14 +6,20 @@
  *
  *  /ping
  *    Returns "pong\n"
- *  /init/server=<server>&port=<port>
+ *  /init?server=<server>&port=<port>
  *    Set IP address and port of backend server
+ *  /rename?name=<server>
+ *    Rename the device, reflected in mDNS hostname
  *  /led?slot=<slot>&state=<state>
  *    Set led (slot:1..4, state:[ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
  *  /writetag?slot=<slot>&tag=<data>
  *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
  *  /status
  *    Return reader status, including present tags
+ *  /reboot
+ *    Reboot the device
+ *
+ * Please keen this API and ../new-shelfbackend/readerapi.py in sync
  */
 
 #include <stdio.h>

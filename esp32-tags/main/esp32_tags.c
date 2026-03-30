@@ -14,8 +14,6 @@
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
 #include "esp_sleep.h"
-#include "nvs.h"
-#include "nvs_flash.h"
 #include "protocol_examples_common.h"
 #include "driver/gpio.h"
 
@@ -35,6 +33,7 @@
 #include "backend.h"
 #include "leds.h"
 #include "tag.h"
+#include "settings.h"
 
 
 #if CONFIG_KANOTA_CONNECT_WIFI
@@ -42,6 +41,7 @@
 #endif
 
 static const char *TAG = "main";
+// @todo: move to settings
 static const char *mdns_hostname = "bambootags";
 
 //#define TIMER_WAKEUP_TIME_US (2*1000*1000)
@@ -244,20 +244,9 @@ void gpio_init(void)
 
 void app_main(void)
 {
-    // Initialize NVS.
+    settings_init();
     gpio_init();
     led_init();
-
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        // 1.OTA app partition table has a smaller NVS partition size than the non-OTA
-        // partition table. This size mismatch may cause NVS initialization to fail.
-        // 2.NVS partition contains data in new format and cannot be recognized by this version of code.
-        // If this happens, we erase NVS partition and initialize NVS again.
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(err);
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
@@ -286,12 +275,11 @@ void app_main(void)
     esp_netif_set_hostname(netif, "bambootags");
 
     //kanota_start(); // TODO: handle OTA
-    //gpio_set_direction(GPIO_GREEN_LED1, GPIO_MODE_INPUT_OUTPUT_OD);
 
     restapi_init();
 
     // TODO: Read from flash
-    backend_init("192.0.2.138", 8000);
+    backend_init("192.0.2.131", 8000);
     (void) backend_reboot();
 
     rc522_mutex = xSemaphoreCreateBinary();
