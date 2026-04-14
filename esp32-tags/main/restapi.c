@@ -26,14 +26,14 @@ static const char *TAG = "api";
 #include "tag.h"
 #include "settings.h"
 #include "delay.h"
+#include "config.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
-#define MAX_BACKEND_ADDRESS  (32)
-char backend_address[MAX_BACKEND_ADDRESS] = "192.0.2.131";  // @todo: persist in flash
-uint32_t backend_port = 8001;
+static char g_backend_address[MAX_BACKEND_ADDRESS];
+static uint32_t g_backend_port;
 
-uint32_t local_rest_port = 8000;
+static uint32_t local_rest_port = 8000;
 
 
 static esp_err_t ping_handler(httpd_req_t *req);
@@ -119,7 +119,7 @@ esp_err_t httpd_resp_sendf(httpd_req_t *req, const char *format, ...)
 /**
  * @brief Initialize the local REST API
  */
-void restapi_init(void)
+void restapi_init(char *backend_address, uint32_t backend_port)
 {
     ESP_LOGI(TAG, "REST API init");
 
@@ -127,6 +127,10 @@ void restapi_init(void)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.lru_purge_enable = true;
     config.server_port = local_rest_port;
+
+    memset(g_backend_address, 0, sizeof(g_backend_address));
+    strncpy(g_backend_address, backend_address, MAX_BACKEND_ADDRESS-1);
+    g_backend_port = backend_port;
 
     // Start the httpd server
     ESP_LOGI(TAG, "Starting REST server on port %d", config.server_port);
@@ -144,7 +148,7 @@ void restapi_init(void)
         httpd_register_basic_auth(server);
 #endif
     } else {
-        ESP_LOGI(TAG, "Error starting server!");
+        ESP_LOGI(TAG, "Error starting REST API");
     }
 }
 
@@ -215,6 +219,7 @@ static esp_err_t init_handler(httpd_req_t *req)
 {
     char*  buf;
     size_t buf_len;
+    uint32_t new_backend_port = g_backend_port;
 
     // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
@@ -229,13 +234,29 @@ static esp_err_t init_handler(httpd_req_t *req)
             char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN], dec_param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
             /* Get value of expected key from query string */
             // @todo: this could look a lot cleaner
+            if (httpd_query_key_value(buf, "port", param, sizeof(param)) == ESP_OK) {
+                new_backend_port = atoi((char*) param);
+                ESP_LOGI(TAG, "port=%" PRIu32, new_backend_port);
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing port parameter");
+                free(buf);  // @todo: multiple free are not nice
+                return ESP_OK;
+            }
             if (httpd_query_key_value(buf, "server", param, sizeof(param)) == ESP_OK) {
                 ESP_LOGI(TAG, "server=%s", param);
                 example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
                 ESP_LOGI(TAG, "Decoded server=%s", dec_param);
-                if (strlen(dec_param) < sizeof(backend_address)) {
-                    strncpy((char*) backend_address, dec_param, sizeof(backend_address));
-                    backend_init((char*) backend_address, backend_port);
+                if (strlen(dec_param) < sizeof(g_backend_address)) {
+                    if (strcmp(dec_param, g_backend_address) != 0 || new_backend_port != g_backend_port) {
+                        ESP_LOGI(TAG, "Backend address changed, reinitializing backend module");
+                        strncpy((char*) g_backend_address, dec_param, sizeof(g_backend_address));
+                        g_backend_port = new_backend_port;
+                        settings_set_string(settings_item_backend_address, (char*) g_backend_address);
+                        settings_set_uint32(settings_item_backend_port, g_backend_port);
+                        backend_init((char*) g_backend_address, g_backend_port);
+                    } else {
+                        ESP_LOGI(TAG, "Backend address unchanged");
+                    }
                 } else {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Server parameter too long");
                     free(buf);
@@ -243,14 +264,6 @@ static esp_err_t init_handler(httpd_req_t *req)
                 }
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing server parameter");
-                free(buf);  // @todo: multiple free are not nice
-                return ESP_OK;
-            }
-            if (httpd_query_key_value(buf, "port", param, sizeof(param)) == ESP_OK) {
-                backend_port = atoi((char*) param);
-                ESP_LOGI(TAG, "port=%" PRIu32, backend_port);
-            } else {
-                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing port parameter");
                 free(buf);  // @todo: multiple free are not nice
                 return ESP_OK;
             }

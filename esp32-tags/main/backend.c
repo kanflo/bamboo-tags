@@ -18,6 +18,7 @@
 #include "esp_http_client.h"
 
 #include "backend.h"
+#include "config.h"
 #include "tag.h"
 #include "delay.h"
 
@@ -25,9 +26,9 @@ static const char *TAG = "backend";
 
 #define HEARTBEAT_DELAY_S  (30)
 
-char *g_backend_address = NULL;
-uint32_t g_backend_port = 0;
-bool heartbeat_task_running = false;
+static char g_backend_address[MAX_BACKEND_ADDRESS];
+static uint32_t g_backend_port = 0;
+static bool heartbeat_task_running = false;
 static TaskHandle_t heartbeat_handle;
 
 
@@ -35,7 +36,7 @@ static void backend_heartbeat_task(void *arg)
 {
     while (1) {
         bool success = false;
-        if (g_backend_address && backend_heartbeat()) {
+        if (g_backend_port != 0 && backend_heartbeat()) {
             success = true;
         }
         delay_ms(success ? 1000 * HEARTBEAT_DELAY_S : 1000);
@@ -51,7 +52,8 @@ static void backend_heartbeat_task(void *arg)
 void backend_init(char *backend_address, uint32_t backend_port)
 {
     ESP_LOGI(TAG, "Backend init with address=%s, port=%" PRIu32, backend_address, backend_port);
-    g_backend_address = backend_address;
+    memset(g_backend_address, 0, sizeof(g_backend_address));
+    strncpy(g_backend_address, backend_address, MAX_BACKEND_ADDRESS-1);
     g_backend_port = backend_port;
     if (!heartbeat_task_running) {
         ESP_LOGI(TAG, "Starting backend heartbeat task");
@@ -73,7 +75,7 @@ void backend_init(char *backend_address, uint32_t backend_port)
  */
 bool backend_tag_found(uint16_t slot_number)
 {
-    if (!g_backend_address) {
+    if (g_backend_port == 0) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -84,7 +86,7 @@ bool backend_tag_found(uint16_t slot_number)
 
     bool success = true;
     esp_http_client_config_t config = {
-        .host = (const char*) g_backend_address,
+        .host = (const char*) &g_backend_address,
         .port = g_backend_port,
         .path = "/tagfound",
         .event_handler = NULL,
@@ -155,7 +157,7 @@ bool backend_tag_found(uint16_t slot_number)
  */
 bool backend_unformatted_tag_found(uint16_t slot_number)
 {
-    if (!g_backend_address) {
+    if (g_backend_port == 0) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -163,7 +165,7 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
     uint8_t *uid = tag_get_uid(slot_number-1);
     bool success = true;
     esp_http_client_config_t config = {
-        .host = (const char*) g_backend_address,
+        .host = (const char*) &g_backend_address,
         .port = g_backend_port,
         .path = "/unformattedtagfound",
         .event_handler = NULL,
@@ -228,7 +230,7 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
  */
 bool backend_tag_removed(uint16_t slot_number)
 {
-    if (!g_backend_address) {
+    if (g_backend_port == 0) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -236,7 +238,7 @@ bool backend_tag_removed(uint16_t slot_number)
     bool success = true;
 
     esp_http_client_config_t config = {
-        .host = (const char*) g_backend_address,
+        .host = (const char*) &g_backend_address,
         .port = g_backend_port,
         .path = "/tagremoved",
         .event_handler = NULL,
@@ -283,7 +285,7 @@ bool backend_tag_removed(uint16_t slot_number)
  */
 bool backend_reboot(void)
 {
-    if (!g_backend_address) {
+    if (g_backend_port == 0) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -291,7 +293,7 @@ bool backend_reboot(void)
     bool success = true;
 
     esp_http_client_config_t config = {
-        .host = (const char*) g_backend_address,
+        .host = (const char*) &g_backend_address,
         .port = g_backend_port,
         .path = "/reboot",
         .event_handler = NULL,
@@ -325,7 +327,7 @@ bool backend_heartbeat(void)
 {
     ESP_LOGI(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
 
-    if (!g_backend_address) {
+    if (g_backend_port == 0) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -333,7 +335,7 @@ bool backend_heartbeat(void)
     bool success = true;
 
     esp_http_client_config_t config = {
-        .host = (const char*) g_backend_address,
+        .host = (const char*) &g_backend_address,
         .port = g_backend_port,
         .path = "/heartbeat",
         .event_handler = NULL,

@@ -34,4 +34,6 @@
 #define RC522_SPI_BUS_GPIO_MOSI (11)
 #define RC522_SPI_BUS_GPIO_MISO (13)
 
+#define MAX_BACKEND_ADDRESS  (64)
+
 #endif // __CONFIG_H__

@@ -248,6 +248,8 @@ void app_main(void)
     gpio_init();
     led_init();
 
+    // @todo: add check for wifi clear button long press here
+
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
@@ -276,10 +278,20 @@ void app_main(void)
 
     //kanota_start(); // TODO: handle OTA
 
-    restapi_init();
+    char backend_address[64];
+    uint32_t backend_port;
+    if (!settings_get_string(settings_item_backend_address, backend_address, sizeof(backend_address))) {
+        ESP_LOGI(TAG, "Backend address not set in settings");
+        strncpy(backend_address, "192.0.2.131", sizeof(backend_address));
+    }
 
-    // TODO: Read from flash
-    backend_init("192.0.2.131", 8000);
+    if (!settings_get_uint32(settings_item_backend_port, &backend_port)) {
+        ESP_LOGI(TAG, "Backend port not set in settings");
+        backend_port = 8000;
+    }
+
+    restapi_init((char*) &backend_address, backend_port);
+    backend_init((char*) &backend_address, backend_port);
     (void) backend_reboot();
 
     rc522_mutex = xSemaphoreCreateBinary();

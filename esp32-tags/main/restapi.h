@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdint.h>
 
-void restapi_init(void);
+void restapi_init(char *backend_address, uint32_t backend_port)
+;
 
 #endif // __RESTAPI_H_
