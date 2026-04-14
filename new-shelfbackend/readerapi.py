@@ -37,8 +37,8 @@ class ReaderAPI:
     def init_reader(self) -> bool:
         """Initializes the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            server_address : str = self.local_server_address if ":" in self.local_server_address else f"{self.local_server_address}:80"
-            server_port = self.local_server_address.split(":")[1] if ":" in self.local_server_address else "80"
+            server_address: str = self.local_server_address if ":" not in self.local_server_address else self.local_server_address.split(":")[0]
+            server_port = self.local_server_address.split(":")[1] if ":" in self.local_server_address else "8000"
             response = self.session.get(f"http://{self.reader_address}/init?server={server_address}&port={server_port}", timeout=5)
             response.raise_for_status()
             return True
