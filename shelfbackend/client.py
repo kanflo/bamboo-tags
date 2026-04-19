@@ -106,7 +106,7 @@ class ShelfClient:
 
     def send_request(self, message: messages.Message) -> messages.Message|None:
         """Send a request message to the server and return the response."""
-        logger.info("🟠 Sending message")
+        logger.debug("🟠 Sending message")
         response = self._exchange(message)
         if not response:
             logger.error("🔴 No response from server")
