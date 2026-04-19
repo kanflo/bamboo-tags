@@ -3,6 +3,7 @@ The printer application for the filament shelf, listening to MQTT and sending up
 Additionally it will receive AMS slot update jobs from the backend when a new tag has been read.
 """
 
+import sys
 import time
 import logging
 import asyncio
@@ -52,7 +53,7 @@ class BambuPrinter:
         asyncio.run(self.main())
 
     def _event_handler(self, event: str):
-        logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Got event {event}")
+        logger.info(f"🟢 Got event {event}")
         if not self.bambu_client:
             return
         d: Device = self.bambu_client.get_device()
@@ -74,17 +75,18 @@ class BambuPrinter:
             logger.warning(f"HMS errors: {d.hms}")
         #logger.info(f"Event: {event}")
         try:
-            logger.info(f"Temperature: {d.temperature.active_nozzle_temperature}") # pyright: ignore[reportUnknownMemberType]
-            logger.info(f"Target temperature: {d.temperature.active_nozzle_target_temperature}")
-            logger.info(f"Lights: {d.lights}")
-            logger.info(f"Info: {d.info}")
-            logger.info(f"Print job: {d.print_job}")
-            logger.info(f"Fans: {d.fans}")
-            logger.info(f"Speed: {d.speed}")
-            logger.info(f"Stage: {d.stage}")
-            #logger.info(f"AMS: {d.ams}")
-            #logger.info(f"HMS: {d.hms}")
-            logger.info(f"Print error: {d.print_error}")
+            logger.debug(f"Temperature: {d.temperature.active_nozzle_temperature}") # pyright: ignore[reportUnknownMemberType]
+            logger.debug(f"Target temperature: {d.temperature.active_nozzle_target_temperature}")
+            logger.debug(f"Lights: {d.lights}")
+            logger.debug(f"Info: {d.info}")
+            logger.debug(f"Print job: {d.print_job}")
+            logger.debug(f"Fans: {d.fans}")
+            logger.debug(f"Speed: {d.speed}")
+            logger.debug(f"Stage: {d.stage}")
+            #logger.debug(f"AMS: {d.ams}")
+            #logger.debug(f"HMS: {d.hms}")
+            if d.print_error.on:
+                logger.info(f"Print error: {d.print_error}")
         except AttributeError as e:
             logger.error("Failed to fetch data from response: ", exc_info=e)
 
@@ -150,8 +152,8 @@ class BambuPrinter:
                         #"tray_uuid":"00000000000000000000000000000001",  #Not standard
                         }
                     }
-        logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
-        logger.info(f"{ams_update}")
+        logger.info("🟠 Changing filament")
+        logger.debug(f"{ams_update}")
         self.bambu_client.publish(ams_update) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
 
 
@@ -194,7 +196,7 @@ class BambuPrinter:
             # TODO: We do not seem to handle printer going offline very well
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected
-                logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'} ⚪⚪⚪⚪⚪⚪")
+                logger.info(f"⚪ Printer online status changed to {'online' if connection_status else 'offline'}")
                 if self.bambu_client.connected:
                     # d.info.hw_ver='AP04'
                     # d.info.sw_ver='01.06.01.00'
@@ -217,7 +219,8 @@ class BambuPrinter:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
+    level = logging.DEBUG if "-v" in sys.argv else logging.INFO
+    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
     logging.info("🔵 Started Printer App")
 
     printer = BambuPrinter()
