@@ -96,88 +96,99 @@ static void led_critical_error()
     delay_ms(CRITICAL_LONG_DELAY);
 }
 
-/*
-    @todo: replace with the "LED engine" from PicoW-Tags:
+// States for the LED engine to determine which LEDs to light up, and in which pattern.
+// The actual pattern is determined in the led_task, and can be easily changed without
+// changing logic.
+#define PATTERN_LENGTH 12
+#define LED_DELAY  (83) // 1000ms / 12 steps in the longest pattern = 83ms per step
 
-    def led_thread():
-        print("[led ] LED thread running")
-        led_patterns: dict[str] = {
-            LEDState.OK :              "------------",
-            LEDState.OFF :             "____________",
-            LEDState.UNFORMATTED :     "--___--_____",
-            LEDState.AMS_UPDATING :    "-----_______",
-            LEDState.AMS_ERROR :       "--__--__--__",
-            LEDState.CRITICAL_ERROR :  "-_-_-_-_-_-_",
-            LEDState.FLASH_ALTERNATE : "____________",  # TODO: Need that red LED
-        }
-        pattern_duration: float = 1.0
-        pattern_length: int = len(led_patterns[LEDState.OK])
-        sleep_duration: float = pattern_duration / pattern_length
+// led_state_ams_synced
+#define OK_GREEN               "------------"
+#define OK_RED                 "____________"
 
-        while True:
-            for i in range(pattern_length):
-                for slot in slots:
-                    state: LEDState = slot.getLedState()
-                    pattern = led_patterns[state]
-                    slot.setGreenLed(pattern[i] == "-")
-                time.sleep(sleep_duration)
+// led_state_off
+#define OFF_GREEN              "____________"
+#define OFF_RED                "____________"
 
-*/
+// led_state_unformatted_tag
+#define UNFORMATTED_GREEN      "--__--______"
+#define UNFORMATTED_RED        "____________"
+
+// led_state_ams_updating
+#define AMS_UPDATING_GREEN     "-----_______"
+#define AMS_UPDATING_RED       "____________"
+
+// led_state_ams_error
+#define AMS_ERROR_GREEN        "--__--__--__"
+#define AMS_ERROR_RED          "--__--__--__"
+
+// led_state_scanner_error
+#define CRITICAL_ERROR_GREEN   "____________"
+#define CRITICAL_ERROR_RED     "-_-_-_-_-_-_"
+
+#define FLASH_ALTERNATE_Green  "--__--__--__"
+#define FLASH_ALTERNATE_RED    "__--__--__--"
+
+
+static char* get_green_state(led_state_t state)
+{
+    switch(state) {
+        case led_state_off:
+            return OFF_GREEN;
+        case led_state_unformatted_tag:
+            return UNFORMATTED_GREEN;
+        case led_state_ams_updating:
+            return AMS_UPDATING_GREEN;
+        case led_state_ams_synced:
+            return OK_GREEN;
+        case led_state_ams_error:
+            return AMS_ERROR_GREEN;
+        case led_state_scanner_error:
+            return CRITICAL_ERROR_GREEN;
+        default:
+            ESP_LOGE(TAG, "Unknown state %d", state);
+            return OFF_GREEN;
+    }
+}
+
+static char* get_red_state(led_state_t state)
+{
+    switch(state) {
+        case led_state_off:
+            return OFF_RED;
+        case led_state_unformatted_tag:
+            return UNFORMATTED_RED;
+        case led_state_ams_updating:
+            return AMS_UPDATING_RED;
+        case led_state_ams_synced:
+            return OK_RED;
+        case led_state_ams_error:
+            return AMS_ERROR_RED;
+        case led_state_scanner_error:
+            return CRITICAL_ERROR_RED;
+        default:
+            ESP_LOGE(TAG, "Unknown state %d", state);
+            return OFF_RED;
+    }
+}
+
 static void led_task(void *arg)
 {
-    #define LED_DELAY  (150)
     while (1) {
         if (led_global_state == led_global_state_none) {
-            for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
-                switch(led_states[i]) {
-                    case led_state_ams_updating:
-                    case led_state_unformatted_tag:
-                    case led_state_ams_synced:
-                    case led_state_ams_error:
-                    case led_state_scanner_error:
-                        gpio_set_level(green_led_pins[i], LED_ON);
-                        gpio_set_level(red_led_pins[i], LED_ON);
-                        break;
-                    default:
-                        gpio_set_level(green_led_pins[i], LED_OFF);
-                        gpio_set_level(red_led_pins[i], LED_OFF);
+            for (uint32_t pattern_index = 0; pattern_index < PATTERN_LENGTH; pattern_index++) {
+                for (uint32_t slot_index = 0; slot_index < CONFIG_READER_COUNT; slot_index++) {
+                    char *green_state = get_green_state(led_states[slot_index]);
+                    char *red_state = get_red_state(led_states[slot_index]);
+                    assert(strlen(green_state) == PATTERN_LENGTH);
+                    assert(strlen(red_state) == PATTERN_LENGTH);
+                    bool green_on = (green_state[pattern_index] == '-');
+                    bool red_on = (red_state[pattern_index] == '-');
+                    gpio_set_level(green_led_pins[slot_index], green_on ? LED_ON : LED_OFF);
+                    gpio_set_level(red_led_pins[slot_index], red_on ? LED_ON : LED_OFF);
                 }
+                delay_ms(LED_DELAY);
             }
-            delay_ms(LED_DELAY);
-            for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
-                switch(led_states[i]) {
-                    case led_state_ams_updating:
-                    case led_state_ams_synced:
-                        gpio_set_level(green_led_pins[i], LED_ON);
-                        break;
-                    default:
-                        gpio_set_level(green_led_pins[i], LED_OFF);
-                }
-            }
-            delay_ms(LED_DELAY);
-            for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
-                switch(led_states[i]) {
-                    case led_state_unformatted_tag:
-                    case led_state_ams_synced:
-                    case led_state_ams_error:
-                    case led_state_scanner_error:
-                        gpio_set_level(green_led_pins[i], LED_ON);
-                        break;
-                    default:
-                        gpio_set_level(green_led_pins[i], LED_OFF);
-                }
-            }
-            delay_ms(LED_DELAY);
-            for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
-                switch(led_states[i]) {
-                    case led_state_ams_synced:
-                        gpio_set_level(green_led_pins[i], LED_ON);
-                        break;
-                    default:
-                        gpio_set_level(green_led_pins[i], LED_OFF);
-                }
-            }
-            delay_ms(LED_DELAY);
         } else {
             switch(led_global_state) {
                 case led_global_state_wifi_connecting:

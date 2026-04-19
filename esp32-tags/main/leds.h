@@ -4,16 +4,8 @@
 #include <stdio.h>
 #include <stdint.h>
 
-//#define CONFIG_LED_GPIO_SINKS_CURRENT
-
-
-#ifdef CONFIG_LED_GPIO_SINKS_CURRENT
- #define LED_ON  (0)
- #define LED_OFF (1)
-#else // CONFIG_LED_GPIO_SINKS_CURRENT
-#define LED_ON  (1)
-#define LED_OFF (0)
-#endif // CONFIG_LED_GPIO_SINKS_CURRENT
+#define LED_ON  (0)
+#define LED_OFF (1)
 
 
 typedef enum {
