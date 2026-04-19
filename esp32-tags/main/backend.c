@@ -21,6 +21,7 @@
 #include "config.h"
 #include "tag.h"
 #include "delay.h"
+#include "leds.h"
 
 static const char *TAG = "backend";
 
@@ -145,6 +146,12 @@ bool backend_tag_found(uint16_t slot_number)
     if (tag_data_encoded) free(tag_data_encoded);
     if (uid_encoded) free(uid_encoded);
     if (query_string) free(query_string);
+
+    if (success) {
+        led_global_set(led_global_state_none);
+    } else {
+        led_global_set(led_global_state_critical_error);
+    }
     return success;
 }
 
@@ -218,6 +225,12 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
     if (query_string) {
         free((void*) query_string);
     }
+
+    if (success) {
+        led_global_set(led_global_state_none);
+    } else {
+        led_global_set(led_global_state_critical_error);
+    }
     return success;
 }
 
@@ -273,6 +286,11 @@ bool backend_tag_removed(uint16_t slot_number)
         free((void*) query_string);
     }
 
+    if (success) {
+        led_global_set(led_global_state_none);
+    } else {
+        led_global_set(led_global_state_critical_error);
+    }
     return success;
 }
 
@@ -315,6 +333,11 @@ bool backend_reboot(void)
         }
     } while(0);
 
+    if (success) {
+        led_global_set(led_global_state_none);
+    } else {
+        led_global_set(led_global_state_critical_error);
+    }
     return success;
 }
 
@@ -357,5 +380,10 @@ bool backend_heartbeat(void)
         }
     } while(0);
 
+    if (success) {
+        led_global_set(led_global_state_none);
+    } else {
+        led_global_set(led_global_state_critical_error);
+    }
     return success;
 }
