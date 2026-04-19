@@ -18,7 +18,7 @@ REMI
 Printer
 -------
 [ ] Printer does not report online/offline to backend correctly
-[ ] Sync filaments with printer. Duh!
+[x] Sync filaments with printer. Duh!
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
     (****)
@@ -26,6 +26,7 @@ Printer
 Backend
 -------
 [ ] Save shelf name
+[ ] Implement a dynamic debug level command for each micro service.
 [ ] When starting, backend should tell ESP32 to push its state. Should the backend make this call
     or should the backend tell the REST API to make it on its behalf? That would probably require
     the REST API to have a push client.
@@ -33,12 +34,14 @@ Backend
     including remaining weight. See `sqlitebrowser data/filaments.sql`
 [ ] Bambu cloud integration. When a print job starts, download filament usage from the cloud and send
     to the backend.
+[ ] When a tag is updated using Remi, make sure the tag data is synced with the printer.
 
 
 Probably obsolete
 -----------------
 [ ] PrinterAPP said "Printer online status changed to offline" but backend was not updated to this
-[ ] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
+[x] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
+    That seems to have changed now that the printer app runs in a separate process
 
 
 REST
