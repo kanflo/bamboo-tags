@@ -6,6 +6,3 @@ config: dict[str, str|int] = {
     "host": "<printer IP address>",
     "access_code": "<printer access code>",
 }
-
-# Port of the REST API the tag reader calls
-FILAMENT_BACKEND_REST_PORT = 8000
