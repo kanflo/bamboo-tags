@@ -158,15 +158,13 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         tag_set_uid(scanner_idx, &picc->uid);
         tag_status_t status = tag_read_internal(scanner_idx);
         if (status == tag_status_ok) {
-            if (backend_tag_found(scanner_idx + 1)) {
-                led_set(scanner_idx, led_state_ams_updating);
-            } else {
+            led_set(scanner_idx, led_state_ams_updating);
+            if (!backend_tag_found(scanner_idx + 1)) {
                 led_set(scanner_idx, led_state_ams_error);
             }
         } else {
-            if (backend_unformatted_tag_found(scanner_idx + 1)) {
-                led_set(scanner_idx, led_state_unformatted_tag);
-            } else {
+            led_set(scanner_idx, led_state_unformatted_tag);
+            if (!backend_unformatted_tag_found(scanner_idx + 1)) {
                 led_set(scanner_idx, led_state_ams_error);
             }
         }
@@ -174,11 +172,11 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Tag removed from scanner %d", scanner_idx);
         tag_clear_picc(scanner_idx);
-        // No point
+        led_set(scanner_idx, led_state_off);
         if (!backend_tag_removed(scanner_idx + 1)) {
+            // No point
             ESP_LOGI(TAG, "Tag removed API call failed");
         }
-        led_set(scanner_idx, led_state_off);
     }
 }
 
