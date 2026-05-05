@@ -13,6 +13,7 @@ import remiapp.widgets as remiwidgets
 from remiapp.slotui import SlotUI
 from remiapp.tagdialog import TagDialog
 from remiapp.settingsdialog import SettingsDialog
+from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
@@ -30,7 +31,7 @@ def spinning_cursor():
             yield cursor
 
 
-class FilamentShelfApp(App):
+class FilamentShelfApp(App, SimpleSettingsParent):
     def __init__(self, *args, **kwargs):
         self.has_ui: bool = False
         self.last_shelf_update: float = 0
@@ -110,8 +111,22 @@ class FilamentShelfApp(App):
 
     def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
         """Settings button was pressed. Present settings dialog"""
-        self.dialog = SettingsDialog(self._client, width="500px")
+        #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CLOSE, width="500px")
+        self.dialog = SimpleSettings(self._client, parent=self, title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
+        #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CANCEL_OK, width="500px")
+        self.dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
+        self.dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
+        self.dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")
+        self.dialog.add_dropdown_setting("Print Quality", "print_quality", ["Low", "Medium", "High"], selected_index=1)
         self.dialog.show(self)
+
+    def settings_closed(self, dialog: SimpleSettings, was_cancelled: bool):
+        """Callback for when the settings dialog is closed."""
+        logger.info(f"Settings dialog closed: {dialog}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
+        #printer_name = dialog.get_string_setting("printer_name")
+        #if printer_name:
+        #    logger.info(f"Updating printer name to {printer_name}")
+        #    self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess]
 
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         """Filament edit button was pressed. Present tag editor dialog"""
