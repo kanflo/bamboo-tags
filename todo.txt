@@ -13,6 +13,7 @@ REMI
 [ ] Bambu cloud integration. REMI should be able to access the bambu cloud enabling us to monitor
     print jobs and download filament usage. The REMI app is a suitable place to log onto the cloud,
     sending the token to the backend that in turns sends it to the printer app.
+[ ] Display error message when the backend cannot be reached
 
 
 Printer
