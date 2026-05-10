@@ -44,6 +44,7 @@ static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
 static esp_err_t restart_handler(httpd_req_t *req);
 
+// These are the available REST endpoints, and their handlers
 static const httpd_uri_t ping_endpoint = {
     .uri       = "/ping",
     .method    = HTTP_GET,
@@ -86,6 +87,17 @@ static const httpd_uri_t restart_endpoint = {
     .method    = HTTP_GET,
     .handler   = restart_handler,
 };
+
+// todo: implement stats endpoint that returns e.g. name, uptime, heap size, etc.
+// todo: should we have a separate endpoint for `name`?
+// Useful for debugging and monitoring the device in the field. For now, this is not implemented since it is not needed for the core functionality of the device
+/*
+static const httpd_uri_t rename_endpoint = {
+    .uri       = "/stats",
+    .method    = HTTP_GET,
+    .handler   = stats_handler,
+};
+*/
 
 /**
  * @brief Convenient wrapper for httpd_resp_send_chunk.

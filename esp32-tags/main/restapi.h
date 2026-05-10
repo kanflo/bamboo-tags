@@ -9,7 +9,7 @@
  *  /init?server=<server>&port=<port>
  *    Set IP address and port of backend server
  *  /rename?name=<server>
- *    Rename the device, reflected in mDNS hostname
+ *    Rename the device, reflected in mDNS hostname. Causes a reboot. Returns "OK\n" or "ERROR\n"
  *  /led?slot=<slot>&state=<state>
  *    Set led (slot:1..4, state:[ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
  *  /writetag?slot=<slot>&tag=<data>
@@ -25,7 +25,6 @@
 #include <stdio.h>
 #include <stdint.h>
 
-void restapi_init(char *backend_address, uint32_t backend_port)
-;
+void restapi_init(char *backend_address, uint32_t backend_port);
 
 #endif // __RESTAPI_H_
