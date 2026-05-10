@@ -35,14 +35,17 @@ class FilamentShelfApp(App, SimpleSettingsParent):
     def __init__(self, *args, **kwargs):
         self.has_ui: bool = False
         self.last_shelf_update: float = 0
-        self._slots: list[SlotUI] = []
+        self.slots: list[SlotUI] = []
         self.printer_name: Label|None = None
-        self._shelf_update_count: int = 0
+        self.shelf_update_count: int = 0
 
         # This is the client used to interact with the backend
-        self._client = ShelfClient(client_name="REMI")
+        self.client = ShelfClient(client_name="REMI")
         # This is the client used for receiving push messages from the backend
-        self._push_client = ShelfClient(client_name="REMI Push")
+        self.push_client = ShelfClient(client_name="REMI Push")
+
+        self.settings_dialog: SimpleSettings|None = None
+        self.second_settings_dialog: SimpleSettings|None = None
 
         self.connect_clients()
         self.update()
@@ -55,7 +58,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         """Connect the two clients to the backend.
         If the connection cannot be established in 10s, the application will exit"""
         spinner = spinning_cursor()
-        clients = [self._client, self._push_client]
+        clients = [self.client, self.push_client]
         for c in clients:
             first_attempt = True
             start_time = time.time()
@@ -68,7 +71,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
                     sys.stdout.flush()
                     time.sleep(0.1)
 
-                if c.connect(timeout=0.05 if c is self._push_client else 2, request_push=c is self._push_client, log_errors=first_attempt):
+                if c.connect(timeout=0.05 if c is self.push_client else 2, request_push=c is self.push_client, log_errors=first_attempt):
                     break
                 time.sleep(0.5)
                 first_attempt = False
@@ -83,8 +86,8 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         #global filament_shelf
 
         #temp = filament_shelf.last_update
-        if False: # len(self._slots) > 0 and (self.last_shelf_update < temp):
-            logger.info(f"🔴 Refreshing shelf with {len(self._slots)} slots")
+        if False: # len(self.slots) > 0 and (self.last_shelf_update < temp):
+            logger.info(f"🔴 Refreshing shelf with {len(self.slots)} slots")
             assert self.printer_name
             self.printer_name.set_text(filament_shelf.printer_name)
             logger.info(f"Backend:")
@@ -93,7 +96,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
             for i in range(SLOT_COUNT):
                 slot: Slot = filament_shelf.slot(i)
                 #logger.info(f"[{i}] {slot}")
-                ui_slot: SlotUI = self._slots[i]
+                ui_slot: SlotUI = self.slots[i]
                 if not slot.tag_present():
                     ui_slot.set_state("notag")
                 else:
@@ -111,22 +114,48 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
     def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
         """Settings button was pressed. Present settings dialog"""
-        #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CLOSE, width="500px")
-        self.settings_dialog = SimpleSettings(self._client, parent=self, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
-        #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CANCEL_OK, width="500px")
+        #self.dialog = SimpleSettings(self.client, title="Settings", button_mode=ButtonMode.CLOSE, width="500px")
+        self.settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
+        #self.dialog = SimpleSettings(self.client, title="Settings", button_mode=ButtonMode.CANCEL_OK, width="500px")
 
-        shelf_address: str = self._client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
+        shelf_address: str = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
         self.settings_dialog.add_header("Shelf Settings")
-        self.settings_dialog.add_dotted_line()
-
         self.settings_dialog.add_action_setting("Address", "shelf_address", shelf_address)
+        # TODO: Parse from shelf_address or query from shelf
+        self.settings_dialog.add_action_setting("Shelf Name", "shelf_name", "bambootags")
+        self.settings_dialog.add_label_setting("Last Seen", "last_seen", "Just now")
+        self.settings_dialog.add_action_setting("Firmware Version", "firmware_version", "1.0.0 (Update available)")
 
+        self.settings_dialog.add_dotted_line()
+        self.settings_dialog.add_header("Printer")
+        self.settings_dialog.add_action_setting("Printer Settings", "printer_settings", "Connected")
+        self.settings_dialog.add_dotted_line()
+        self.settings_dialog.add_header("Bambu Cloud")
+        self.settings_dialog.add_action_setting("Status", "cloud_status", "Connected")
 
-        self.settings_dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
-        self.settings_dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
-        self.settings_dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")
-        self.settings_dialog.add_dropdown_setting("Print Quality", "print_quality", ["Low", "Medium", "High"], selected_index=1)
+        self.settings_dialog.add_dotted_line()
+        self.settings_dialog.add_checkbox_setting("Enable AMS", "enable_ams", True)
+
+        #self.settings_dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
+        #self.settings_dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
+        #self.settings_dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")
+        #self.settings_dialog.add_dropdown_setting("Print Quality", "print_quality", ["Low", "Medium", "High"], selected_index=1)
         self.settings_dialog.show(self)
+
+    def user_action(self, key: str):
+        match key:
+            case "shelf_name":
+                logger.info("User wants to change shelf name. This is not implemented yet.")
+            case "firmware_version":
+                logger.info("User wants to change firmware version. This is not implemented yet.")
+            case "shelf_address":
+                logger.info("User wants to change shelf address. This is not implemented yet.")
+            case "printer_settings":
+                logger.info("User wants to change printer settings. This is not implemented yet.")
+            case "cloud_status":
+                logger.info("User wants to change cloud status. This is not implemented yet.")
+            case _:
+                logger.warning(f"No action defined for key {key}")
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
@@ -144,11 +173,11 @@ class FilamentShelfApp(App, SimpleSettingsParent):
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         """Filament edit button was pressed. Present tag editor dialog"""
         logger.info(f"Click on slot index {widget.slot_index+1}")
-        ui_slot: SlotUI = self._slots[widget.slot_index]
+        ui_slot: SlotUI = self.slots[widget.slot_index]
         if not ui_slot.tag:
             logger.error(f"Internal error! Tag in slot {widget.slot_index+1} is none!")
             return
-        self.tag_dialog = TagDialog(self._client, widget.slot_index, ui_slot.tag, width="500px")
+        self.tag_dialog = TagDialog(self.client, widget.slot_index, ui_slot.tag, width="500px")
         self.tag_dialog.show(self)
 
 
@@ -284,7 +313,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
         for i in range(SLOT_COUNT):
             ui_slot: SlotUI = SlotUI(i)
-            self._slots.append(ui_slot) # pyright: ignore[reportUnknownMemberType]
+            self.slots.append(ui_slot) # pyright: ignore[reportUnknownMemberType]
             filament_box.append(ui_slot.get_ui(), f"slot{i}_box") # pyright: ignore[reportUnknownMemberType]
             ui_slot.edit_icon_button.onclick.do(self.on_edit_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
 
@@ -311,11 +340,11 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
 
     def idle(self):
-        message: messages.Message|None = self._push_client.recv_message()
+        message: messages.Message|None = self.push_client.recv_message()
         if message:
             logger.info(message)
-            self._shelf_update_count += 1
-            self.printer_name.text = f"{self._shelf_update_count} updates" # pyright: ignore[reportOptionalMemberAccess]
+            self.shelf_update_count += 1
+            self.printer_name.text = f"{self.shelf_update_count} updates" # pyright: ignore[reportOptionalMemberAccess]
             self.update()
 
 
@@ -323,7 +352,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         logger.info("Updating REMI display")
         if not self.has_ui:
             return
-        shelf_state: messages.Message|None = self._client.send_request(messages.ShelfState())
+        shelf_state: messages.Message|None = self.client.send_request(messages.ShelfState())
         if shelf_state is not None and isinstance(shelf_state, messages.ShelfState):
             shelf: FilamentShelf|None = shelf_state.shelf
             logger.info(shelf)
@@ -335,7 +364,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
             for i in range(SLOT_COUNT):
                 slot: Slot = shelf.slot(i)
                 #logger.info(f"[{i}] {slot}")
-                ui_slot: SlotUI = self._slots[i]
+                ui_slot: SlotUI = self.slots[i]
                 ui_slot.tag = slot.tag # pyright: ignore[reportAttributeAccessIssue]
                 if not slot.tag_present():
                     ui_slot.set_state("notag")

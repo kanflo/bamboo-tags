@@ -37,7 +37,12 @@ class SimpleSettingsParent:
         del dialog
         logger.warning(f"You should override this method, but your settings dialog {dialog_key} was closed. Cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
 
-class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
+    def user_action(self, key: str):
+        """Callback for when the user clicks an action button. The key of the action is passed as an argument.
+        Typically this would be overridden by subclasses to perform the appropriate action for each key."""
+        logger.warning(f"You should override this method, but your action {key} was pressed.")
+
+class SimpleSettings(gui.GenericDialog):
     """A simple settings dialog with a title, a central container for settings and one
     or two buttons at the bottom."""
     def __init__(self, client: ShelfClient, parent: SimpleSettingsParent, dialog_key: str, title: str, button_mode: ButtonMode, *args, **kwargs) -> None: # pyright: ignore[reportMissingParameterType, reportUnknownParameterType]
@@ -202,13 +207,14 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
-    def add_action_setting(self, title: str, key: str, value: str) -> None:
+    def add_action_setting(self, title: str, key: str, value: str, enabled: bool = True) -> None:
         """Add a caption with a button for starting an action
 
         Args:
             title (str): Title of action
             key (str): Key of setting, must be unique in this dialog
             value (str): Value of setting
+            enabled (bool, optional): If the action button is enabled. Defaults to True.
         """
         logger.info(f"Adding action setting with title {title}, key {key}, value {value}")
         field: Label = Label(value)
@@ -228,12 +234,72 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         button = Button("⚙️")
         button.set_size(30, 30) # pyright: ignore[reportUnknownMemberType]
         button.css_margin = "3px"
+        if not enabled:
+            button.set_enabled(False) # pyright: ignore[reportUnknownMemberType]
         # Change style so only the gear icon is visible and there is no button background or border
         button.style.update({"background": "none", "border": "none", "padding": "0px", "margin": "0px", "cursor": "pointer"}) # pyright: ignore[reportUnknownMemberType]
         button.onclick.connect(self.action_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
         inner_container.append(button, key="btn" + key) # pyright: ignore[reportUnknownMemberType]
         container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
         self._actions[key] = button
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
+
+    def add_label_setting(self, title: str, key: str, value: str) -> None:
+        """Add a caption with a label
+
+        Args:
+            title (str): Title of action
+            key (str): Key of setting, must be unique in this dialog
+            value (str): Value of setting
+        """
+        logger.info(f"Adding label setting with title {title}, key {key}, value {value}")
+        field: Label = Label(value)
+        self._inputs[key] = field
+        label = Label(title)
+        label.css_margin = "0px 5px"
+        label.style["min-width"] = "30%"
+        container = HBox()
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+
+        inner_container = HBox()
+        inner_container.style["min-width"] = "40%"
+        inner_container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        inner_container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
+
+        container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
+
+    def add_checkbox_setting(self, title: str, key: str, checked: bool) -> None:
+        """Add a caption with a checkbox
+
+        Args:
+            title (str): Title of action
+            key (str): Key of setting, must be unique in this dialog
+            checked (bool): If the checkbox is checked
+        """
+        logger.info(f"Adding checkbox setting with title {title}, key {key}, checked {checked}")
+        field: CheckBox = CheckBox()
+        field.set_value(checked) # pyright: ignore[reportUnknownMemberType]
+        self._inputs[key] = field
+        label = Label(title)
+        label.css_margin = "0px 5px"
+        label.style["min-width"] = "30%"
+        container = HBox()
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+        #checkbox_label = Label("Yes" if checked else "No")
+        #checkbox_label.css_margin = "0px 5px"
+        checkbox_container = HBox()
+        checkbox_container.append(field, key=key) # pyright: ignore[reportUnknownMemberType]
+        #checkbox_container.append(checkbox_label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+
+        inner_container = HBox()
+        inner_container.style["min-width"] = "40%"
+        inner_container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        inner_container.append(checkbox_container, key="checkbox" + key) # pyright: ignore[reportUnknownMemberType]
+
+        container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
     def add_header(self, title: str) -> None:
@@ -244,7 +310,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         """
         label = Label(title)
         # Increase size of label and make it bold faced
-        label.style.update({"font-size": "18px", "font-weight": "bold", "margin": "10px 0px"}) # pyright: ignore[reportUnknownMemberType]
+        label.style.update({"font-size": "14px", "font-weight": "bold", "margin": "10px 0px"}) # pyright: ignore[reportUnknownMemberType]
         label.add_class("DialogSectionHeader") # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(label) # pyright: ignore[reportUnknownMemberType]
 
@@ -331,15 +397,11 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         for key, button in self._actions.items(): # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
             if button == emitter:
                 found = True
-                self.user_action(str(key)) # pyright: ignore[reportUnknownArgumentType]
+                if self._parent is not None:
+                    self._parent.user_action(str(key))
                 break
         if not found:
             logger.error(f"No matching action found for emitter {emitter}")
-
-    def user_action(self, key: str):
-        """Callback for when the user clicks an action button. The key of the action is passed as an argument.
-        Typically this would be overridden by subclasses to perform the appropriate action for each key."""
-        logger.info(f"User pressed action {key}")
 
     def show(self, base_app_instance: App):
         self._base_app_instance = base_app_instance
