@@ -16,6 +16,9 @@ class SettingType(Enum):
     SHELF_ADDRESS = "shelf_address"
     # Bambu API key for accessing the Bambu Cloud API
     BAMBU_API_KEY = "bambu_api_key"
+    # Bambu credentials for accessing the Bambu Cloud API, if the user wants to save them
+    BAMBU_USER_EMAIL = "bambu_user_email"
+    BAMBU_USER_PASSWORD = "bambu_user_password"
     # User signature for storing in the filament tags
     USER_SIGNATURE = "user_signature"
 

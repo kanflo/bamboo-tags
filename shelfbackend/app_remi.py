@@ -12,12 +12,12 @@ import json
 import remiapp.widgets as remiwidgets
 from remiapp.slotui import SlotUI
 from remiapp.tagdialog import TagDialog
-from remiapp.settingsdialog import SettingsDialog
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
 from client import ShelfClient
+from settings import SettingType
 
 SLOT_COUNT = 4
 
@@ -114,8 +114,14 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CLOSE, width="500px")
         self.settings_dialog = SimpleSettings(self._client, parent=self, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
         #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CANCEL_OK, width="500px")
-        self.settings_dialog.add_header("Printer Settings")
+
+        shelf_address: str = self._client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
+        self.settings_dialog.add_header("Shelf Settings")
         self.settings_dialog.add_dotted_line()
+
+        self.settings_dialog.add_action_setting("Address", "shelf_address", shelf_address)
+
+
         self.settings_dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
         self.settings_dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
         self.settings_dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")

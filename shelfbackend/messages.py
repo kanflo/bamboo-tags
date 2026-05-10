@@ -322,8 +322,8 @@ class GetShelfAddressResponse(Message):
     def rest_api_address(self) -> str:
         return self._rest_api_address
 
-class GetSettings(Message):
-    """Message for querying the current settings."""
+class GetSetting(Message):
+    """Message for querying a setting."""
     def __init__(self, setting: SettingType):
         super().__init__()
         self._setting = setting
@@ -337,10 +337,60 @@ class GetSettings(Message):
     def value(self) -> str|None:
         return self._value
 
-    @value.setter
-    def value(self, value: str|None):
+class GetSettingResponse(Message):
+    """Message for responding to GetSetting with the value of the requested setting."""
+    def __init__(self, setting: SettingType, value: str|None = None, error_message: str|None = None):
+        super().__init__()
+        self._setting = setting
+        self._value: str|None = value
+        self._error_message: str|None = error_message
+
+    @property
+    def setting(self) -> SettingType:
+        return self._setting
+
+    @property
+    def value(self) -> str|None:
+        return self._value
+
+    @property
+    def error_message(self) -> str|None:
+        return self._error_message
+
+class UpdateSetting(Message):
+    """Message for updating a setting."""
+    def __init__(self, setting: SettingType, value: str):
+        super().__init__()
+        self._setting = setting
         self._value = value
 
+    @property
+    def setting(self) -> SettingType:
+        return self._setting
+
+    @property
+    def value(self) -> str:
+        return self._value
+
+class UpdateSettingResponse(Message):
+    """Message for responding to UpdateSetting with the result of the update."""
+    def __init__(self, setting: SettingType, success: bool, error_message: str|None = None):
+        super().__init__()
+        self._setting = setting
+        self._success = success
+        self._error_message = error_message
+
+    @property
+    def setting(self) -> SettingType:
+        return self._setting
+
+    @property
+    def success(self) -> bool:
+        return self._success
+
+    @property
+    def error_message(self) -> str|None:
+        return self._error_message
 
 
 """Messages used for testing below"""

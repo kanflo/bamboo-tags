@@ -247,6 +247,26 @@ class FilamentBackend:
                 sys.exit()
             else:
                 sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
+        elif isinstance(msg, messages.GetSetting):
+            logger.info(f"Received get setting request: {msg.setting}")
+            setting_value: str|None = self.settings.get(msg.setting)
+            if setting_value is not None:
+                sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, setting_value)))
+            else:
+                logger.error(f"🔴 Setting {msg.setting} not found")
+                sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, None, "Setting not found")))
+        elif isinstance(msg, messages.UpdateSetting):
+            logger.info(f"Received update setting request: {msg.setting} = {msg.value}")
+            try:
+                setting_type = SettingType(msg.setting)
+                self.settings.set(setting_type, msg.value)
+                self.settings.save()
+                if setting_type == SettingType.SHELF_ADDRESS:
+                    self.reader = ReaderAPI(msg.value)
+                sock.sendall(pickle.dumps(messages.UpdateSettingResponse(msg.setting, True)))
+            except ValueError:
+                logger.error(f"🔴 Received invalid setting key: {msg.setting}")
+                sock.sendall(pickle.dumps(messages.UpdateSettingResponse(msg.setting, False, "Invalid setting key")))
         else:
             logger.error(f"🔴 Received unknown message: {msg}")
             sock.sendall(pickle.dumps(messages.BackendResponse("Unknown message type")))

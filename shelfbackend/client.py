@@ -8,6 +8,7 @@ import logging
 import messages
 from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
 from datatypes.shelf import FilamentShelf
+from settings import SettingType
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +129,22 @@ class ShelfClient:
         logger.warning("Did not receive ShelfState response from server")
         return None
 
+    def update_setting(self, key: SettingType, value: str) -> bool:
+        """Update a setting on the server."""
+        response = self._exchange(messages.UpdateSetting(key, value))
+        if isinstance(response, messages.UpdateSettingResponse):
+            return response.success
+        logger.warning(f"Did not receive UpdateSettingResponse for key '{key}' from server")
+        # TODO: Return error message from response?
+        return False
+
+    def get_setting(self, key: SettingType) -> str|None:
+        """Request a setting value from the server."""
+        response = self._exchange(messages.GetSetting(key))
+        if isinstance(response, messages.GetSettingResponse):
+            return response.value
+        logger.warning(f"Did not receive GetSettingResponse for key '{key}' from server")
+        return None
 
 def main():
     c = ShelfClient(client_name="TestClient")
