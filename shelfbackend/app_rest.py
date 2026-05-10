@@ -1,10 +1,8 @@
 import argparse
 import threading
-import socket
 import logging
 import time
 
-import requests
 from flask import Flask, request
 
 from client import ShelfClient
@@ -37,16 +35,24 @@ def send_shelf_init():
     if not response:
         logger.error("Failed to get shelf address from backend")
         return
-    if isinstance(response, messages.GetShelfAddressResponse):
-        shelf_address = response.shelf_address
-        rest_api_address = response.rest_api_address
-        logger.info(f"Got shelf address from backend: {shelf_address}")
+
+    if not isinstance(response, messages.GetShelfAddressResponse):
+        logger.error("Invalid response type from backend, expected GetShelfAddressResponse")
+        return
+
+    if response.shelf_address is None:
+        logger.error("Shelf address is not set in backend, cannot initialize tag reader")
+        return
+
+    shelf_address = response.shelf_address
+    rest_api_address = response.rest_api_address
+    logger.info(f"Got shelf address from backend: {shelf_address}")
 
     api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address, rest_api_address)
     if api.init_reader():
         logger.info("Successfully initialized tag reader")
     else:
-        logger.error(f"Failed to initialize tag reader")
+        logger.error("Failed to initialize tag reader")
 
 
 def heartbeat_check_thread():

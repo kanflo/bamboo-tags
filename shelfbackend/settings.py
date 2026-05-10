@@ -1,0 +1,70 @@
+"""A module for handling setting"""
+
+from enum import Enum
+import json
+import logging
+import pathlib
+
+# Store settings in a JSON file in the user's home directory
+SETTINGS_FILE = pathlib.Path.home() / ".shelfbackend_settings.json"
+
+logger = logging.getLogger(__name__)
+
+# Enums for the various setting types
+class SettingType(Enum):
+    # IP address of the ESP32
+    SHELF_ADDRESS = "shelf_address"
+    # Bambu API key for accessing the Bambu Cloud API
+    BAMBU_API_KEY = "bambu_api_key"
+    # User signature for storing in the filament tags
+    USER_SIGNATURE = "user_signature"
+
+
+class BackendSettings:
+    """Class for handling settings in the backend."""
+    def __init__(self):
+        self._settings: dict[SettingType, str] = {}
+
+    def set(self, key: SettingType, value: str):
+        """Set a setting value.
+
+        Args:
+            key (SettingType): The key of the setting.
+            value (str): The value of the setting.
+        """
+        self._settings[key] = value
+
+    def get(self, key: SettingType) -> str|None:
+        """Get a setting value.
+
+        Args:
+            key (SettingType): The key of the setting.
+
+        Returns:
+            str|None: The value of the setting, None if the setting is not set.
+        """
+        return self._settings.get(key, None)
+
+    def load(self):
+        """Load settings from a file or database."""
+        settings: dict[SettingType, str] = {}
+        self._settings = {}
+
+        try:
+            with open(SETTINGS_FILE, "r") as f:
+                settings = json.load(f)
+        except FileNotFoundError:
+            logger.info("Settings file not found, creating new empty one.")
+            self.save()
+        else:
+            for key, value in settings.items():
+                try:
+                    setting_type = SettingType(key)
+                    self._settings[setting_type] = value
+                except ValueError:
+                    logger.warning(f"Discarded unknown setting type: {key}")
+
+    def save(self):
+        """Save settings to a file or database."""
+        with open(SETTINGS_FILE, "w") as f:
+            json.dump(self._settings, f, indent=4)

@@ -7,7 +7,7 @@ import time
 import requests
 
 from remi.gui import *
-from remi import gui
+from remi import App, gui # pyright: ignore[reportUnknownVariableType]
 
 import remiapp.widgets as remiwidgets
 from client import ShelfClient
@@ -112,8 +112,8 @@ class TagDialog(gui.GenericDialog):
         self.save_button.onclick.connect(self.confirm_dialog) # pyright: ignore[reportUnknownMemberType]
         self.cancel_button.onclick.connect(self.cancel_dialog) # pyright: ignore[reportUnknownMemberType]
 
-        self._base_app_instance = None
-        self._old_root_widget = None
+        self._base_app_instance: App | None = None
+        self._old_root_widget: gui.Widget | None = None
 
     def add_field_with_label(self, key: str, label_description: str, widget: Widget):
         """
@@ -246,10 +246,10 @@ class TagDialog(gui.GenericDialog):
         self.hide()
         return ()
 
-    def show(self, base_app_instance):
+    def show(self, base_app_instance: App):
         self._base_app_instance = base_app_instance
-        self._old_root_widget = self._base_app_instance.root
-        self._base_app_instance.set_root_widget(self)
+        self._old_root_widget = self._base_app_instance.root # pyright: ignore[reportUnknownMemberType]
+        self._base_app_instance.set_root_widget(self) # pyright: ignore[reportUnknownMemberType]
 
     def hide(self):
-        self._base_app_instance.set_root_widget(self._old_root_widget)
+        self._base_app_instance.set_root_widget(self._old_root_widget) # pyright: ignore[reportUnknownMemberType, reportOptionalMemberAccess]

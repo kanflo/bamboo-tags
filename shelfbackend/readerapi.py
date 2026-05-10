@@ -9,19 +9,22 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-
+DEFAULT_PORT = 8000
 class ReaderAPI:
     """A class for the ESP32 tag reader API. This is used to read tags from the ESP32 tag reader and to write tags to it."""
 
-    def __init__(self, reader_address: str, local_server_address: str):
+    def __init__(self, reader_address: str, rest_api_address: str|None = None):
         """Initialize the API class
 
         Args:
-            reader_address (str): Address of reader, IP address or host name eg. "bambootags.local:8000"
-            local_server_address (str): Local IP address and port of the backend REST API, eg. "192.0.2.1:8080
+            reader_address (str): Address of reader, IP address or host name eg. "bambootags.local:8000".
+                                  If no port is specified, default port 8000 will be used.
+            rest_api_address (str): Local IP address and port of the backend REST API, eg. "192.0.2.1:8080
         """
+        if ":" not in reader_address:
+            reader_address = f"{reader_address}:{DEFAULT_PORT}"
         self.reader_address = reader_address
-        self.local_server_address = local_server_address
+        self.rest_api_address = rest_api_address
         self.session = requests.Session()
 
     def ping(self) -> bool:
@@ -36,9 +39,12 @@ class ReaderAPI:
 
     def init_reader(self) -> bool:
         """Initializes the ESP32 tag reader. Returns True if successful, False otherwise."""
+        if self.rest_api_address is None:
+            logging.error("Local server address is not set. Cannot initialize tag reader.")
+            return False
         try:
-            server_address: str = self.local_server_address if ":" not in self.local_server_address else self.local_server_address.split(":")[0]
-            server_port = self.local_server_address.split(":")[1] if ":" in self.local_server_address else "8000"
+            server_address: str = self.rest_api_address if ":" not in self.rest_api_address else self.rest_api_address.split(":")[0]
+            server_port = self.rest_api_address.split(":")[1] if ":" in self.rest_api_address else "8000"
             response = self.session.get(f"http://{self.reader_address}/init?server={server_address}&port={server_port}", timeout=5)
             response.raise_for_status()
             return True

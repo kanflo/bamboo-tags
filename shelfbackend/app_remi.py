@@ -112,21 +112,28 @@ class FilamentShelfApp(App, SimpleSettingsParent):
     def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
         """Settings button was pressed. Present settings dialog"""
         #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CLOSE, width="500px")
-        self.dialog = SimpleSettings(self._client, parent=self, title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
+        self.settings_dialog = SimpleSettings(self._client, parent=self, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
         #self.dialog = SimpleSettings(self._client, title="Settings", button_mode=ButtonMode.CANCEL_OK, width="500px")
-        self.dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
-        self.dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
-        self.dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")
-        self.dialog.add_dropdown_setting("Print Quality", "print_quality", ["Low", "Medium", "High"], selected_index=1)
-        self.dialog.show(self)
+        self.settings_dialog.add_header("Printer Settings")
+        self.settings_dialog.add_dotted_line()
+        self.settings_dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
+        self.settings_dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
+        self.settings_dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")
+        self.settings_dialog.add_dropdown_setting("Print Quality", "print_quality", ["Low", "Medium", "High"], selected_index=1)
+        self.settings_dialog.show(self)
 
-    def settings_closed(self, dialog: SimpleSettings, was_cancelled: bool):
+    def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
-        logger.info(f"Settings dialog closed: {dialog}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
+        logger.info(f"Settings dialog closed: {dialog_key}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
         #printer_name = dialog.get_string_setting("printer_name")
         #if printer_name:
         #    logger.info(f"Updating printer name to {printer_name}")
         #    self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess]
+        printer_name = self.settings_dialog.get_input_value("printer_name")
+        your_name = self.settings_dialog.get_input_value("your_name")
+        printer_ip = self.settings_dialog.get_input_value("printer_ip")
+        print_quality = self.settings_dialog.get_input_value("print_quality")
+        logger.info(f"Got settings: printer_name={printer_name}, your_name={your_name}, printer_ip={printer_ip}, print_quality={print_quality}")
 
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         """Filament edit button was pressed. Present tag editor dialog"""
@@ -135,8 +142,8 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         if not ui_slot.tag:
             logger.error(f"Internal error! Tag in slot {widget.slot_index+1} is none!")
             return
-        self.dialog = TagDialog(self._client, widget.slot_index, ui_slot.tag, width="500px")
-        self.dialog.show(self)
+        self.tag_dialog = TagDialog(self._client, widget.slot_index, ui_slot.tag, width="500px")
+        self.tag_dialog.show(self)
 
 
     def main(self):

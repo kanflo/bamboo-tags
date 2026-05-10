@@ -1,17 +1,13 @@
 from enum import Enum, auto
 import logging
-import sys
-from tkinter.tix import ComboBox
 from typing import Any
-
-from docutils.nodes import container
-
-from client import ShelfClient
 
 import remi
 import remiapp.widgets as remiwidgets
 from remi.gui import *
-from remi import start, App, gui # pyright: ignore[reportUnknownVariableType]
+from remi import App, gui # pyright: ignore[reportUnknownVariableType]
+
+from client import ShelfClient
 
 
 logger = logging.getLogger(__name__)
@@ -31,94 +27,125 @@ button_labels: dict[ButtonMode, tuple[str, str]] = {
 }
 
 class SimpleSettingsParent:
+    """An interface for the parent of a SimpleSettings dialog.
+    The parent can be notified when the dialog is closed, and whether it was cancelled or not."""
     def __init__(self, parent: Any | None = None):
         self._parent: Any | None = parent
 
-    def settings_closed(self, dialog: Any, was_cancelled: bool):
+    def settings_closed(self, dialog: Any, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
-        logger.info(f"Settings dialog closed: {dialog}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
-
+        del dialog
+        logger.warning(f"You should override this method, but your settings dialog {dialog_key} was closed. Cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
 
 class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
-    def __init__(self, client: ShelfClient, parent: SimpleSettingsParent, title: str, button_mode: ButtonMode, *args, **kwargs) -> None:
+    """A simple settings dialog with a title, a central container for settings and one
+    or two buttons at the bottom."""
+    def __init__(self, client: ShelfClient, parent: SimpleSettingsParent, dialog_key: str, title: str, button_mode: ButtonMode, *args, **kwargs) -> None: # pyright: ignore[reportMissingParameterType, reportUnknownParameterType]
         """Create a dialog
 
         Args:
+            client (ShelfClient): The backend client, which can be used for performing actions in the dialog.
+            parent (SimpleSettingsParent): The parent of this dialog, which will be notified when the dialog is closed.
+            dialog_key (str): A key to identify this dialog, which will be passed to the parent when the dialog is closed
             title (str): Title of dialog
-            button_mode (ButtonMode): Button mode
+            button_mode (ButtonMode): Button mode defines the number and type of buttons at the bottom of the dialog
+            kwargs: See Container.__init__()
         """
         self._client = client
         self._title: str = title
         self._button_mode: ButtonMode = button_mode
-        gui.GenericDialog.__init__(self, title=title, *args, **kwargs)
-        SimpleSettingsParent.__init__(self)
+        self._dialog_key: str = dialog_key
+        gui.GenericDialog.__init__(self, title=title, *args, **kwargs) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        SimpleSettingsParent.__init__(self, parent)
         #super().__init__(*args, **kwargs) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
         self.set_layout_orientation(Container.LAYOUT_VERTICAL) # pyright: ignore[reportUnknownMemberType]
         self.style.update({"display": "block", "overflow": "auto", "margin": "0px auto"}) # pyright: ignore[reportUnknownMemberType]
 
-        t = Label(self._title)
-        t.add_class("DialogTitle") # pyright: ignore[reportUnknownMemberType]
-        self.append(t, "title") # pyright: ignore[reportUnknownMemberType]
+        label = Label(self._title)
+        label.add_class("DialogTitle") # pyright: ignore[reportUnknownMemberType]
+        label.style.update({"font-size": "18px", "font-weight": "bold", "margin": "10px 0px"}) # pyright: ignore[reportUnknownMemberType]
 
-        self.inputs = {}
-        self.actions = {}
+        self.append(label, "title") # pyright: ignore[reportUnknownMemberType]
 
-        self.central_container = Container()
-        self.central_container.style.update({"display": "block", "overflow": "auto", "margin": "5px"}) # pyright: ignore[reportUnknownMemberType]
-        self.central_container.set_layout_orientation(Container.LAYOUT_VERTICAL) # pyright: ignore[reportUnknownMemberType]
+        self._inputs: dict[str, gui.Widget] = {}
+        self._actions: dict[str, Any] = {}
 
-        self.spinner_label: Label = Label("")
-        self.spinner_label.css_margin = "10px"  # Make the label align with the spinner
+        self._central_container = Container()
+        self._central_container.style.update({"display": "block", "overflow": "auto", "margin": "5px"}) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.set_layout_orientation(Container.LAYOUT_VERTICAL) # pyright: ignore[reportUnknownMemberType]
 
-        self.spinner = remiwidgets.Spinner(size=16)
+        self._spinner_label: Label = Label("")
+        self._spinner_label.css_margin = "10px"  # Make the label align with the spinner
 
-        self.left_button: Button | None = None
-        self.right_button: Button | None = None
+        self._spinner = remiwidgets.Spinner(size=16)
+
+        self._left_button: Button | None = None
+        self._right_button: Button | None = None
 
         if button_mode != ButtonMode.CLOSE:
             if button_mode == ButtonMode.CUSTOM_CLOSE:
-                self.left_button = Button(kwargs["custom_button_label"]) # pyright: ignore[reportUnknownArgumentType]
+                self._left_button = Button(kwargs["custom_button_label"]) # pyright: ignore[reportUnknownArgumentType]
             else:
-                self.left_button = Button(button_labels[button_mode][0])
-            self.left_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
-            self.left_button.css_margin = "3px"
+                self._left_button = Button(button_labels[button_mode][0])
+            self._left_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
+            self._left_button.css_margin = "3px"
 
-        self.right_button = Button(button_labels[button_mode][1])
-        self.right_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
-        self.right_button.css_margin = "3px"
+        self._right_button = Button(button_labels[button_mode][1])
+        self._right_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
+        self._right_button.css_margin = "3px"
 
         bottom_container = Container(height=35)
         bottom_container.css_display = "block"
         bottom_container.style["overflow"] = "visible"
         bottom_container.set_layout_orientation(Container.LAYOUT_HORIZONTAL) # pyright: ignore[reportUnknownMemberType]
 
-        bottom_container.append(self.spinner, "spinner") # pyright: ignore[reportUnknownMemberType]
-        bottom_container.append(self.spinner_label, "spinner_label") # pyright: ignore[reportUnknownMemberType]
-        bottom_container.append(self.right_button, "right_button") # pyright: ignore[reportUnknownMemberType]
-        if self.left_button is not None:
-            bottom_container.append(self.left_button, "left_button") # pyright: ignore[reportUnknownMemberType]
-        if self.left_button is not None:
-            self.left_button.style["float"] = "right"
-        self.right_button.style["float"] = "right"
+        bottom_container.append(self._spinner, "spinner") # pyright: ignore[reportUnknownMemberType]
+        bottom_container.append(self._spinner_label, "spinner_label") # pyright: ignore[reportUnknownMemberType]
+        bottom_container.append(self._right_button, "right_button") # pyright: ignore[reportUnknownMemberType]
+        if self._left_button is not None:
+            bottom_container.append(self._left_button, "left_button") # pyright: ignore[reportUnknownMemberType]
+        if self._left_button is not None:
+            self._left_button.style["float"] = "right"
+        self._right_button.style["float"] = "right"
 
-        self.append(self.central_container, "central_container") # pyright: ignore[reportUnknownMemberType]
+        self.append(self._central_container, "central_container") # pyright: ignore[reportUnknownMemberType]
         self.append(bottom_container, "buttons_container") # pyright: ignore[reportUnknownMemberType]
 
         if button_mode == ButtonMode.CLOSE:
-            self.right_button.onclick.connect(self.close_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
-            #self.right_button.onclick.connect(self.cancel_dialog) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+            self._right_button.onclick.connect(self.close_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
         elif button_mode == ButtonMode.CANCEL_OK:
-            assert self.left_button is not None
-            #self.left_button.onclick.connect(self.cancel_dialog) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
-            self.left_button.onclick.connect(self.cancel_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
-            self.right_button.onclick.connect(self.ok_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+            assert self._left_button is not None
+            self._left_button.onclick.connect(self.cancel_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
+            self._right_button.onclick.connect(self.ok_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
         elif button_mode == ButtonMode.CUSTOM_CLOSE:
-            assert self.left_button is not None
-            self.left_button.onclick.connect(self.custom_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
-            self.right_button.onclick.connect(self.close_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+            assert self._left_button is not None
+            self._left_button.onclick.connect(self.custom_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
+            self._right_button.onclick.connect(self.close_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
 
-        self._base_app_instance = None
-        self._old_root_widget = None
+        self._base_app_instance: App | None = None
+        self._old_root_widget: gui.Widget | None = None
+
+
+    def get_input_value(self, key: str) -> Any | None:
+        """Get the value of an input field by its key
+
+        Args:
+            key (str): The key of the input field
+
+        Returns:
+            Any | None: The value of the input field, or None if the key is not found or the widget type is not supported
+        """
+        widget = self._inputs.get(key)
+        if widget is None:
+            logger.error(f"No input found for key {key}")
+            return None
+        if isinstance(widget, TextInput) or isinstance(widget, Label):
+            return widget.get_text() # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        elif isinstance(widget, DropDown):
+            return widget.get_value() # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        else:
+            logger.error(f"Unsupported widget type for key {key}: {type(widget)}")
+            return None
 
     def add_string_setting(self, title: str, key: str, value: str, editable: bool = True) -> None:
         """Add a string setting
@@ -133,15 +160,15 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         field: TextInput = TextInput(single_line=True, width=200, height=20)
         field.set_text(value) # pyright: ignore[reportUnknownMemberType]
         field.set_enabled(editable) # pyright: ignore[reportUnknownMemberType]
-        self.inputs[key] = field
+        self._inputs[key] = field
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
         container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        container.append(label, key="lbl" + key)
-        container.append(self.inputs[key], key=key)
-        self.central_container.append(container, key=key)
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+        container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
     def add_dropdown_setting(self, title: str, key: str, values: list[str], selected_index: int) -> None:
         """Add a dropdown setting
@@ -157,23 +184,23 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         dropdown: DropDown = DropDown.new_from_list(values, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
         dropdown.select_by_value(values[selected_index]) # pyright: ignore[reportUnknownMemberType]
 
-        self.inputs[key] = dropdown
+        self._inputs[key] = dropdown
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
         container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        container.append(label, key="lbl" + key)
-        container.append(self.inputs[key], key=key)
-        self.central_container.append(container, key=key)
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+        container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
         container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        container.append(label, key="lbl" + key)
-        container.append(self.inputs[key], key=key)
-        self.central_container.append(container, key=key)
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+        container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
     def add_action_setting(self, title: str, key: str, value: str) -> None:
         """Add a caption with a button for starting an action
@@ -185,27 +212,47 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         """
         logger.info(f"Adding action setting with title {title}, key {key}, value {value}")
         field: Label = Label(value)
-        self.inputs[key] = field
+        self._inputs[key] = field
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
         container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        container.append(label, key="lbl" + key)
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
 
         inner_container = HBox()
         inner_container.style["min-width"] = "40%"
-        inner_container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"})
-        inner_container.append(self.inputs[key], key=key)
+        inner_container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        inner_container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
 
         button = Button("⚙️")
         button.set_size(30, 30) # pyright: ignore[reportUnknownMemberType]
         button.css_margin = "3px"
+        # Change style so only the gear icon is visible and there is no button background or border
+        button.style.update({"background": "none", "border": "none", "padding": "0px", "margin": "0px", "cursor": "pointer"}) # pyright: ignore[reportUnknownMemberType]
         button.onclick.connect(self.action_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
-        inner_container.append(button, key="btn" + key)
-        container.append(inner_container, key="inner" + key)
-        self.actions[key] = button
-        self.central_container.append(container, key=key)
+        inner_container.append(button, key="btn" + key) # pyright: ignore[reportUnknownMemberType]
+        container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
+        self._actions[key] = button
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
+
+    def add_header(self, title: str) -> None:
+        """Add a header to the central container
+
+        Args:
+            title (str): Title of header
+        """
+        label = Label(title)
+        # Increase size of label and make it bold faced
+        label.style.update({"font-size": "18px", "font-weight": "bold", "margin": "10px 0px"}) # pyright: ignore[reportUnknownMemberType]
+        label.add_class("DialogSectionHeader") # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(label) # pyright: ignore[reportUnknownMemberType]
+
+    def add_dotted_line(self):
+        """Add a dotted line separator to the central container"""
+        line = Label()
+        line.style.update({"border-bottom": "1px dotted #ccc", "margin": "10px 0px"}) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(line) # pyright: ignore[reportUnknownMemberType]
 
     def add_spinner(self, caption: str, hidden: bool = True):
         """Add a spinner at the bottom of the dialog
@@ -214,7 +261,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
             caption (str): Caption visible to the right of the spinner
             hidden (bool, optional): If the spinner should be visible at creation. Defaults to True.
         """
-        pass
+        logger.error("Not implemented yet")
 
     def start_spinner(self, caption: str):
         """Set spinner caption and start it.
@@ -222,13 +269,13 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         Args:
             caption (str): Caption visible to the right of the spinner
         """
-        self.spinner_label.set_text(caption) # pyright: ignore[reportUnknownMemberType]
-        self.spinner.start()
+        self._spinner_label.set_text(caption) # pyright: ignore[reportUnknownMemberType]
+        self._spinner.start()
 
     def stop_spinner(self):
         """Stop spinner and clear caption."""
-        self.spinner_label.set_text("") # pyright: ignore[reportUnknownMemberType]
-        self.spinner.stop()
+        self._spinner_label.set_text("") # pyright: ignore[reportUnknownMemberType]
+        self._spinner.stop()
 
     @decorate_set_on_listener("(self,emitter)")
     @decorate_event
@@ -236,7 +283,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         """Event generated by a click on the cancel button."""
         del emitter
         if self._parent is not None:
-            self._parent.settings_closed(self, was_cancelled=True) # pyright: ignore[reportUnknownMemberType]
+            self._parent.settings_closed(self, self._dialog_key, was_cancelled=True) # pyright: ignore[reportUnknownMemberType]
         self.hide()
 
     @decorate_set_on_listener("(self,emitter)")
@@ -245,7 +292,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         """Event generated by a click on the close button."""
         del emitter
         if self._parent is not None:
-            self._parent.settings_closed(self, was_cancelled=False) # pyright: ignore[reportUnknownMemberType]
+            self._parent.settings_closed(self, self._dialog_key, was_cancelled=False) # pyright: ignore[reportUnknownMemberType]
         self.hide()
 
     @decorate_set_on_listener("(self,emitter)")
@@ -254,7 +301,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         """Event generated by the click of the OK button."""
         del emitter
         if self._parent is not None:
-            self._parent.settings_closed(self, was_cancelled=False) # pyright: ignore[reportUnknownMemberType]
+            self._parent.settings_closed(self, self._dialog_key, was_cancelled=False) # pyright: ignore[reportUnknownMemberType]
         self.hide()
 
     @decorate_set_on_listener("(self,emitter)")
@@ -265,6 +312,14 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         logger.info(emitter) # pyright: ignore[reportUnknownParameterType]
         del emitter
         self.start_spinner("Performing custom action...")
+        # TODO: Call callback (duh!) and stop spinner when callback is done. For now we just stop it after 2 seconds to demonstrate the functionality.
+        import threading, time
+        def custom_action_thread():
+            time.sleep(2)
+            self.stop_spinner()
+        t = threading.Thread(target=custom_action_thread)
+        t.daemon = True
+        t.start()
 
     @decorate_set_on_listener("(self,emitter)")
     @decorate_event
@@ -273,7 +328,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         found: bool = False
         key: str = ""
         button: remi.gui.Button
-        for key, button in self.actions.items():
+        for key, button in self._actions.items(): # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
             if button == emitter:
                 found = True
                 self.user_action(str(key)) # pyright: ignore[reportUnknownArgumentType]
@@ -286,10 +341,10 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         Typically this would be overridden by subclasses to perform the appropriate action for each key."""
         logger.info(f"User pressed action {key}")
 
-    def show(self, base_app_instance):
+    def show(self, base_app_instance: App):
         self._base_app_instance = base_app_instance
-        self._old_root_widget = self._base_app_instance.root
-        self._base_app_instance.set_root_widget(self)
+        self._old_root_widget = self._base_app_instance.root # pyright: ignore[reportUnknownMemberType]
+        self._base_app_instance.set_root_widget(self) # pyright: ignore[reportUnknownMemberType]
 
     def hide(self):
-        self._base_app_instance.set_root_widget(self._old_root_widget)
+        self._base_app_instance.set_root_widget(self._old_root_widget) # pyright: ignore[reportUnknownMemberType, reportOptionalMemberAccess]

@@ -5,6 +5,7 @@ from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 from datatypes.client import Client
 
+from settings import SettingType
 
 class BambuCloudState(Enum):
     UNKNOWN = 1
@@ -308,18 +309,38 @@ class GetShelfAddress(Message):
 
 class GetShelfAddressResponse(Message):
     """Message for responding to GetShelfAddress with the address of the shelf."""
-    def __init__(self, shelf_address: str, rest_api_address: str):
+    def __init__(self, shelf_address: str|None, rest_api_address: str):
         super().__init__()
         self._shelf_address = shelf_address
         self._rest_api_address = rest_api_address
 
     @property
-    def shelf_address(self) -> str:
+    def shelf_address(self) -> str|None:
         return self._shelf_address
 
     @property
     def rest_api_address(self) -> str:
         return self._rest_api_address
+
+class GetSettings(Message):
+    """Message for querying the current settings."""
+    def __init__(self, setting: SettingType):
+        super().__init__()
+        self._setting = setting
+        self._value: str|None = None
+
+    @property
+    def setting(self) -> SettingType:
+        return self._setting
+
+    @property
+    def value(self) -> str|None:
+        return self._value
+
+    @value.setter
+    def value(self, value: str|None):
+        self._value = value
+
 
 
 """Messages used for testing below"""
