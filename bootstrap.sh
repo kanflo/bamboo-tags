@@ -14,6 +14,8 @@ sleep 0.5
 gnome-terminal --tab --title="Printer" -- bash -c "cd shelfbackend && ./launch_printer.sh ; exec bash" &
 sleep 0.5
 gnome-terminal --tab --title="ESP32" -- bash -c "pyserial-miniterm /dev/ttyUSB0 115200 ; exec bash" &
+sleep 0.5
+gnome-terminal --tab --title="git"
 code shelfbackend
 code esp32-tags
 google-chrome "http://127.0.0.1:8080/"
