@@ -250,6 +250,10 @@ class FilamentBackend:
         elif isinstance(msg, messages.GetSetting):
             logger.info(f"Received get setting request: {msg.setting}")
             setting_value: str|None = self.settings.get(msg.setting)
+            if self.settings.is_sensitive(msg.setting):
+                logger.warning(f"🔴 Received get request for sensitive setting {msg.setting}, ignoring")
+                sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, None, "Setting too sensitive")))
+                return
             if setting_value is not None:
                 sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, setting_value)))
             else:

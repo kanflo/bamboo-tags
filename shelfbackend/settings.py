@@ -10,17 +10,28 @@ SETTINGS_FILE = pathlib.Path.home() / ".shelfbackend_settings.json"
 
 logger = logging.getLogger(__name__)
 
-# Enums for the various setting types
+# Enums for the various setting types. Keys with leading underscore are considered
+# sensitive and should not be logged or sent using the GetSettings message.
 class SettingType(Enum):
     # IP address of the ESP32
     SHELF_ADDRESS = "shelf_address"
     # Bambu API key for accessing the Bambu Cloud API
     BAMBU_API_KEY = "bambu_api_key"
     # Bambu credentials for accessing the Bambu Cloud API, if the user wants to save them
-    BAMBU_USER_EMAIL = "bambu_user_email"
-    BAMBU_USER_PASSWORD = "bambu_user_password"
+    BAMBU_USER_EMAIL = "_bambu_user_email"
+    BAMBU_USER_PASSWORD = "_bambu_user_password"
     # User signature for storing in the filament tags
     USER_SIGNATURE = "user_signature"
+    # For connecting to your local Bambu printer.
+    PRINTER_LOCAL_MQTT = "_printer_local_mqtt"
+    PRINTER_DEVICE_TYPE = "_printer_device_type"
+    PRINTER_SERIAL = "_printer_serial"
+    PRINTER_HOST = "_printer_host"
+    PRINTER_USERNAME = "_printer_username"
+    PRINTER_ACCESS_CODE = "_printer_access_code"
+
+
+
 
 
 class BackendSettings:
@@ -47,6 +58,16 @@ class BackendSettings:
             str|None: The value of the setting, None if the setting is not set.
         """
         return self._settings.get(key, None)
+
+    def is_sensitive(self, key: SettingType) -> bool:
+        """Check if a setting is sensitive.
+
+        Args:
+            key (SettingType): The key of the setting.
+        Returns:
+            bool: True if the setting is sensitive, False otherwise.
+        """
+        return str(key)[0] == "_"
 
     def load(self):
         """Load settings from a file or database."""

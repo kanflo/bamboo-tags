@@ -19,11 +19,14 @@ class ButtonMode(Enum):
     CLOSE = auto()
     # Custom button to the left, Close to the right
     CUSTOM_CLOSE = 3
+    # Close button to the left, Custom to the right
+    CLOSE_CUSTOM = 3
 
 button_labels: dict[ButtonMode, tuple[str, str]] = {
     ButtonMode.CANCEL_OK: ("Cancel", "OK"),
     ButtonMode.CLOSE: ("", "Close"),
     ButtonMode.CUSTOM_CLOSE: ("", "Close"),
+    ButtonMode.CLOSE_CUSTOM: ("Close", ""),
 }
 
 class SimpleSettingsParent:
@@ -95,7 +98,10 @@ class SimpleSettings(gui.GenericDialog):
             self._left_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
             self._left_button.css_margin = "3px"
 
-        self._right_button = Button(button_labels[button_mode][1])
+        if button_mode == ButtonMode.CLOSE_CUSTOM:
+            self._right_button = Button(kwargs["custom_button_label"]) # pyright: ignore[reportUnknownArgumentType]
+        else:
+            self._right_button = Button(button_labels[button_mode][1])
         self._right_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
         self._right_button.css_margin = "3px"
 
@@ -126,6 +132,12 @@ class SimpleSettings(gui.GenericDialog):
             assert self._left_button is not None
             self._left_button.onclick.connect(self.custom_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
             self._right_button.onclick.connect(self.close_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+        elif button_mode == ButtonMode.CLOSE_CUSTOM:
+            assert self._right_button is not None
+            self._left_button.onclick.connect(self.close_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportOptionalMemberAccess, reportUnknownMemberType]
+            self._right_button.onclick.connect(self.custom_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberAccess, reportUnknownMemberType]
+        else:
+            logger.error(f"Unsupported button mode {button_mode}")
 
         self._base_app_instance: App | None = None
         self._old_root_widget: gui.Widget | None = None
@@ -152,6 +164,16 @@ class SimpleSettings(gui.GenericDialog):
             logger.error(f"Unsupported widget type for key {key}: {type(widget)}")
             return None
 
+    def add_input(self, key: str, widget: gui.Widget) -> None:
+        """Add input widget with a key.
+
+        Args:
+            key (str): Key of setting, must be unique in this dialog
+            widget (gui.Widget): The widget to add as input field
+        """
+        assert key not in self._inputs, f"Input with key {key} already exists"
+        self._inputs[key] = widget
+
     def add_string_setting(self, title: str, key: str, value: str, editable: bool = True) -> None:
         """Add a string setting
 
@@ -165,7 +187,7 @@ class SimpleSettings(gui.GenericDialog):
         field: TextInput = TextInput(single_line=True, width=200, height=20)
         field.set_text(value) # pyright: ignore[reportUnknownMemberType]
         field.set_enabled(editable) # pyright: ignore[reportUnknownMemberType]
-        self._inputs[key] = field
+        self.add_input(key, field)
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
@@ -218,7 +240,7 @@ class SimpleSettings(gui.GenericDialog):
         """
         logger.info(f"Adding action setting with title {title}, key {key}, value {value}")
         field: Label = Label(value)
-        self._inputs[key] = field
+        self.add_input(key, field)
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
@@ -254,7 +276,7 @@ class SimpleSettings(gui.GenericDialog):
         """
         logger.info(f"Adding label setting with title {title}, key {key}, value {value}")
         field: Label = Label(value)
-        self._inputs[key] = field
+        self.add_input(key, field)
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"
@@ -270,6 +292,7 @@ class SimpleSettings(gui.GenericDialog):
         container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
+
     def add_checkbox_setting(self, title: str, key: str, checked: bool) -> None:
         """Add a caption with a checkbox
 
@@ -281,7 +304,7 @@ class SimpleSettings(gui.GenericDialog):
         logger.info(f"Adding checkbox setting with title {title}, key {key}, checked {checked}")
         field: CheckBox = CheckBox()
         field.set_value(checked) # pyright: ignore[reportUnknownMemberType]
-        self._inputs[key] = field
+        self.add_input(key, field)
         label = Label(title)
         label.css_margin = "0px 5px"
         label.style["min-width"] = "30%"

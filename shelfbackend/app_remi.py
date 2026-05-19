@@ -150,12 +150,22 @@ class FilamentShelfApp(App, SimpleSettingsParent):
                 logger.info("User wants to change firmware version. This is not implemented yet.")
             case "shelf_address":
                 logger.info("User wants to change shelf address. This is not implemented yet.")
+                self.handle_shelf_address_settings()
             case "printer_settings":
                 logger.info("User wants to change printer settings. This is not implemented yet.")
             case "cloud_status":
                 logger.info("User wants to change cloud status. This is not implemented yet.")
             case _:
                 logger.warning(f"No action defined for key {key}")
+
+
+    def handle_shelf_address_settings(self):
+        """Handle the shelf address settings action. Present a dialog to change the shelf address."""
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_address", title="Change Shelf Address", button_mode=ButtonMode.CANCEL_OK, width="400px")
+        current_address = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
+        self.second_settings_dialog.add_string_setting("Shelf Address", "shelf_address", current_address, editable=True)
+        self.second_settings_dialog.show(self)
+
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
@@ -164,11 +174,20 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         #if printer_name:
         #    logger.info(f"Updating printer name to {printer_name}")
         #    self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess]
-        printer_name = self.settings_dialog.get_input_value("printer_name")
-        your_name = self.settings_dialog.get_input_value("your_name")
-        printer_ip = self.settings_dialog.get_input_value("printer_ip")
-        print_quality = self.settings_dialog.get_input_value("print_quality")
-        logger.info(f"Got settings: printer_name={printer_name}, your_name={your_name}, printer_ip={printer_ip}, print_quality={print_quality}")
+        if was_cancelled:
+            logger.info("User cancelled the settings dialog, no changes will be made.")
+            return
+        if dialog_key == "settings":
+            assert self.settings_dialog
+            printer_name = self.settings_dialog.get_input_value("printer_name")
+            your_name = self.settings_dialog.get_input_value("your_name")
+            printer_ip = self.settings_dialog.get_input_value("printer_ip")
+            print_quality = self.settings_dialog.get_input_value("print_quality")
+            logger.info(f"Got settings: printer_name={printer_name}, your_name={your_name}, printer_ip={printer_ip}, print_quality={print_quality}")
+        elif dialog_key == "shelf_address":
+            assert self.second_settings_dialog
+            shelf_address = self.second_settings_dialog.get_input_value("shelf_address")
+            logger.info(f"Got shelf address: {shelf_address}")
 
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         """Filament edit button was pressed. Present tag editor dialog"""
