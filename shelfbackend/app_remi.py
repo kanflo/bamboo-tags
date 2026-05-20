@@ -13,6 +13,7 @@ import remiapp.widgets as remiwidgets
 from remiapp.slotui import SlotUI
 from remiapp.tagdialog import TagDialog
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
+from remiapp.settingsdialog import SettingsDialog
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
@@ -44,8 +45,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         # This is the client used for receiving push messages from the backend
         self.push_client = ShelfClient(client_name="REMI Push")
 
-        self.settings_dialog: SimpleSettings|None = None
-        self.second_settings_dialog: SimpleSettings|None = None
+        self.settings_dialog: SettingsDialog|None = None
 
         self.connect_clients()
         self.update()
@@ -114,80 +114,25 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
     def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
         """Settings button was pressed. Present settings dialog"""
-        #self.dialog = SimpleSettings(self.client, title="Settings", button_mode=ButtonMode.CLOSE, width="500px")
-        self.settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM_CLOSE, width="500px", custom_button_label="Fupp!")
-        #self.dialog = SimpleSettings(self.client, title="Settings", button_mode=ButtonMode.CANCEL_OK, width="500px")
-
-        shelf_address: str = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
-        self.settings_dialog.add_header("Shelf Settings")
-        self.settings_dialog.add_action_setting("Address", "shelf_address", shelf_address)
-        # TODO: Parse from shelf_address or query from shelf
-        self.settings_dialog.add_action_setting("Shelf Name", "shelf_name", "bambootags")
-        self.settings_dialog.add_label_setting("Last Seen", "last_seen", "Just now")
-        self.settings_dialog.add_action_setting("Firmware Version", "firmware_version", "1.0.0 (Update available)")
-
-        self.settings_dialog.add_dotted_line()
-        self.settings_dialog.add_header("Printer")
-        self.settings_dialog.add_action_setting("Printer Settings", "printer_settings", "Connected")
-        self.settings_dialog.add_dotted_line()
-        self.settings_dialog.add_header("Bambu Cloud")
-        self.settings_dialog.add_action_setting("Status", "cloud_status", "Connected")
-
-        self.settings_dialog.add_dotted_line()
-        self.settings_dialog.add_checkbox_setting("Enable AMS", "enable_ams", True)
-
-        #self.settings_dialog.add_string_setting("Printer Name", "printer_name", "Bambulab P1S", editable=True)
-        #self.settings_dialog.add_string_setting("Your Name", "your_name", "Johan", editable=False)
-        #self.settings_dialog.add_action_setting("Printer IP", "printer_ip", "192.168.1.100")
-        #self.settings_dialog.add_dropdown_setting("Print Quality", "print_quality", ["Low", "Medium", "High"], selected_index=1)
+        self.settings_dialog = SettingsDialog(self, self.client, parent=self)
         self.settings_dialog.show(self)
 
     def user_action(self, key: str):
-        match key:
-            case "shelf_name":
-                logger.info("User wants to change shelf name. This is not implemented yet.")
-            case "firmware_version":
-                logger.info("User wants to change firmware version. This is not implemented yet.")
-            case "shelf_address":
-                logger.info("User wants to change shelf address. This is not implemented yet.")
-                self.handle_shelf_address_settings()
-            case "printer_settings":
-                logger.info("User wants to change printer settings. This is not implemented yet.")
-            case "cloud_status":
-                logger.info("User wants to change cloud status. This is not implemented yet.")
-            case _:
-                logger.warning(f"No action defined for key {key}")
-
-
-    def handle_shelf_address_settings(self):
-        """Handle the shelf address settings action. Present a dialog to change the shelf address."""
-        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_address", title="Change Shelf Address", button_mode=ButtonMode.CANCEL_OK, width="400px")
-        current_address = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
-        self.second_settings_dialog.add_string_setting("Shelf Address", "shelf_address", current_address, editable=True)
-        self.second_settings_dialog.show(self)
+        logger.warning(f"No action defined for key {key}")
 
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
         logger.info(f"Settings dialog closed: {dialog_key}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
-        #printer_name = dialog.get_string_setting("printer_name")
-        #if printer_name:
-        #    logger.info(f"Updating printer name to {printer_name}")
-        #    self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess]
         if was_cancelled:
             logger.info("User cancelled the settings dialog, no changes will be made.")
             return
-        if dialog_key == "settings":
+        elif dialog_key == "settings":
             assert self.settings_dialog
-            printer_name = self.settings_dialog.get_input_value("printer_name")
-            your_name = self.settings_dialog.get_input_value("your_name")
-            printer_ip = self.settings_dialog.get_input_value("printer_ip")
-            print_quality = self.settings_dialog.get_input_value("print_quality")
-            logger.info(f"Got settings: printer_name={printer_name}, your_name={your_name}, printer_ip={printer_ip}, print_quality={print_quality}")
-        elif dialog_key == "shelf_address":
-            assert self.second_settings_dialog
-            shelf_address = self.second_settings_dialog.get_input_value("shelf_address")
+            shelf_address = self.settings_dialog.get_input_value("shelf_address")
             logger.info(f"Got shelf address: {shelf_address}")
+        else:
+            logger.error(f"Settings dialog closed with key {dialog_key}, but no handling is implemented for this key.")
 
     def on_edit_button_pressed(self, widget: remiwidgets.IconButton):
         """Filament edit button was pressed. Present tag editor dialog"""
