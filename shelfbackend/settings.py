@@ -69,6 +69,20 @@ class BackendSettings:
         """
         return str(key)[0] == "_"
 
+    def defaults(self):
+        """Set default values for settings if they are not already set."""
+        self.set(SettingType.SHELF_ADDRESS, "bambootags.local")
+        self.set(SettingType.BAMBU_API_KEY, "")
+        self.set(SettingType.BAMBU_USER_EMAIL, "")
+        self.set(SettingType.BAMBU_USER_PASSWORD, "")
+        self.set(SettingType.USER_SIGNATURE, "Bamboo User")
+        self.set(SettingType.PRINTER_LOCAL_MQTT, "False")
+        self.set(SettingType.PRINTER_DEVICE_TYPE, "")
+        self.set(SettingType.PRINTER_SERIAL, "")
+        self.set(SettingType.PRINTER_HOST, "")
+        self.set(SettingType.PRINTER_USERNAME, "")
+        self.set(SettingType.PRINTER_ACCESS_CODE, "")
+
     def load(self):
         """Load settings from a file or database."""
         settings: dict[SettingType, str] = {}
@@ -79,6 +93,11 @@ class BackendSettings:
                 settings = json.load(f)
         except FileNotFoundError:
             logger.info("Settings file not found, creating new empty one.")
+            self.defaults()
+            self.save()
+        except json.JSONDecodeError:
+            logger.warning("Settings file is corrupted, using empty settings.")
+            self.defaults()
             self.save()
         else:
             for key, value in settings.items():
@@ -90,5 +109,8 @@ class BackendSettings:
 
     def save(self):
         """Save settings to a file or database."""
+        settings: dict[str, str] = {}
+        for key, value in self._settings.items():
+            settings[key.value] = value
         with open(SETTINGS_FILE, "w") as f:
-            json.dump(self._settings, f, indent=4)
+            json.dump(settings, f, indent=4)

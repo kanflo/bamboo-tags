@@ -1,24 +1,22 @@
 """The dialog for editing settings"""
 
-
 import logging
 import time
 
-import requests
-
 from remi.gui import *
-from remi import App, gui
+from remi import App
 import remi
 
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 
-import remiapp.widgets as remiwidgets
 from client import ShelfClient
 from settings import SettingType
-from datatypes.tag import Tag as NFCTag  # Remi has a `Tag` class
 import messages
+import readerapi
 
 logger = logging.getLogger(__name__)
+
+SECOND_DIALOG_WIDTH = "500px"
 
 class SettingsDialog(SimpleSettings, SimpleSettingsParent):
     """A dialog for editing tags"""
@@ -34,8 +32,6 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.app = app
         self.my_parent: SimpleSettingsParent = parent
         self.second_settings_dialog: SimpleSettings|None = None
-
-        logger.info("⚪⚪⚪⚪⚪⚪⚪ SettingsDialog constructor")
 
         #super(SimpleSettings, self).__init__(client=client, parent=parent, dialog_key="settings", title="Settings", button_mode=ButtonMode.CLOSE)
         SimpleSettings.__init__(self, client=client, parent=None, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM, width="600px", custom_button_label="OK")
@@ -85,7 +81,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
     def handle_shelf_address_settings(self):
         """Handle the shelf address settings action. Present a dialog to change the shelf address."""
-        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_address", title="Change Shelf Address", button_mode=ButtonMode.CANCEL_OK, width="400px")
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_address", title="Change Shelf Address", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
         current_address = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
         self.second_settings_dialog.add_string_setting("Shelf Address", "shelf_address", current_address, editable=True)
         self.second_settings_dialog.show(self.app)
@@ -102,3 +98,52 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             logger.info(f"Got shelf address: {shelf_address}")
         else:
             logger.error(f"Settings dialog closed with key {dialog_key}, but no handling is implemented for this key.")
+
+    def settings_ok(self, dialog: SimpleSettings, dialog_key: str) -> bool:
+        """Callback for when the settings dialog is closed."""
+        del dialog
+        logger.info(f"Settings dialog {dialog_key} was OK:ed") # pyright: ignore[reportUnknownParameterType]
+        assert self.second_settings_dialog
+        if dialog_key == "shelf_address":
+            self.second_settings_dialog.start_spinner("Updating shelf address...")
+
+            logger.info("Starting tag writer thread")
+            t = threading.Thread(target=self._shelf_address_thread)
+            t.daemon = True
+            t.start()
+            return False
+
+        else:
+            logger.error(f"Settings dialog closed with key {dialog_key}, but no handling is implemented for this key.")
+        return True
+
+    def _shelf_address_thread(self):
+        """A thread that tries to ping the tag reader at the new address, and if successful, closes the dialog. Otherwise, it shows an error message."""
+        assert self.second_settings_dialog
+        self.second_settings_dialog.start_spinner("Updating shelf address...")
+        self.second_settings_dialog.disable_buttons()
+
+        shelf_address: str|None = self.second_settings_dialog.get_input_value("shelf_address")
+        logger.info(f"Got shelf address: {shelf_address}")
+        time.sleep(1)
+        if not shelf_address:
+            logger.error("Shelf address cannot be empty")
+            return
+        shelf_address = shelf_address.strip()
+        api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address)
+        if api.ping():
+            logger.info("Successfully pinged tag reader")
+
+            response: messages.Message|None|bool = self.client.send_request(messages.UpdateSetting(SettingType.SHELF_ADDRESS, shelf_address))
+            if not response or not isinstance(response, messages.UpdateSettingResponse) or not response.success:
+                logger.error("Failed to update shelf address setting in backend")
+                self.second_settings_dialog.stop_spinner("Failed to update shelf address in backend.")
+                self.second_settings_dialog.enable_buttons()
+                return
+            logger.info(f"Got response for GetShelfAddress: {response}")
+
+            self.second_settings_dialog.hide()
+        else:
+            logger.error("Failed to ping tag reader")
+            self.second_settings_dialog.stop_spinner("No shelf found at that address.")
+            self.second_settings_dialog.enable_buttons()

@@ -87,6 +87,8 @@ ESP32
 
 DONE
 ----
+[x] REST: How can we let the backend inform the REST API that we have changed the IP number of the shelf?
+    (seems it does not need the shelf address, it is fetched from the backend when sending the shelf init)
 [x] Backend: Shelf should call backend when it has booted
 [x] ESP32: Call Shelf API heartbeat endpoint
 [x] ESP32: Include correct UID in tag information, currently truncated
