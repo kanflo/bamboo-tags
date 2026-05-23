@@ -36,13 +36,16 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         #super(SimpleSettings, self).__init__(client=client, parent=parent, dialog_key="settings", title="Settings", button_mode=ButtonMode.CLOSE)
         SimpleSettings.__init__(self, client=client, parent=None, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM, width="600px", custom_button_label="OK")
 
+        t = threading.Thread(target=self._initialize_settings)
+        t.daemon = True
+        t.start()
+
         shelf_address: str = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
         self.add_header("Shelf Settings")
         self.add_action_setting("Address", "shelf_address", shelf_address)
-        # TODO: Parse from shelf_address or query from shelf
-        self.add_action_setting("Shelf Name", "shelf_name", "bambootags")
+        self.add_action_setting("Shelf Name", "shelf_name", "...")
         self.add_label_setting("Last Seen", "last_seen", "Just now")
-        self.add_action_setting("Firmware Version", "firmware_version", "1.0.0 (Update available)")
+        self.add_action_setting("Firmware Version", "firmware_version", "...")
 
         self.add_dotted_line()
         self.add_header("Printer")
@@ -54,14 +57,31 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_dotted_line()
         self.add_checkbox_setting("Enable AMS", "enable_ams", True)
 
+    def _initialize_settings(self):
+        """A thread that tries to ping the tag reader and get the version information, and updates the UI when the information is received."""
+        shelf_address: str = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
+        version_info = self.get_shelf_info(shelf_address)
+        self.set_input_value("shelf_name", version_info["name"])
+        self.set_input_value("firmware_version", version_info["version"])
+
+    def get_shelf_info(self, address: str) -> dict[str, str]:
+        """Get the shelf info from the shelf address. This includes the shelf name and firmware version. If the shelf cannot be reached, returns "Unknown" for both."""
+        api: readerapi.ReaderAPI = readerapi.ReaderAPI(address)
+        if not api.ping():
+            logger.info("Failed to ping tag reader")
+            return {"name": "Unknown", "version": "Unknown"}
+        version_info: dict[str, str] = api.get_version()
+        if version_info:
+            return version_info
+        return {"name": "Unknown", "version": "Unknown"}
+
     def user_action(self, key: str):
         match key:
             case "shelf_name":
-                logger.info("User wants to change shelf name. This is not implemented yet.")
+                self.handle_shelf_name_settings()
             case "firmware_version":
                 logger.info("User wants to change firmware version. This is not implemented yet.")
             case "shelf_address":
-                logger.info("User wants to change shelf address. This is not implemented yet.")
                 self.handle_shelf_address_settings()
             case "printer_settings":
                 logger.info("User wants to change printer settings. This is not implemented yet.")
@@ -86,6 +106,17 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.second_settings_dialog.add_string_setting("Shelf Address", "shelf_address", current_address, editable=True)
         self.second_settings_dialog.show(self.app)
 
+    def handle_shelf_name_settings(self):
+        """Handle the shelf name settings action. Present a dialog to change the shelf name."""
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_name", title="Change Shelf Name (WIP)", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
+        current_address = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
+        if ".local" in current_address:
+            current_name = current_address.split(".local")[0]
+        else:
+            current_name = "Not set"
+        self.second_settings_dialog.add_string_setting("Shelf Name", "shelf_name", current_name, editable=True)
+        self.second_settings_dialog.show(self.app)
+
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
         logger.info(f"Settings dialog closed: {dialog_key}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
@@ -106,7 +137,6 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         assert self.second_settings_dialog
         if dialog_key == "shelf_address":
             self.second_settings_dialog.start_spinner("Updating shelf address...")
-
             logger.info("Starting tag writer thread")
             t = threading.Thread(target=self._shelf_address_thread)
             t.daemon = True

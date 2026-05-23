@@ -184,6 +184,30 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
             logger.error(f"Unsupported widget type for key {key}: {type(widget)}")
             return None
 
+    def set_input_value(self, key: str, value: Any) -> bool:
+        """Set the value of an input field by its key
+
+        Args:
+            key (str): The key of the input field
+            value (Any): The value to set
+
+        Returns:
+            bool: True if the value was set successfully, False otherwise
+        """
+        widget = self._inputs.get(key)
+        if widget is None:
+            logger.error(f"No input found for key {key}")
+            return False
+        if isinstance(widget, TextInput) or isinstance(widget, Label):
+            widget.set_text(str(value)) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            return True
+        elif isinstance(widget, DropDown):
+            widget.select_by_value(str(value)) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            return True
+        else:
+            logger.error(f"Unsupported widget type for key {key}: {type(widget)}")
+            return False
+
     def add_input(self, key: str, widget: gui.Widget) -> None:
         """Add input widget with a key.
 
