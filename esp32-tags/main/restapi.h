@@ -16,6 +16,8 @@
  *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
  *  /status
  *    Return reader status, including present tags
+ *  /version
+ *    Return reader version, including build timestamp and git revision
  *  /reboot
  *    Reboot the device
  *

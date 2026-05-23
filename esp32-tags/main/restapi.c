@@ -39,6 +39,7 @@ static uint32_t local_rest_port = 8000;
 static esp_err_t ping_handler(httpd_req_t *req);
 static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
+static esp_err_t version_handler(httpd_req_t *req);
 static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
@@ -68,6 +69,12 @@ static const httpd_uri_t status_endpoint = {
     .uri       = "/status",
     .method    = HTTP_GET,
     .handler   = status_handler,
+};
+
+static const httpd_uri_t version_endpoint = {
+    .uri       = "/version",
+    .method    = HTTP_GET,
+    .handler   = version_handler,
 };
 
 static const httpd_uri_t led_endpoint = {
@@ -154,6 +161,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         httpd_register_uri_handler(server, &writetag_endpoint);
         httpd_register_uri_handler(server, &status_endpoint);
         httpd_register_uri_handler(server, &led_endpoint);
+        httpd_register_uri_handler(server, &version_endpoint);
         httpd_register_uri_handler(server, &rename_endpoint);
         httpd_register_uri_handler(server, &restart_endpoint);
 #if CONFIG_EXAMPLE_BASIC_AUTH
@@ -172,7 +180,7 @@ static esp_err_t ping_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* The init handler */
+/* The reader status handler */
 static esp_err_t status_handler(httpd_req_t *req)
 {
     char*  buf;
@@ -216,6 +224,47 @@ static esp_err_t status_handler(httpd_req_t *req)
     status = httpd_resp_send_str(req, "  ]\n");
     status = httpd_resp_send_str(req, "}\n");
 
+    status = httpd_resp_send_chunk(req, NULL, 0);
+
+    return status;
+}
+
+/* The version handler */
+static esp_err_t version_handler(httpd_req_t *req)
+{
+    char*  buf;
+    size_t buf_len;
+    char mdns_name[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+
+
+    /* Get header, extra byte for null termination */
+    buf_len = httpd_req_get_hdr_value_len(req, "Host") + 1;
+    if (buf_len > 1) {
+        buf = malloc(buf_len);
+        if (!buf) {
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+            return ESP_ERR_NO_MEM;
+        }
+        /* Copy null terminated value string into buffer */
+        if (httpd_req_get_hdr_value_str(req, "Host", buf, buf_len) == ESP_OK) {
+            ESP_LOGI(TAG, "Found header => Host: %s", buf);
+        }
+        free(buf);
+    }
+
+    esp_err_t status;
+    bool name_ok = settings_get_string(settings_item_mdns_hostname, mdns_name, sizeof(mdns_name));
+    (void) httpd_resp_send_str(req, "{\n");
+
+    (void) httpd_resp_send_str(req, "  \"name\": \"");
+    (void) httpd_resp_send_str(req, name_ok ? mdns_name : "bambootags");
+    (void) httpd_resp_send_str(req, "\",\n");
+
+    (void) httpd_resp_send_str(req, "  \"version\": \"");
+    (void) httpd_resp_send_str(req, BUILD_FULL_REV);
+    (void) httpd_resp_send_str(req, "\"\n");
+
+    (void) httpd_resp_send_str(req, "}\n");
     status = httpd_resp_send_chunk(req, NULL, 0);
 
     return status;
