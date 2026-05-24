@@ -54,6 +54,7 @@ REST
 
 ESP32
 -----
+[ ] Empty /rename call crashes the reader
 [ ] Save backend address in flash, and other settings
 [ ] Shelf should call backend when it has booted, need to persist backend address
 [ ] When the ESP32 has rebooted, its current stat does not seem to end up in the backend
