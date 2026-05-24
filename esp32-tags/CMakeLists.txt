@@ -15,3 +15,5 @@ set(EXTRA_COMPONENT_DIRS $ENV{IDF_PATH}/examples/common_components/protocol_exam
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(esp32-tags)
+# Make sure the version is always updated by forcing a reconfigure on every build
+add_dependencies(esp32-tags.elf force_reconfig)
