@@ -96,6 +96,34 @@ static void led_critical_error()
     delay_ms(CRITICAL_LONG_DELAY);
 }
 
+void led_identify_flash(void)
+{
+    #define IDENT_SHORT_DELAY  (150)
+    gpio_set_level(GPIO_GREEN_LED1, LED_ON);
+    gpio_set_level(GPIO_RED_LED1, LED_ON);
+    delay_ms(IDENT_SHORT_DELAY);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
+    gpio_set_level(GPIO_RED_LED1, LED_OFF);
+
+    gpio_set_level(GPIO_GREEN_LED2, LED_ON);
+    gpio_set_level(GPIO_RED_LED2, LED_ON);
+    delay_ms(IDENT_SHORT_DELAY);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
+    gpio_set_level(GPIO_RED_LED2, LED_OFF);
+
+    gpio_set_level(GPIO_GREEN_LED3, LED_ON);
+    gpio_set_level(GPIO_RED_LED3, LED_ON);
+    delay_ms(IDENT_SHORT_DELAY);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
+    gpio_set_level(GPIO_RED_LED3, LED_OFF);
+
+    gpio_set_level(GPIO_GREEN_LED4, LED_ON);
+    gpio_set_level(GPIO_RED_LED4, LED_ON);
+    delay_ms(IDENT_SHORT_DELAY);
+    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
+    gpio_set_level(GPIO_RED_LED4, LED_OFF);
+}
+
 // States for the LED engine to determine which LEDs to light up, and in which pattern.
 // The actual pattern is determined in the led_task, and can be easily changed without
 // changing logic.

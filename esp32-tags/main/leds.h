@@ -28,5 +28,6 @@ typedef enum {
 void led_init(void);
 void led_set(uint32_t slot_index, led_state_t state);
 void led_global_set(led_global_state_t state);
+void led_identify_flash(void);
 
 #endif // __LEDS_H__

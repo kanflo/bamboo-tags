@@ -37,6 +37,7 @@ static uint32_t local_rest_port = 8000;
 
 
 static esp_err_t ping_handler(httpd_req_t *req);
+static esp_err_t identify_handler(httpd_req_t *req);
 static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
 static esp_err_t version_handler(httpd_req_t *req);
@@ -51,6 +52,13 @@ static const httpd_uri_t ping_endpoint = {
     .method    = HTTP_GET,
     .handler   = ping_handler,
     .user_ctx  = "pong"
+};
+
+static const httpd_uri_t identify_endpoint = {
+    .uri       = "/identify",
+    .method    = HTTP_GET,
+    .handler   = identify_handler,
+    .user_ctx  = "rogerroger"
 };
 
 static const httpd_uri_t init_endpoint = {
@@ -157,6 +165,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         // Set URI handlers
         ESP_LOGI(TAG, "Registering URI handlers");
         httpd_register_uri_handler(server, &ping_endpoint);
+        httpd_register_uri_handler(server, &identify_endpoint);
         httpd_register_uri_handler(server, &init_endpoint);
         httpd_register_uri_handler(server, &writetag_endpoint);
         httpd_register_uri_handler(server, &status_endpoint);
@@ -176,6 +185,15 @@ void restapi_init(char *backend_address, uint32_t backend_port)
 static esp_err_t ping_handler(httpd_req_t *req)
 {
     const char* resp_str = (const char*) req->user_ctx;
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    return ESP_OK;
+}
+
+/* The identify handler */
+static esp_err_t identify_handler(httpd_req_t *req)
+{
+    const char* resp_str = (const char*) req->user_ctx;
+    led_identify_flash();
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
     return ESP_OK;
 }

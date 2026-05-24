@@ -6,6 +6,8 @@
  *
  *  /ping
  *    Returns "pong\n"
+ *  /identify
+ *    Returns "rogerroger\n"
  *  /init?server=<server>&port=<port>
  *    Set IP address and port of backend server
  *  /rename?name=<server>
