@@ -135,7 +135,7 @@ static void default_settings(void)
 {
     ESP_LOGI(TAG, "Creating default settings");
     settings_set_uint32(settings_item_version, SETTINGS_VERSION);
-    settings_set_string(settings_item_mdns_hostname, "bambootags");
+    settings_set_string(settings_item_mdns_hostname, DEFAULT_MDNS_HOSTNAME);
     settings_set_string(settings_item_backend_address, "");
     settings_set_uint32(settings_item_backend_port, 8001);
     settings_set_string(settings_item_ssid, "");

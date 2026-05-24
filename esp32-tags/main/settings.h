@@ -7,6 +7,8 @@
 
 #define SETTINGS_VERSION  (1)
 
+#define DEFAULT_MDNS_HOSTNAME "bambootags"
+
 typedef enum {
     settings_item_version = 0,
     settings_item_ssid,

@@ -40,9 +40,11 @@
 #include "esp_wifi.h"
 #endif
 
+#define MDNS_MAX_SIZE 64
+
 static const char *TAG = "main";
 // @todo: move to settings
-static const char *mdns_hostname = "bambootags";
+static const char mdns_hostname[MDNS_MAX_SIZE] = {0};
 
 //#define TIMER_WAKEUP_TIME_US (2*1000*1000)
 
@@ -182,10 +184,15 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
 
 static void initialise_mdns(void)
 {
+    if (!settings_get_string(settings_item_mdns_hostname, (char*)mdns_hostname, sizeof(mdns_hostname))) {
+        ESP_LOGI(TAG, "Failed to get mDNS hostname from settings, using default");
+        strncpy((char*) mdns_hostname, DEFAULT_MDNS_HOSTNAME, sizeof(mdns_hostname));
+    }
+
     ESP_ERROR_CHECK(mdns_init());
     // Set mDNS hostname (required if you want to advertise services)
-    ESP_ERROR_CHECK(mdns_hostname_set(mdns_hostname));
-    ESP_LOGI(TAG, "mdns hostname set to %s", mdns_hostname);
+    ESP_ERROR_CHECK(mdns_hostname_set((char*) mdns_hostname));
+    ESP_LOGI(TAG, "mDNS hostname set to %s", (char*) mdns_hostname);
     // Set default mDNS instance name
     ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab tag reader"));
 

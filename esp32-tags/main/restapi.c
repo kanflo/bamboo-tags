@@ -275,7 +275,7 @@ static esp_err_t version_handler(httpd_req_t *req)
     (void) httpd_resp_send_str(req, "{\n");
 
     (void) httpd_resp_send_str(req, "  \"name\": \"");
-    (void) httpd_resp_send_str(req, name_ok ? mdns_name : "bambootags");
+    (void) httpd_resp_send_str(req, name_ok ? mdns_name : DEFAULT_MDNS_HOSTNAME);
     (void) httpd_resp_send_str(req, "\",\n");
 
     (void) httpd_resp_send_str(req, "  \"version\": \"");
@@ -572,7 +572,6 @@ static esp_err_t rename_handler(httpd_req_t *req)
     char *name = 0;
     size_t buf_len;
     bool request_ok = false;
-    esp_err_t status = ESP_FAIL;
 
     ESP_LOGI(TAG, "Rename device");
 
@@ -583,19 +582,16 @@ static esp_err_t rename_handler(httpd_req_t *req)
             buf = malloc(buf_len);
             if (!buf) {
                 httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 1");
-                status = ESP_ERR_NO_MEM;
                 break;
             }
             encoded_param_data = malloc(buf_len);
             if (!encoded_param_data) {
                 httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 2");
-                status = ESP_ERR_NO_MEM;
                 break;
             }
             name = malloc(buf_len);
             if (!name) {
                 httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 3");
-                status = ESP_ERR_NO_MEM;
                 break;
             }
 
@@ -628,7 +624,6 @@ static esp_err_t rename_handler(httpd_req_t *req)
 
     if (request_ok) {
         ESP_LOGI(TAG, "Rename request OK");
-        status = ESP_OK;
         settings_set_string(settings_item_mdns_hostname, name);
     } else {
         ESP_LOGI(TAG, "Rename request NOK");
@@ -640,8 +635,11 @@ static esp_err_t rename_handler(httpd_req_t *req)
 
     const char* resp_str = request_ok ? "OK" : "FAIL";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
-
-    return status;
+    if (request_ok) {
+        delay_ms(250);
+        esp_restart(); // Reboots the ESP32
+    }
+    return false; // Never reached in case of reboot
 }
 
 /* The rename handler */
@@ -651,7 +649,7 @@ static esp_err_t restart_handler(httpd_req_t *req)
     ESP_LOGI(TAG, "******************** Restarting device ********************");
     const char* resp_str = "OK";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
-   delay_ms(250);
+    delay_ms(250);
     esp_restart(); // Reboots the ESP32
     return true;
 }
