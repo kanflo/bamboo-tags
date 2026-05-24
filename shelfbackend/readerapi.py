@@ -37,6 +37,16 @@ class ReaderAPI:
             logging.error(f"Error pinging tag reader: {e}")
             return False
 
+    def identify(self) -> bool:
+        """Identifies the ESP32 tag reader. Returns True if successful, False otherwise."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/identify", timeout=5)
+            response.raise_for_status()
+            return True
+        except requests.RequestException as e:
+            logging.error(f"Error identifying tag reader: {e}")
+            return False
+
     def init_reader(self) -> bool:
         """Initializes the ESP32 tag reader. Returns True if successful, False otherwise."""
         if self.rest_api_address is None:

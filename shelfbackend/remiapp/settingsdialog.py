@@ -47,6 +47,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_action_setting("Address", "shelf_address", shelf_address)
         self.add_action_setting("Shelf Name", "shelf_name", "...")
         self.disable_action("shelf_name")  # Enable when name is received from the shelf
+        self.add_action_setting("Identify", "identify_shelf", "...")
+        self.disable_action("identify_shelf")  # Enable when name is received from the shelf
         self.add_label_setting("Last Seen", "last_seen", "...")
         self.add_action_setting("Firmware Version", "firmware_version", "...")
         self.disable_action("firmware_version")  # Enable when name is received from the shelf
@@ -78,11 +80,13 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             if self.shelf_name is not None:
                 # Use relative time format if the shelf was seen within the last minute, otherwise use absolute time format
                 self.enable_action("shelf_name")
+                self.enable_action("identify_shelf")
                 last_seen_time = time.time()
                 self.set_input_value("shelf_name", version_info["name"])
                 self.set_input_value("firmware_version", version_info["version"])
             else:
                 self.disable_action("shelf_name")
+                self.disable_action("identify_shelf")
                 self.set_input_value("shelf_name", "...")
                 self.set_input_value("firmware_version", "...")
 
@@ -113,6 +117,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         match key:
             case "shelf_name":
                 self.handle_shelf_name_settings()
+            case "identify_shelf":
+                self.handle_identify_shelf()
             case "firmware_version":
                 logger.info("User wants to change firmware version. This is not implemented yet.")
             case "shelf_address":
@@ -147,6 +153,15 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.second_settings_dialog.add_string_setting("Shelf Name", "shelf_name", self.shelf_name, editable=True)
         self.second_settings_dialog.show(self.app)
 
+    def handle_identify_shelf(self):
+        """Handle the identify shelf action."""
+        assert self.shelf_name is not None # We will never get ure unless this is true
+        api = readerapi.ReaderAPI(self.client.get_setting(SettingType.SHELF_ADDRESS) or "")
+        if api.identify():
+            self.set_input_value("identify_shelf", "Success")
+        else:
+            self.set_input_value("identify_shelf", "Failed to identify shelf")
+
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
         logger.info(f"Settings dialog closed: {dialog_key}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
@@ -172,7 +187,6 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             t.daemon = True
             t.start()
             return False
-
         else:
             logger.error(f"Settings dialog closed with key {dialog_key}, but no handling is implemented for this key.")
         return True
