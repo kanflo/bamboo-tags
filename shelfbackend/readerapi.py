@@ -67,14 +67,7 @@ class ReaderAPI:
         try:
             response = self.session.get(f"http://{self.reader_address}/rename?name={name}", timeout=5)
             response.raise_for_status()
-            self.reader_address = f"{name}.local"
-            start_time = time.time()
-            while time.time() - start_time < 15:
-                status: bool = self.ping()
-                if status:
-                    return True
-                logger.info("Waiting for tag reader to be reachable at new address...")
-                time.sleep(5)
+            return True
         except requests.RequestException as e:
             logging.error(f"Error renaming tag reader: {e}")
         return False
@@ -116,6 +109,7 @@ class ReaderAPI:
     def reboot_reader(self) -> bool:
         """Reboots the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
+            logger.warning("Rebooting tag reader, it will be offline for a few seconds...")
             response = self.session.get(f"http://{self.reader_address}/restart", timeout=5)
             response.raise_for_status()
             start_time = time.time()
