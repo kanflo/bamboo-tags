@@ -72,8 +72,6 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         last_seen_time: float|None = None
         while True:
             version_info = self.get_shelf_info(shelf_address)
-            self.set_input_value("shelf_name", version_info["name"])
-            self.set_input_value("firmware_version", version_info["version"])
             self.shelf_name = version_info["name"]
             self.firmware_version = version_info["version"]
 
@@ -81,6 +79,13 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 # Use relative time format if the shelf was seen within the last minute, otherwise use absolute time format
                 self.enable_action("shelf_name")
                 last_seen_time = time.time()
+                self.set_input_value("shelf_name", version_info["name"])
+                self.set_input_value("firmware_version", version_info["version"])
+            else:
+                self.disable_action("shelf_name")
+                self.set_input_value("shelf_name", "...")
+                self.set_input_value("firmware_version", "...")
+
             if last_seen_time is None:
                 last_seen_str = "Let's see about that"
             elif time.time() - last_seen_time < 5:
@@ -137,6 +142,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
     def handle_shelf_name_settings(self):
         """Handle the shelf name settings action. Present a dialog to change the shelf name."""
+        assert self.shelf_name is not None # We will never get ure unless this is true
         self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_name", title="Change Shelf Name (WIP)", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
         self.second_settings_dialog.add_string_setting("Shelf Name", "shelf_name", self.shelf_name, editable=True)
         self.second_settings_dialog.show(self.app)
