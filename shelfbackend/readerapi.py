@@ -93,7 +93,7 @@ class ReaderAPI:
             logging.error(f"Error getting tag reader status: {e}")
             return {}
 
-    def get_version(self) -> dict[str, str]:
+    def get_version(self) -> dict[str, str|None]:
         """Gets the version of the ESP32 tag reader. Returns a dictionary with the version information."""
         try:
             response = self.session.get(f"http://{self.reader_address}/version", timeout=5)

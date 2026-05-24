@@ -32,6 +32,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.app = app
         self.my_parent: SimpleSettingsParent = parent
         self.second_settings_dialog: SimpleSettings|None = None
+        self.shelf_name: str|None = None
+        self.firmware_version: str|None = None
 
         #super(SimpleSettings, self).__init__(client=client, parent=parent, dialog_key="settings", title="Settings", button_mode=ButtonMode.CLOSE)
         SimpleSettings.__init__(self, client=client, parent=None, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM, width="600px", custom_button_label="OK")
@@ -44,16 +46,19 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_header("Shelf Settings")
         self.add_action_setting("Address", "shelf_address", shelf_address)
         self.add_action_setting("Shelf Name", "shelf_name", "...")
+        self.disable_action("shelf_name")  # Enable when name is received from the shelf
         self.add_label_setting("Last Seen", "last_seen", "...")
         self.add_action_setting("Firmware Version", "firmware_version", "...")
+        self.disable_action("firmware_version")  # Enable when name is received from the shelf
 
         self.add_dotted_line()
         self.add_header("Printer")
-        self.add_action_setting("Printer Settings", "printer_settings", "Connected")
+        self.add_action_setting("Printer Settings", "printer_settings", "Not connected")
+        self.disable_action("printer_settings")  # TODO
         self.add_dotted_line()
         self.add_header("Bambu Cloud")
-        self.add_action_setting("Status", "cloud_status", "Connected")
-
+        self.add_action_setting("Status", "cloud_status", "Not connected")
+        self.disable_action("cloud_status")  # TODO
         self.add_dotted_line()
         self.add_checkbox_setting("Enable AMS", "enable_ams", True)
 
@@ -64,16 +69,17 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             time.sleep(1)
             shelf_address = self.client.get_setting(SettingType.SHELF_ADDRESS)
 
-        version_info = self.get_shelf_info(shelf_address)
-        self.set_input_value("shelf_name", version_info["name"])
-        self.set_input_value("firmware_version", version_info["version"])
-        self.set_input_value("last_seen", "Just now")
-
         last_seen_time: float|None = None
         while True:
-            api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address)
-            if api.ping():
+            version_info = self.get_shelf_info(shelf_address)
+            self.set_input_value("shelf_name", version_info["name"])
+            self.set_input_value("firmware_version", version_info["version"])
+            self.shelf_name = version_info["name"]
+            self.firmware_version = version_info["version"]
+
+            if self.shelf_name is not None:
                 # Use relative time format if the shelf was seen within the last minute, otherwise use absolute time format
+                self.enable_action("shelf_name")
                 last_seen_time = time.time()
             if last_seen_time is None:
                 last_seen_str = "Let's see about that"
@@ -87,16 +93,16 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             time.sleep(5)
 
 
-    def get_shelf_info(self, address: str) -> dict[str, str]:
+    def get_shelf_info(self, address: str) -> dict[str, str|None]:
         """Get the shelf info from the shelf address. This includes the shelf name and firmware version. If the shelf cannot be reached, returns "Unknown" for both."""
         api: readerapi.ReaderAPI = readerapi.ReaderAPI(address)
         if not api.ping():
             logger.info("Failed to ping tag reader")
-            return {"name": "Unknown", "version": "Unknown"}
-        version_info: dict[str, str] = api.get_version()
+            return {"name": None, "version": None}
+        version_info: dict[str, str|None] = api.get_version()
         if version_info:
             return version_info
-        return {"name": "Unknown", "version": "Unknown"}
+        return {"name": None, "version": None}
 
     def user_action(self, key: str):
         match key:
@@ -132,12 +138,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
     def handle_shelf_name_settings(self):
         """Handle the shelf name settings action. Present a dialog to change the shelf name."""
         self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_name", title="Change Shelf Name (WIP)", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
-        current_address = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
-        if ".local" in current_address:
-            current_name = current_address.split(".local")[0]
-        else:
-            current_name = "Not set"
-        self.second_settings_dialog.add_string_setting("Shelf Name", "shelf_name", current_name, editable=True)
+        self.second_settings_dialog.add_string_setting("Shelf Name", "shelf_name", self.shelf_name, editable=True)
         self.second_settings_dialog.show(self.app)
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):

@@ -310,6 +310,30 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         self._actions[key] = button
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
+    def disable_action(self, key: str):
+        """Disable an action button by its key
+
+        Args:
+            key (str): The key of the action to disable
+        """
+        button = self._actions.get(key)
+        if button is None:
+            logger.error(f"No action found for key {key}")
+            return
+        button.set_enabled(False) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+    def enable_action(self, key: str):
+        """Enable an action button by its key
+
+        Args:
+            key (str): The key of the action to enable
+        """
+        button = self._actions.get(key)
+        if button is None:
+            logger.error(f"No action found for key {key}")
+            return
+        button.set_enabled(True) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
     def add_label_setting(self, title: str, key: str, value: str) -> None:
         """Add a caption with a label
 
