@@ -36,7 +36,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         #super(SimpleSettings, self).__init__(client=client, parent=parent, dialog_key="settings", title="Settings", button_mode=ButtonMode.CLOSE)
         SimpleSettings.__init__(self, client=client, parent=None, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM, width="600px", custom_button_label="OK")
 
-        t = threading.Thread(target=self._initialize_settings)
+        t = threading.Thread(target=self._shelf_thread)
         t.daemon = True
         t.start()
 
@@ -44,7 +44,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_header("Shelf Settings")
         self.add_action_setting("Address", "shelf_address", shelf_address)
         self.add_action_setting("Shelf Name", "shelf_name", "...")
-        self.add_label_setting("Last Seen", "last_seen", "Just now")
+        self.add_label_setting("Last Seen", "last_seen", "...")
         self.add_action_setting("Firmware Version", "firmware_version", "...")
 
         self.add_dotted_line()
@@ -57,12 +57,35 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_dotted_line()
         self.add_checkbox_setting("Enable AMS", "enable_ams", True)
 
-    def _initialize_settings(self):
+    def _shelf_thread(self):
         """A thread that tries to ping the tag reader and get the version information, and updates the UI when the information is received."""
-        shelf_address: str = self.client.get_setting(SettingType.SHELF_ADDRESS) or "Not set"
+        shelf_address: str|None = self.client.get_setting(SettingType.SHELF_ADDRESS)
+        while shelf_address is None:
+            time.sleep(1)
+            shelf_address = self.client.get_setting(SettingType.SHELF_ADDRESS)
+
         version_info = self.get_shelf_info(shelf_address)
         self.set_input_value("shelf_name", version_info["name"])
         self.set_input_value("firmware_version", version_info["version"])
+        self.set_input_value("last_seen", "Just now")
+
+        last_seen_time: float|None = None
+        while True:
+            api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address)
+            if api.ping():
+                # Use relative time format if the shelf was seen within the last minute, otherwise use absolute time format
+                last_seen_time = time.time()
+            if last_seen_time is None:
+                last_seen_str = "Let's see about that"
+            elif time.time() - last_seen_time < 5:
+                last_seen_str = "Just now"
+            elif time.time() - last_seen_time < 60:
+                last_seen_str = f"{int(time.time() - last_seen_time)} seconds ago"
+            else:
+                last_seen_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_seen_time))
+            self.set_input_value("last_seen", last_seen_str)
+            time.sleep(5)
+
 
     def get_shelf_info(self, address: str) -> dict[str, str]:
         """Get the shelf info from the shelf address. This includes the shelf name and firmware version. If the shelf cannot be reached, returns "Unknown" for both."""
