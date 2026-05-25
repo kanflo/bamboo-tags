@@ -7,6 +7,8 @@
 #include <esp_log.h>
 #include <nvs_flash.h>
 #include <nvs.h>
+#include "esp_system.h"
+#include "esp_wifi.h"
 
 #include "settings.h"
 
@@ -133,9 +135,14 @@ static const char* prefs_tag(uint32_t num) {
 /* Set default settings */
 static void default_settings(void)
 {
+    uint8_t mac[6];
+    char default_mdns_hostname[strlen(DEFAULT_MDNS_HOSTNAME) + 8];
+    esp_wifi_get_mac(ESP_IF_WIFI_STA, mac);
+    snprintf(default_mdns_hostname, sizeof(default_mdns_hostname), "%s-%02x%02x%02x", DEFAULT_MDNS_HOSTNAME, mac[3], mac[4], mac[5]);
+
     ESP_LOGI(TAG, "Creating default settings");
     settings_set_uint32(settings_item_version, SETTINGS_VERSION);
-    settings_set_string(settings_item_mdns_hostname, DEFAULT_MDNS_HOSTNAME);
+    settings_set_string(settings_item_mdns_hostname, default_mdns_hostname);
     settings_set_string(settings_item_backend_address, "");
     settings_set_uint32(settings_item_backend_port, 8001);
     settings_set_string(settings_item_ssid, "");

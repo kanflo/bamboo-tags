@@ -16,6 +16,7 @@
 #include "esp_sleep.h"
 #include "protocol_examples_common.h"
 #include "driver/gpio.h"
+#include "esp_wifi.h"
 
 #include "mdns.h"
 
@@ -268,6 +269,11 @@ void app_main(void)
     */
     ESP_ERROR_CHECK(example_connect());
     ESP_LOGI(TAG, "Connected");
+
+    uint8_t mac[6];
+    esp_wifi_get_mac(ESP_IF_WIFI_STA, mac);
+    ESP_LOGI(TAG, "MAC Address: %02x:%02x:%02x:%02x:%02x:%02x\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
     led_global_set(led_global_state_none);
 
 #if CONFIG_KANOTA_CONNECT_WIFI
