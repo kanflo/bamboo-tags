@@ -25,16 +25,23 @@ static const char *TAG = "api";
 #include "leds.h"
 #include "tag.h"
 #include "settings.h"
+#include "shelfota.h"
 #include "delay.h"
 #include "config.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
+
+#define HTTPS_OTA_PORT (4443L)
+#define OTA_FIRMWARE_PATH "firmware.bin"
+
+#define MAX_URI_HANDLERS (16)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port;
 
 static uint32_t local_rest_port = 8000;
 
+static httpd_handle_t g_server = NULL;
 
 static esp_err_t ping_handler(httpd_req_t *req);
 static esp_err_t identify_handler(httpd_req_t *req);
@@ -45,6 +52,7 @@ static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
 static esp_err_t restart_handler(httpd_req_t *req);
+static esp_err_t ota_handler(httpd_req_t *req);
 
 // These are the available REST endpoints, and their handlers
 static const httpd_uri_t ping_endpoint = {
@@ -103,6 +111,12 @@ static const httpd_uri_t restart_endpoint = {
     .handler   = restart_handler,
 };
 
+static const httpd_uri_t ota_endpoint = {
+    .uri       = "/ota",
+    .method    = HTTP_GET,
+    .handler   = ota_handler,
+};
+
 // todo: implement stats endpoint that returns e.g. name, uptime, heap size, etc.
 // todo: should we have a separate endpoint for `name`?
 // Useful for debugging and monitoring the device in the field. For now, this is not implemented since it is not needed for the core functionality of the device
@@ -150,8 +164,8 @@ void restapi_init(char *backend_address, uint32_t backend_port)
 {
     ESP_LOGI(TAG, "REST API init");
 
-    httpd_handle_t server = NULL;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+    config.max_uri_handlers = MAX_URI_HANDLERS;
     config.lru_purge_enable = true;
     config.server_port = local_rest_port;
 
@@ -161,25 +175,37 @@ void restapi_init(char *backend_address, uint32_t backend_port)
 
     // Start the httpd server
     ESP_LOGI(TAG, "Starting REST server on port %d", config.server_port);
-    if (httpd_start(&server, &config) == ESP_OK) {
+    if (httpd_start(&g_server, &config) == ESP_OK) {
         // Set URI handlers
         ESP_LOGI(TAG, "Registering URI handlers");
-        httpd_register_uri_handler(server, &ping_endpoint);
-        httpd_register_uri_handler(server, &identify_endpoint);
-        httpd_register_uri_handler(server, &init_endpoint);
-        httpd_register_uri_handler(server, &writetag_endpoint);
-        httpd_register_uri_handler(server, &status_endpoint);
-        httpd_register_uri_handler(server, &led_endpoint);
-        httpd_register_uri_handler(server, &version_endpoint);
-        httpd_register_uri_handler(server, &rename_endpoint);
-        httpd_register_uri_handler(server, &restart_endpoint);
+        assert(httpd_register_uri_handler(g_server, &ping_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &identify_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &init_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &writetag_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &status_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &led_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &version_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &rename_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &restart_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &ota_endpoint) == ESP_OK);
 #if CONFIG_EXAMPLE_BASIC_AUTH
-        httpd_register_basic_auth(server);
+        httpd_register_basic_auth(g_server);
 #endif
     } else {
         ESP_LOGI(TAG, "Error starting REST API");
     }
 }
+
+void restapi_deinit(void)
+{
+    ESP_LOGI(TAG, "Stopping REST API");
+    if (httpd_stop(&g_server) == ESP_OK) {
+        ESP_LOGI(TAG, "REST API stopped");
+    } else {
+        ESP_LOGI(TAG, "Error stopping REST API");
+    }
+}
+
 
 /* The ping handler */
 static esp_err_t ping_handler(httpd_req_t *req)
@@ -639,7 +665,7 @@ static esp_err_t rename_handler(httpd_req_t *req)
         delay_ms(250);
         esp_restart(); // Reboots the ESP32
     }
-    return false; // Never reached in case of reboot
+    return ESP_FAIL; // Never reached in case of reboot
 }
 
 /* The rename handler */
@@ -651,5 +677,22 @@ static esp_err_t restart_handler(httpd_req_t *req)
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
     delay_ms(250);
     esp_restart(); // Reboots the ESP32
-    return true;
+    return ESP_OK;
+}
+
+static esp_err_t ota_handler(httpd_req_t *req)
+{
+    (void) req;
+    ESP_LOGI(TAG, "******************** OTA update requested ********************");
+    const char* resp_str = "OK";
+
+    char ota_url[256];
+    snprintf(ota_url, sizeof(ota_url), "https://%s:%" PRIu32 "/%s", g_backend_address, HTTPS_OTA_PORT, OTA_FIRMWARE_PATH);
+    ESP_LOGI(TAG, "OTA URL: %s", ota_url);
+
+    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+
+    delay_ms(250);
+    shelfota_start((char*) ota_url);
+    return ESP_OK;
 }

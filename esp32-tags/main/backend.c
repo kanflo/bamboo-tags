@@ -35,13 +35,15 @@ static TaskHandle_t heartbeat_handle;
 
 static void backend_heartbeat_task(void *arg)
 {
-    while (1) {
+    while (heartbeat_task_running) {
         bool success = false;
         if (g_backend_port != 0 && backend_heartbeat()) {
             success = true;
         }
         delay_ms(success ? 1000 * HEARTBEAT_DELAY_S : 1000);
     }
+    ESP_LOGI(TAG, "Backend heartbeat task exiting");
+    vTaskDelete(NULL);
 }
 
 /**
@@ -59,10 +61,18 @@ void backend_init(char *backend_address, uint32_t backend_port)
     if (!heartbeat_task_running) {
         ESP_LOGI(TAG, "Starting backend heartbeat task");
         heartbeat_task_running = true;
-        xTaskCreate(backend_heartbeat_task, "heartbeat", 5*512, NULL, 21, &heartbeat_handle);
+        xTaskCreate(backend_heartbeat_task, "heartbeat", 8*1024, NULL, 21, &heartbeat_handle);
+    } else {
+        ESP_LOGE(TAG, "Backend heartbeat task already running");
     }
 }
 
+void backend_deinit(void)
+{
+    ESP_LOGI(TAG, "Backend deinit");
+    heartbeat_task_running = false;
+    heartbeat_handle = NULL;
+}
 /**
  * @brief Called when a tag has been found, send tag data to backend
  *
@@ -110,7 +120,6 @@ bool backend_tag_found(uint16_t slot_number)
             success = false;
             break;
         }
-
 
         uint32_t tag_data_encoded_len = example_uri_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
         tag_data_encoded[tag_data_encoded_len] = 0;

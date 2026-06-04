@@ -29,7 +29,7 @@
 #include "mqtt_client.h"
 
 #include "config.h"
-#include "kanota.h"
+#include "shelfota.h"
 #include "restapi.h"
 #include "backend.h"
 #include "leds.h"
@@ -37,15 +37,15 @@
 #include "settings.h"
 
 
-#if CONFIG_KANOTA_CONNECT_WIFI
+#if CONFIG_KANOTA_CONNECT_WIFI  // @todo: what is this
 #include "esp_wifi.h"
 #endif
 
-#define MDNS_MAX_SIZE 64
+#define MDNS_MAX_SIZE 65
 
 static const char *TAG = "main";
-// @todo: move to settings
-static const char mdns_hostname[MDNS_MAX_SIZE] = {0};
+
+#define HASH_LEN 32
 
 //#define TIMER_WAKEUP_TIME_US (2*1000*1000)
 
@@ -185,18 +185,18 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
 
 static void initialise_mdns(void)
 {
-    if (!settings_get_string(settings_item_mdns_hostname, (char*)mdns_hostname, sizeof(mdns_hostname))) {
+    char *mdns_hostname = (char*) malloc(MDNS_MAX_SIZE);
+    assert(mdns_hostname != NULL);
+    if (!settings_get_string(settings_item_mdns_hostname, mdns_hostname, MDNS_MAX_SIZE-1)) {
         ESP_LOGI(TAG, "Failed to get mDNS hostname from settings, using default");
-        strncpy((char*) mdns_hostname, DEFAULT_MDNS_HOSTNAME, sizeof(mdns_hostname));
+        strncpy((char*) mdns_hostname, DEFAULT_MDNS_HOSTNAME, MDNS_MAX_SIZE-1);
     }
-
     ESP_ERROR_CHECK(mdns_init());
     // Set mDNS hostname (required if you want to advertise services)
-    ESP_ERROR_CHECK(mdns_hostname_set((char*) mdns_hostname));
-    ESP_LOGI(TAG, "mDNS hostname set to %s", (char*) mdns_hostname);
+    ESP_ERROR_CHECK(mdns_hostname_set(mdns_hostname));
+    ESP_LOGI(TAG, "mDNS hostname set to %s", mdns_hostname);
     // Set default mDNS instance name
     ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab tag reader"));
-
 #if 0
     //structure with TXT records
     mdns_txt_item_t serviceTxtData[3] = {
@@ -215,8 +215,8 @@ static void initialise_mdns(void)
     ESP_ERROR_CHECK(mdns_service_txt_item_set("_http", "_tcp", "path", "/foobar"));
     //change TXT item value
     ESP_ERROR_CHECK(mdns_service_txt_item_set_with_explicit_value_len("_http", "_tcp", "u", "admin", strlen("admin")));
-    free(hostname);
 #endif
+    free((void*) mdns_hostname);
 }
 
 void gpio_init(void)
@@ -247,20 +247,23 @@ void gpio_init(void)
     gpio_set_level(GPIO_RC522_nCS4, 1);
 }
 
-
 void app_main(void)
 {
     settings_init();
     gpio_init();
     led_init();
 
+#if 0
+    // This will cause a crash
+    char mdns_hostname[MDNS_MAX_SIZE];
+    (void) settings_get_string(settings_item_mdns_hostname, (char*)mdns_hostname, sizeof(mdns_hostname));
+    get_sha256_of_partitions();
+#endif
     // @todo: add check for wifi clear button long press here
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-
     initialise_mdns();
-
     led_global_set(led_global_state_wifi_connecting);
 
     /* This helper function configures Wi-Fi or Ethernet, as selected in menuconfig.
@@ -272,6 +275,7 @@ void app_main(void)
 
     uint8_t mac[6];
     esp_wifi_get_mac(ESP_IF_WIFI_STA, mac);
+    // @todo: use to set default mDNS hostname, e.g. "bamboo-tags-xxxxxx"
     ESP_LOGI(TAG, "MAC Address: %02x:%02x:%02x:%02x:%02x:%02x\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
     led_global_set(led_global_state_none);
@@ -282,22 +286,20 @@ void app_main(void)
      */
     esp_wifi_set_ps(WIFI_PS_NONE);
 #endif // CONFIG_KANOTA_CONNECT_WIFI
-    kanota_init("esp32_tags", "mqtt://192.0.2.100");
 
     esp_netif_t *netif = esp_netif_get_default_netif();
-    esp_netif_set_hostname(netif, "bambootags");
-
-    //kanota_start(); // TODO: handle OTA
+    esp_netif_set_hostname(netif, "bambootags"); // @todo: read from settings
 
     char backend_address[64];
     uint32_t backend_port;
     if (!settings_get_string(settings_item_backend_address, backend_address, sizeof(backend_address))) {
-        ESP_LOGI(TAG, "Backend address not set in settings");
+        ESP_LOGE(TAG, "Backend address not set in settings");
+        // @todo: need to be able to postpone this for first time setup, and to reset to default value if user clears settings
         strncpy(backend_address, "192.0.2.131", sizeof(backend_address));
     }
 
     if (!settings_get_uint32(settings_item_backend_port, &backend_port)) {
-        ESP_LOGI(TAG, "Backend port not set in settings");
+        ESP_LOGE(TAG, "Backend port not set in settings");
         backend_port = 8000;
     }
 
@@ -370,5 +372,21 @@ void app_main(void)
     rc522_start(scanner_4);
     tag_init_slot(3, scanner_4, rc522_mutex);
     ESP_LOGI(TAG, "*** INIT SCANNER 4 DONE");
+#endif // ENABLE_SCANNER_4
+}
+
+void app_stop_scanners(void)
+{
+#ifdef ENABLE_SCANNER_1
+    (void) rc522_destroy(scanner_1);
+#endif // ENABLE_SCANNER_1
+#ifdef ENABLE_SCANNER_2
+    (void) rc522_destroy(scanner_2);
+#endif // ENABLE_SCANNER_2
+#ifdef ENABLE_SCANNER_3
+    (void) rc522_destroy(scanner_3);
+#endif // ENABLE_SCANNER_3
+#ifdef ENABLE_SCANNER_4
+    (void) rc522_destroy(scanner_4);
 #endif // ENABLE_SCANNER_4
 }

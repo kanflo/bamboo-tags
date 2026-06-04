@@ -30,5 +30,6 @@
 #include <stdint.h>
 
 void restapi_init(char *backend_address, uint32_t backend_port);
+void restapi_deinit(void);
 
 #endif // __RESTAPI_H_
