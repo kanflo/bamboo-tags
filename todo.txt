@@ -54,10 +54,14 @@ REST
 
 ESP32
 -----
+[ ] OTA: use ~/git/esp32/ota/get-started-with-esp32-ota/native_ota_example
+[x] REST will run an SSL http.server serving the firmware binary
+[ ] REST will also have endpoints for FW information and OTA start/progress/finish
 [ ] Empty /rename call crashes the reader
-[ ] Save backend address in flash, and other settings
-[ ] Shelf should call backend when it has booted, need to persist backend address
-[ ] When the ESP32 has rebooted, its current stat does not seem to end up in the backend
+[ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
+[?] Save backend address in flash, and other settings
+[?] Shelf should call backend when it has booted, need to persist backend address
+[ ] When the ESP32 has rebooted, its current state does not seem to end up in the backend
 [ ] When receiving the first init call, the heartbeat fails with:
       esp-tls: [sock=59] delayed connect error: Connection reset by peer
     When receiving the second init call, everything works.
@@ -83,7 +87,6 @@ ESP32
 [ ] Indicate server HTTP errors on the LEDs
 [ ] Timeout on AMS sync ok, indicate on LEDs
 [ ] Wrong LED indication for unwritten tag
-[ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 
 
 DONE
