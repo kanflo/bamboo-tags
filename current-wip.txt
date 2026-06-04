@@ -1,0 +1,11 @@
+Current Work in Progress
+========================
+
+Bambu cloud authentication
+
+PrinterApp should query the cloud state as done in git/workshop-display/bambulab/remiapp.py
+and send BambuSetCloudState messages to the backend that push these messages to the REMI
+app. The REMI app may send a BambuCloudLogin message to the backend that echoes this message
+to the printer that starts the login process. The REMI app may then send the BambuCloud2FACode
+message that takes the same route and hopefully results in a successful cloud login.
+
