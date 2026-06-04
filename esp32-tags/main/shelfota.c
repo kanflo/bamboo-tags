@@ -19,6 +19,7 @@
 #include "shelfota.h"
 #include "restapi.h"
 #include "backend.h"
+#include "backend.h"
 #include "delay.h"
 #include "leds.h"
 
@@ -138,6 +139,9 @@ static void shelfota_task(void *args)
     }
 
     ESP_LOGI(TAG, "Running");
+    uint32_t chunk_report_size = 32 * 1024;
+    uint32_t last_reported_size = 0;
+    uint32_t image_size = esp_https_ota_get_image_size(https_ota_handle);
     while (1) {
         err = esp_https_ota_perform(https_ota_handle);
         if (err != ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
@@ -146,7 +150,13 @@ static void shelfota_task(void *args)
         // esp_https_ota_perform returns after every read operation which gives user the ability to
         // monitor the status of OTA upgrade by calling esp_https_ota_get_image_len_read, which gives length of image
         // data read so far.
-        ESP_LOGI(TAG, "Image bytes read: %d", esp_https_ota_get_image_len_read(https_ota_handle));
+        uint32_t image_len_read = esp_https_ota_get_image_len_read(https_ota_handle);
+        if (image_len_read - last_reported_size >= chunk_report_size) {
+            last_reported_size = image_len_read;
+            uint32_t ota_progress = (image_size > 0) ? ((image_len_read * 100) / image_size) : 0;
+            ESP_LOGI(TAG, "OTA Progress: %" PRIu32 " %%", ota_progress);
+            (void) backend_ota_progress(ota_progress);
+        }
     }
 
     ESP_LOGI(TAG, "Done");
@@ -157,6 +167,7 @@ static void shelfota_task(void *args)
     }
     ESP_LOGI(TAG, "Complete data was received.");
     download_successful = true;
+    (void) backend_ota_progress(100);
 
 ota_end:
     if (download_successful) {
@@ -169,11 +180,13 @@ ota_end:
         ota_finish_err = esp_https_ota_finish(https_ota_handle);
 #endif
         if ((err == ESP_OK) && (ota_finish_err == ESP_OK)) {
+            (void) backend_ota_finish(true);
             //shelfota_mqtt_publish(ota_mqtt_client, (char*) shelfota_SUCCESS, g_node_id);
             ESP_LOGI(TAG, "ESP_HTTPS_OTA upgrade successful. Rebooting ...");
             vTaskDelay(500 / portTICK_PERIOD_MS);
             esp_restart();
         } else {
+            (void) backend_ota_finish(false);
             if (ota_finish_err == ESP_ERR_OTA_VALIDATE_FAILED) {
                 ESP_LOGE(TAG, "Image validation failed, image is corrupted");
             }
@@ -210,6 +223,12 @@ ota_end:
 void shelfota_start(char *url)
 {
     led_global_set(led_global_state_ota_updating);
+
+    if (!backend_ota_start()) {
+        ESP_LOGE(TAG, "Failed to notify backend about OTA start");
+        led_global_set(led_global_state_critical_error);
+        return;
+    }
     strncpy(g_url, url, MAX_URL_SIZE - 1);
     app_stop_scanners();
     restapi_deinit();
@@ -217,7 +236,7 @@ void shelfota_start(char *url)
 
 #ifdef OTA_IS_A_TASK
     xTaskCreate(&shelfota_task, "shelfota_task", 1024 * 8, NULL, 5, NULL);
-    //if (xSemaphoreTake(ota_operation_semaphone, portMAX_DELAY)) {
+    //if (xSemaphoreTake(ota_operation_semaphore, portMAX_DELAY)) {
     //    ESP_LOGE(TAG, "OTA failed, I am still here");
     //    //shelfota_mqtt_publish(ota_mqtt_client, (char*) shelfota_FAILED, g_node_id);
     //} else {

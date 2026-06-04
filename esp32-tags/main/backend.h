@@ -12,4 +12,8 @@ bool backend_tag_removed(uint16_t tag_number);
 bool backend_reboot(void);
 bool backend_heartbeat(void);
 
+bool backend_ota_start(void);
+bool backend_ota_progress(uint32_t progress);
+bool backend_ota_finish(bool success);
+
 #endif // __BACKEND_H_

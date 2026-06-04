@@ -96,38 +96,23 @@ static void led_critical_error()
     delay_ms(CRITICAL_LONG_DELAY);
 }
 
-void led_identify_flash(void)
+static void led_identify_flash(void)
 {
-    #define IDENT_SHORT_DELAY  (200)
+    #define IDENT_DELAY  (500)
     gpio_set_level(GPIO_GREEN_LED1, LED_ON);
-    gpio_set_level(GPIO_RED_LED1, LED_ON);
-    delay_ms(IDENT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
-    gpio_set_level(GPIO_RED_LED1, LED_OFF);
-
     gpio_set_level(GPIO_GREEN_LED2, LED_ON);
-    gpio_set_level(GPIO_RED_LED2, LED_ON);
-    delay_ms(IDENT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
-    gpio_set_level(GPIO_RED_LED2, LED_OFF);
-
     gpio_set_level(GPIO_GREEN_LED3, LED_ON);
-    gpio_set_level(GPIO_RED_LED3, LED_ON);
-    delay_ms(IDENT_SHORT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
-    gpio_set_level(GPIO_RED_LED3, LED_OFF);
-
     gpio_set_level(GPIO_GREEN_LED4, LED_ON);
-    gpio_set_level(GPIO_RED_LED4, LED_ON);
-    delay_ms(IDENT_SHORT_DELAY);
+    delay_ms(IDENT_DELAY);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
     gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
-    gpio_set_level(GPIO_RED_LED4, LED_OFF);
 }
 
-void led_ota_updating(void)
+static void led_ota_updating(void)
 {
     #define OTA_DELAY  (500)
-
     gpio_set_level(GPIO_RED_LED1, LED_OFF);
     gpio_set_level(GPIO_RED_LED2, LED_OFF);
     gpio_set_level(GPIO_RED_LED3, LED_OFF);
@@ -251,6 +236,10 @@ static void led_task(void *arg)
                     break;
                 case led_global_state_critical_error:
                     led_critical_error();
+                    break;
+                case led_global_state_identifying:
+                    led_identify_flash();
+                    led_global_set(led_global_state_none);
                     break;
                 default:
                     break;

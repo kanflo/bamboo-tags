@@ -396,3 +396,109 @@ bool backend_heartbeat(void)
     }
     return success;
 }
+
+bool backend_ota_start(void)
+{
+    if (g_backend_port == 0) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    bool success = false;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) &g_backend_address,
+        .port = g_backend_port,
+        .path = "/ota/start",
+        .event_handler = NULL,
+    };
+
+    do {
+        config.query = "";
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            success = true;
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "OTA start request failed: %s", esp_err_to_name(err));
+            break;
+        }
+    } while(0);
+    return success;
+}
+
+bool backend_ota_progress(uint32_t progress)
+{
+    if (g_backend_port == 0) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    bool success = false;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) &g_backend_address,
+        .port = g_backend_port,
+        .path = "/ota/progress",
+        .event_handler = NULL,
+    };
+
+    do {
+        char query[16];
+        snprintf(query, sizeof(query), "progress=%" PRIu32, progress);
+        config.query = query;
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            success = true;
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "OTA progress request failed: %s", esp_err_to_name(err));
+            break;
+        }
+    } while(0);
+    return success;
+}
+
+bool backend_ota_finish(bool ota_success)
+{
+    if (g_backend_port == 0) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    bool success = false;
+
+    esp_http_client_config_t config = {
+        .host = (const char*) &g_backend_address,
+        .port = g_backend_port,
+        .path = "/ota/finish",
+        .event_handler = NULL,
+    };
+
+    do {
+        char query[16];
+        snprintf(query, sizeof(query), "success=%s", ota_success ? "true" : "false");
+        config.query = query;
+        esp_http_client_handle_t client = esp_http_client_init(&config);
+        esp_err_t err = esp_http_client_perform(client);
+        esp_http_client_cleanup(client);
+        if (err == ESP_OK) {
+            success = true;
+            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64,
+                    esp_http_client_get_status_code(client),
+                    esp_http_client_get_content_length(client));
+        } else {
+            ESP_LOGE(TAG, "OTA finish request failed: %s", esp_err_to_name(err));
+            break;
+        }
+    } while(0);
+    return success;
+}

@@ -219,7 +219,7 @@ static esp_err_t ping_handler(httpd_req_t *req)
 static esp_err_t identify_handler(httpd_req_t *req)
 {
     const char* resp_str = (const char*) req->user_ctx;
-    led_identify_flash();
+    led_global_set(led_global_state_identifying);
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
     return ESP_OK;
 }
