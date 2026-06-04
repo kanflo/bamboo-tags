@@ -37,28 +37,14 @@
 #include "settings.h"
 
 
-#if CONFIG_KANOTA_CONNECT_WIFI  // @todo: what is this
-#include "esp_wifi.h"
-#endif
-
 #define MDNS_MAX_SIZE 65
-
-static const char *TAG = "main";
-
 #define HASH_LEN 32
 
-//#define TIMER_WAKEUP_TIME_US (2*1000*1000)
-
-
-// @todo: why does this not work?
-//#define GPIO_GREEN_LED_SEL  ((1 << GPIO_GREEN_LED1)) || (1 << GPIO_GREEN_LED2)) // || (1 << GPIO_GREEN_LED3) || (1 << GPIO_GREEN_LED4))
-
+static const char *TAG = "main";
 SemaphoreHandle_t rc522_mutex;
-
 static uint32_t tag_counter = 0;
 
 // @todo: enable reset signal
-#ifdef ENABLE_SCANNER_1
 static rc522_spi_config_t scanner_1_config = {
     .host_id = SPI3_HOST,
     .bus_config = &(spi_bus_config_t){
@@ -75,9 +61,7 @@ static rc522_spi_config_t scanner_1_config = {
 };
 static rc522_driver_handle_t driver_1;
 static rc522_handle_t scanner_1;
-#endif // ENABLE_SCANNER_1
 
-#ifdef ENABLE_SCANNER_2
 static rc522_spi_config_t scanner_2_config = {
     .host_id = SPI3_HOST,
     .dev_config = {
@@ -88,9 +72,7 @@ static rc522_spi_config_t scanner_2_config = {
 };
 static rc522_driver_handle_t driver_2;
 static rc522_handle_t scanner_2;
-#endif // ENABLE_SCANNER_2
 
-#ifdef ENABLE_SCANNER_3
 static rc522_spi_config_t scanner_3_config = {
     .host_id = SPI3_HOST,
     .dev_config = {
@@ -101,9 +83,7 @@ static rc522_spi_config_t scanner_3_config = {
 };
 static rc522_driver_handle_t driver_3;
 static rc522_handle_t scanner_3;
-#endif // ENABLE_SCANNER_3
 
-#ifdef ENABLE_SCANNER_4
 static rc522_spi_config_t scanner_4_config = {
     .host_id = SPI3_HOST,
     .dev_config = {
@@ -114,7 +94,6 @@ static rc522_spi_config_t scanner_4_config = {
 };
 static rc522_driver_handle_t driver_4;
 static rc522_handle_t scanner_4;
-#endif // ENABLE_SCANNER_4
 
 static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t event_id, void *data)
 {
@@ -123,22 +102,10 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     rc522_picc_t *picc = event->picc;
     uint8_t scanner_idx = 0;
 
-    if (1 == 2) ESP_LOGE(TAG, "We will never get here");
-#ifdef ENABLE_SCANNER_1
-    else if (scanner == scanner_1) scanner_idx = 0;
-#endif // ENABLE_SCANNER_1
-
-#ifdef ENABLE_SCANNER_2
+    if (scanner == scanner_1) scanner_idx = 0;
     else if (scanner == scanner_2) scanner_idx = 1;
-#endif // ENABLE_SCANNER_2
-
-#ifdef ENABLE_SCANNER_3
     else if (scanner == scanner_3) scanner_idx = 2;
-#endif // ENABLE_SCANNER_3
-
-#ifdef ENABLE_SCANNER_4
     else if (scanner == scanner_4) scanner_idx = 3;
-#endif // ENABLE_SCANNER_4
     else {
         ESP_LOGE(TAG, "Unknown scanner");
         return;
@@ -280,13 +247,6 @@ void app_main(void)
 
     led_global_set(led_global_state_none);
 
-#if CONFIG_KANOTA_CONNECT_WIFI
-    /* Ensure to disable any WiFi power save mode, this allows best throughput
-     * and hence timings for overall OTA operation.
-     */
-    esp_wifi_set_ps(WIFI_PS_NONE);
-#endif // CONFIG_KANOTA_CONNECT_WIFI
-
     esp_netif_t *netif = esp_netif_get_default_netif();
     esp_netif_set_hostname(netif, "bambootags"); // @todo: read from settings
 
@@ -310,8 +270,7 @@ void app_main(void)
     rc522_mutex = xSemaphoreCreateBinary();
     xSemaphoreGive(rc522_mutex);
 
-#ifdef ENABLE_SCANNER_1
-    ESP_LOGI(TAG, "*** INIT SCANNER 1");
+    ESP_LOGI(TAG, "Init scanner 1");
     rc522_spi_create(&scanner_1_config, &driver_1);
     rc522_driver_install(driver_1);
     rc522_create(
@@ -323,11 +282,8 @@ void app_main(void)
     rc522_register_events(scanner_1, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_1);
     rc522_start(scanner_1);
     tag_init_slot(0, scanner_1, rc522_mutex);
-    ESP_LOGI(TAG, "*** INIT SCANNER 1 DONE");
-#endif // ENABLE_SCANNER_1
 
-#ifdef ENABLE_SCANNER_2
-    ESP_LOGI(TAG, "*** INIT SCANNER 2");
+    ESP_LOGI(TAG, "Init scanner 2");
     rc522_spi_create(&scanner_2_config, &driver_2);
     rc522_driver_install(driver_2);
     rc522_create(
@@ -339,11 +295,8 @@ void app_main(void)
     rc522_register_events(scanner_2, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_2);
     rc522_start(scanner_2);
     tag_init_slot(1, scanner_2, rc522_mutex);
-    ESP_LOGI(TAG, "*** INIT SCANNER 2 DONE");
-#endif // ENABLE_SCANNER_2
 
-#ifdef ENABLE_SCANNER_3
-    ESP_LOGI(TAG, "*** INIT SCANNER 3");
+    ESP_LOGI(TAG, "Init scanner 3");
     rc522_spi_create(&scanner_3_config, &driver_3);
     rc522_driver_install(driver_3);
     rc522_create(
@@ -355,11 +308,8 @@ void app_main(void)
     rc522_register_events(scanner_3, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_3);
     rc522_start(scanner_3);
     tag_init_slot(2, scanner_3, rc522_mutex);
-    ESP_LOGI(TAG, "*** INIT SCANNER 3 DONE");
-#endif // ENABLE_SCANNER_3
 
-#ifdef ENABLE_SCANNER_4
-    ESP_LOGI(TAG, "*** INIT SCANNER 4");
+    ESP_LOGI(TAG, "Init scanner 4");
     rc522_spi_create(&scanner_4_config, &driver_4);
     rc522_driver_install(driver_4);
     rc522_create(
@@ -371,22 +321,13 @@ void app_main(void)
     rc522_register_events(scanner_4, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_4);
     rc522_start(scanner_4);
     tag_init_slot(3, scanner_4, rc522_mutex);
-    ESP_LOGI(TAG, "*** INIT SCANNER 4 DONE");
-#endif // ENABLE_SCANNER_4
 }
 
+/** Stop scanner tasks */
 void app_stop_scanners(void)
 {
-#ifdef ENABLE_SCANNER_1
     (void) rc522_destroy(scanner_1);
-#endif // ENABLE_SCANNER_1
-#ifdef ENABLE_SCANNER_2
     (void) rc522_destroy(scanner_2);
-#endif // ENABLE_SCANNER_2
-#ifdef ENABLE_SCANNER_3
     (void) rc522_destroy(scanner_3);
-#endif // ENABLE_SCANNER_3
-#ifdef ENABLE_SCANNER_4
     (void) rc522_destroy(scanner_4);
-#endif // ENABLE_SCANNER_4
 }

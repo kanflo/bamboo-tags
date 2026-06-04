@@ -21,6 +21,7 @@ typedef enum {
     led_global_state_none = 0,
     led_global_state_wifi_provisioning,
     led_global_state_wifi_connecting,
+    led_global_state_ota_updating,
     led_global_state_critical_error,
 } led_global_state_t;
 

@@ -98,7 +98,7 @@ static void led_critical_error()
 
 void led_identify_flash(void)
 {
-    #define IDENT_SHORT_DELAY  (150)
+    #define IDENT_SHORT_DELAY  (200)
     gpio_set_level(GPIO_GREEN_LED1, LED_ON);
     gpio_set_level(GPIO_RED_LED1, LED_ON);
     delay_ms(IDENT_SHORT_DELAY);
@@ -122,6 +122,27 @@ void led_identify_flash(void)
     delay_ms(IDENT_SHORT_DELAY);
     gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
     gpio_set_level(GPIO_RED_LED4, LED_OFF);
+}
+
+void led_ota_updating(void)
+{
+    #define OTA_DELAY  (500)
+
+    gpio_set_level(GPIO_RED_LED1, LED_OFF);
+    gpio_set_level(GPIO_RED_LED2, LED_OFF);
+    gpio_set_level(GPIO_RED_LED3, LED_OFF);
+    gpio_set_level(GPIO_RED_LED4, LED_OFF);
+
+    gpio_set_level(GPIO_GREEN_LED1, LED_ON);
+    gpio_set_level(GPIO_GREEN_LED2, LED_ON);
+    gpio_set_level(GPIO_GREEN_LED3, LED_ON);
+    gpio_set_level(GPIO_GREEN_LED4, LED_ON);
+    delay_ms(OTA_DELAY);
+    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
+    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
+    delay_ms(OTA_DELAY);
 }
 
 // States for the LED engine to determine which LEDs to light up, and in which pattern.
@@ -152,7 +173,7 @@ void led_identify_flash(void)
 
 // led_state_scanner_error
 #define CRITICAL_ERROR_GREEN   "____________"
-#define CRITICAL_ERROR_RED     "-_-_-_-_-_-_"
+#define CRITICAL_ERROR_RED     "--__--__--__"
 
 #define FLASH_ALTERNATE_Green  "--__--__--__"
 #define FLASH_ALTERNATE_RED    "__--__--__--"
@@ -224,6 +245,9 @@ static void led_task(void *arg)
                     break;
                 case led_global_state_wifi_provisioning:
                     led_wifi_provisioning_flash();
+                    break;
+                case led_global_state_ota_updating:
+                    led_ota_updating();
                     break;
                 case led_global_state_critical_error:
                     led_critical_error();

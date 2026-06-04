@@ -20,6 +20,7 @@
 #include "restapi.h"
 #include "backend.h"
 #include "delay.h"
+#include "leds.h"
 
 
 #define OTA_IS_A_TASK
@@ -208,6 +209,7 @@ ota_end:
 
 void shelfota_start(char *url)
 {
+    led_global_set(led_global_state_ota_updating);
     strncpy(g_url, url, MAX_URL_SIZE - 1);
     app_stop_scanners();
     restapi_deinit();
