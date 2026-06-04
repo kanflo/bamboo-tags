@@ -2,6 +2,11 @@ import argparse
 import threading
 import logging
 import time
+import http.server
+import ssl
+from multiprocessing import Process
+import os
+from typing import Any
 
 from flask import Flask, request
 
@@ -23,6 +28,50 @@ shelf_client = ShelfClient(client_name="RestAPI")
 # and does not recover until /init endpoint is called again
 last_heartbeat: float = 0
 TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
+OTA_PORT = 4443
+FIRMWARE_DIR = os.path.join(os.getcwd(), "firmware")
+
+class NoDirectoryListingHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args: Any, **kwargs: Any):
+        # Set the initial directory to "firmware"
+        self.logger = logging.getLogger("otaserver")
+        super().__init__(*args, directory=FIRMWARE_DIR, **kwargs)
+
+    def list_directory(self, path: Any) -> None:
+        """Return a 404 error instead of listing directory contents."""
+        del path
+        self.send_error(404, "Directory listing not allowed.")
+
+    def end_headers(self):
+        """Override to include specific headers if required."""
+        self.send_header("Access-Control-Allow-Origin", "*")
+        super().end_headers()
+
+    def log_message(self, format: Any, *args: Any):
+        """Redirect HTTP logging messages to the logger with custom formatting."""
+        self.logger.info(format % args)
+
+
+def run_https_ota_server():
+    """Run an HTTPS server that serves the OTA update files for the ESP32 tag reader.
+    Generate a self-signed certificate for the server if it does not exist. The certificate is valid for 365 days and is generated with the following command:
+    openssl req -new -x509 -days 365 -nodes -out server.crt -keyout server.key
+    """
+    # Define the server address and port
+    SERVER_ADDRESS = ("", OTA_PORT)
+
+    # Create an HTTP server instance with the custom handler
+    httpd = http.server.HTTPServer(SERVER_ADDRESS, NoDirectoryListingHandler)
+
+    # Create SSL context
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certfile="server.crt", keyfile="server.key")
+
+    # Wrap the server socket with SSL
+    httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+
+    logger.info(f"Serving OTA updates on https://localhost:{OTA_PORT}")
+    httpd.serve_forever()
 
 
 def send_shelf_init():
@@ -158,7 +207,7 @@ def rest_unformattedtagfound():
     return "OK"
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-d", "--debug", help="Run in debug mode, Flask will make the app restart if changed", action="store_true")
@@ -173,7 +222,10 @@ if __name__ == '__main__':
         time.sleep(5)
     logger.info("Connected to backend")
 
+    server_process = Process(target=run_https_ota_server, daemon=True)
+    server_process.start()
+
     heartbeat_thread = threading.Thread(target=heartbeat_check_thread, daemon=True)
     heartbeat_thread.start()
 
-    app.run(host = '0.0.0.0', port = config.FILAMENT_BACKEND_REST_PORT, debug = args.debug)
+    app.run(host = "0.0.0.0", port = config.FILAMENT_BACKEND_REST_PORT, debug = args.debug)

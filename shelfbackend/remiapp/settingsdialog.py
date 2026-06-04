@@ -99,6 +99,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 # Use relative time format if the shelf was seen within the last minute, otherwise use absolute time format
                 self.enable_action("shelf_name")
                 self.enable_action("identify_shelf")
+                self.enable_action("firmware_version")
                 last_seen_time = time.time()
                 self.set_input_value("shelf_name", version_info["name"])
                 self.set_input_value("firmware_version", version_info["version"])
@@ -107,6 +108,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 self.disable_action("identify_shelf")
                 self.set_input_value("shelf_name", "...")
                 self.set_input_value("firmware_version", "...")
+                self.disable_action("firmware_version")
 
             if last_seen_time is None:
                 last_seen_str = "Let's see about that"
@@ -141,7 +143,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 self.handle_identify_shelf()
                 self.start_shelf_thread()
             case "firmware_version":
-                logger.info("User wants to change firmware version. This is not implemented yet.")
+                self.handle_shelf_ota()
             case "shelf_address":
                 self.handle_shelf_address_settings()
             case "printer_settings":
@@ -183,6 +185,15 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         assert self.shelf_address is not None # We will never get here unless this is true
         api = readerapi.ReaderAPI(self.shelf_address)
         if api.identify():
+            self.set_input_value("identify_shelf", "Success")
+        else:
+            self.set_input_value("identify_shelf", "Failed to identify shelf")
+
+    def handle_shelf_ota(self):
+        """Handle the shelf OTA action. This will open the OTA page for the shelf in a new browser tab."""
+        assert self.shelf_address is not None # We will never get here unless this is true
+        api = readerapi.ReaderAPI(self.shelf_address)
+        if api.start_ota():
             self.set_input_value("identify_shelf", "Success")
         else:
             self.set_input_value("identify_shelf", "Failed to identify shelf")
