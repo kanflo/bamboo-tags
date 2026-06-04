@@ -392,6 +392,65 @@ class UpdateSettingResponse(Message):
     def error_message(self) -> str|None:
         return self._error_message
 
+class OTAStart(Message):
+    """Message indicating that the OTA process has started."""
+    def __init__(self):
+        super().__init__()
+
+    def __repr__(self) -> str:
+        return super().__repr__() + "(OTAStart)"
+
+class OTAProgress(Message):
+    """Message indicating the progress of the OTA process."""
+    def __init__(self, progress: int):
+        super().__init__()
+        self._progress = progress
+
+    @property
+    def progress(self) -> int:
+        return self._progress
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(OTAPROGRESS:{self.progress}%)"
+
+class OTAFinish(Message):
+    """Message indicating that the OTA process has finished."""
+    def __init__(self, success: bool):
+        super().__init__()
+        self._success = success
+
+    @property
+    def success(self) -> bool:
+        return self._success
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(OTAFINISH:{'SUCCESS' if self.success else 'FAILURE'})"
+
+class GetOTAState(Message):
+    """Message for querying the current OTA state."""
+    def __init__(self):
+        super().__init__()
+
+class GetOTAStateResponse(Message):
+    """Message for responding to GetOTAState with the current OTA state."""
+    def __init__(self, in_progress: bool, progress: float|None = None, success: bool|None = None):
+        super().__init__()
+        self._in_progress = in_progress
+        self._progress = progress
+        self._success = success
+
+    @property
+    def in_progress(self) -> bool:
+        return self._in_progress
+
+    @property
+    def progress(self) -> float:
+        return self._progress
+
+    @property
+    def success(self) -> bool|None:
+        return self._success
+
 
 """Messages used for testing below"""
 

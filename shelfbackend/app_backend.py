@@ -61,6 +61,11 @@ class FilamentBackend:
         self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         #self.shelf_address: str = "bambootags.local:8000"  # TODO: Save in database or config file
+        self.ota_in_progress: bool = False
+        self.ota_progress: int|None = None
+        self.ota_last_progress_update: float|None = None
+        self.ota_success: bool|None = None
+
         start_time: float = time.time()
         while time.time() - start_time < 5:
             try:
@@ -271,6 +276,28 @@ class FilamentBackend:
             except ValueError:
                 logger.error(f"🔴 Received invalid setting key: {msg.setting}")
                 sock.sendall(pickle.dumps(messages.UpdateSettingResponse(msg.setting, False, "Invalid setting key")))
+        elif isinstance(msg, messages.OTAStart):
+            logger.info(f"Received OTA start request")
+            self.ota_in_progress = True
+            self.ota_progress = 0
+            self.ota_last_progress_update = time.time()
+            self.ota_success = None
+            sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
+        elif isinstance(msg, messages.OTAProgress):
+            logger.info(f"Received OTA progress request, progress: {msg.progress}%")
+            self.ota_progress = msg.progress
+            self.ota_last_progress_update = time.time()
+            sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
+        elif isinstance(msg, messages.OTAFinish):
+            logger.info(f"Received OTA finish request, success: {msg.success}")
+            self.ota_in_progress = False
+            self.ota_progress = 100
+            self.ota_success = msg.success
+            self.ota_last_progress_update = time.time()
+            sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
+        elif isinstance(msg, messages.GetOTAState):
+            logger.info(f"Received get OTA state request")
+            sock.sendall(pickle.dumps(messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success)))
         else:
             logger.error(f"🔴 Received unknown message: {msg}")
             sock.sendall(pickle.dumps(messages.BackendResponse("Unknown message type")))

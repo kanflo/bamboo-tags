@@ -206,6 +206,53 @@ def rest_unformattedtagfound():
         return "NOK"
     return "OK"
 
+@app.route("/ota/start")
+def rest_ota_start():
+    """Start the OTA process for the tag reader."""
+    try:
+        logger.info(f"Starting OTA process")
+        if not shelf_client.send_request(messages.OTAStart()):
+            logger.error("Failed to send OTAStart message to backend")
+            return "NOK"
+    except Exception as e:
+        logger.error("API error", exc_info=e)
+        return "NOK"
+    return "OK"
+
+@app.route("/ota/progress")
+def rest_ota_progress():
+    """Receive OTA progress from the tag reader and publish the progress to the backend."""
+    try:
+        progress: str|None = request.args.get("progress")
+        if progress is None:
+            return "NOK"
+        progress_value: int = int(progress)
+        logger.info(f"OTA progress: {progress_value}%")
+        if not shelf_client.send_request(messages.OTAProgress(progress_value)):
+            logger.error("Failed to send OTAProgress message to backend")
+            return "NOK"
+    except Exception as e:
+        logger.error("API error", exc_info=e)
+        return "NOK"
+    return "OK"
+
+@app.route("/ota/finish")
+def rest_ota_finish():
+    """Receive OTA finish from the tag reader and publish the result to the backend."""
+    try:
+        success: str|None = request.args.get("success")
+        if success is None:
+            return "NOK"
+        success_value: bool = success.lower() == "1" or success.lower() == "true"
+        logger.info(f"OTA finished, success: {success_value}")
+        if not shelf_client.send_request(messages.OTAFinish(success_value)):
+            logger.error("Failed to send OTAFinish message to backend")
+            return "NOK"
+    except Exception as e:
+        logger.error("API error", exc_info=e)
+        return "NOK"
+    return "OK"
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
