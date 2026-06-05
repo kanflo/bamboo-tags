@@ -204,6 +204,9 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         elif isinstance(widget, DropDown):
             widget.select_by_value(str(value)) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
             return True
+        if isinstance(widget, gui.Progress):
+            widget.set_value(int(value)) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            return True
         else:
             logger.error(f"Unsupported widget type for key {key}: {type(widget)}")
             return False
@@ -308,6 +311,28 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         inner_container.append(button, key="btn" + key) # pyright: ignore[reportUnknownMemberType]
         container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
         self._actions[key] = button
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
+
+    def add_progress_bar(self, title: str, key: str, value: int, max_value: int = 100) -> None:
+        """Add a caption with a progress bar
+
+        Args:
+            title (str): Title of progress bar
+            key (str): Key of setting, must be unique in this dialog
+            value (int): Value of progress bar (0-{max_value})
+            max_value (int): Maximum value of progress bar, defaults to 100
+        """
+        logger.info(f"Adding progress bar with title {title}, key {key}, value {value}")
+        field: gui.Progress = gui.Progress(value=0, max=max_value, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
+        field.set_value(value) # pyright: ignore[reportUnknownMemberType]
+        self.add_input(key, field)
+        label = Label(title)
+        label.css_margin = "0px 5px"
+        label.style["min-width"] = "30%"
+        container = HBox()
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+        container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
     def disable_action(self, key: str):
