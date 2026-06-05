@@ -5,11 +5,12 @@ This is a todo for all parts of the system.
 
 REMI
 ----
+[ ] OTA dialog. List available firmware versions, implement progress bar and status of OTA
 [ ] Settings dialog
 [-] Edit tag dialog
     Mostly complete, any other requirements?
 [ ] Dialog for viewing filaments from the filament database. If should be possible to updated
-    the weight of the filament. (****)
+    the weight of the filament.
 [ ] Bambu cloud integration. REMI should be able to access the bambu cloud enabling us to monitor
     print jobs and download filament usage. The REMI app is a suitable place to log onto the cloud,
     sending the token to the backend that in turns sends it to the printer app.
@@ -22,7 +23,6 @@ Printer
 [x] Sync filaments with printer. Duh!
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
-    (****)
 
 Backend
 -------
@@ -41,8 +41,6 @@ Backend
 Probably obsolete
 -----------------
 [ ] PrinterAPP said "Printer online status changed to offline" but backend was not updated to this
-[x] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
-    That seems to have changed now that the printer app runs in a separate process
 
 
 REST
@@ -55,8 +53,6 @@ REST
 ESP32
 -----
 [ ] OTA: use ~/git/esp32/ota/get-started-with-esp32-ota/native_ota_example
-[x] REST will run an SSL http.server serving the firmware binary
-[ ] REST will also have endpoints for FW information and OTA start/progress/finish
 [ ] Empty /rename call crashes the reader
 [ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 [?] Save backend address in flash, and other settings
@@ -91,6 +87,10 @@ ESP32
 
 DONE
 ----
+[x] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
+    That seems to have changed now that the printer app runs in a separate process
+[x] REST will run an SSL http.server serving the firmware binary
+[x] REST will also have endpoints for FW information and OTA start/progress/finish
 [x] REST: How can we let the backend inform the REST API that we have changed the IP number of the shelf?
     (seems it does not need the shelf address, it is fetched from the backend when sending the shelf init)
 [x] Backend: Shelf should call backend when it has booted
