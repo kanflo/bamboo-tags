@@ -215,13 +215,15 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         firmware_list: list[str] =self.list_firmware()
         # Strip esp32-tags- and .bin from the firmware names for display in the dropdown
         firmware_list = [fw.replace("esp32-tags-", "").replace(".bin", "") for fw in firmware_list]
+        selected_index: int|None = None
         try:
-            selected_index = firmware_list.index(self.firmware_version) if self.firmware_version in firmware_list else 0
-            firmware_list[selected_index] += CUR_FW_MARK
+            selected_index = firmware_list.index(self.firmware_version) if self.firmware_version in firmware_list else None
+            if selected_index is not None:
+                firmware_list[selected_index] += CUR_FW_MARK
         except ValueError:
-            selected_index = 0
+            selected_index = None
 
-        self.second_settings_dialog.add_dropdown_setting("Firmware Version", "firmware_list", firmware_list, selected_index)
+        self.second_settings_dialog.add_dropdown_setting("Firmware Version", "firmware_list", firmware_list, 0 if selected_index is None else selected_index)
         self.second_settings_dialog.add_progress_bar("", "progress", 0, 100)
         self.second_settings_dialog.show(self.app)
 
