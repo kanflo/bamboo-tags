@@ -20,8 +20,10 @@
  *    Return reader status, including present tags
  *  /version
  *    Return reader version, including build timestamp and git revision
- *  /reboot
+ *  /restart
  *    Reboot the device
+ *  /ota?firmware=<firmware>
+ *    Initiate OTA update with the specified firmware
  *
  * Please keen this API and ../new-shelfbackend/readerapi.py in sync
  */

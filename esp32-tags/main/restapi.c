@@ -32,7 +32,6 @@ static const char *TAG = "api";
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
 #define HTTPS_OTA_PORT (4443L)
-#define OTA_FIRMWARE_PATH "firmware.bin"
 
 #define MAX_URI_HANDLERS (16)
 
@@ -671,8 +670,7 @@ static esp_err_t rename_handler(httpd_req_t *req)
 /* The rename handler */
 static esp_err_t restart_handler(httpd_req_t *req)
 {
-    (void) req;
-    ESP_LOGI(TAG, "******************** Restarting device ********************");
+    ESP_LOGI(TAG, "Restarting device");
     const char* resp_str = "OK";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
     delay_ms(250);
@@ -682,17 +680,73 @@ static esp_err_t restart_handler(httpd_req_t *req)
 
 static esp_err_t ota_handler(httpd_req_t *req)
 {
-    (void) req;
-    ESP_LOGI(TAG, "******************** OTA update requested ********************");
-    const char* resp_str = "OK";
+    ESP_LOGI(TAG, "OTA update requested");
+    char *buf = 0;
+    char *encoded_param_data = 0;
+    char *firmware = 0;
+    size_t buf_len;
+    bool request_ok = false;
 
-    char ota_url[256];
-    snprintf(ota_url, sizeof(ota_url), "https://%s:%" PRIu32 "/%s", g_backend_address, HTTPS_OTA_PORT, OTA_FIRMWARE_PATH);
-    ESP_LOGI(TAG, "OTA URL: %s", ota_url);
+    // Read URL query string, extra byte for null termination.
+    buf_len = httpd_req_get_url_query_len(req) + 1;
+    do {
+        if (buf_len > 1) {
+            buf = malloc(buf_len);
+            if (!buf) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 1");
+                break;
+            }
+            encoded_param_data = malloc(buf_len);
+            if (!encoded_param_data) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 2");
+                break;
+            }
+            firmware = malloc(buf_len);
+            if (!firmware) {
+                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory 3");
+                break;
+            }
 
+            memset(buf, 0, buf_len);
+            memset(encoded_param_data, 0, buf_len);
+            memset(firmware, 0, buf_len);
+
+            if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                /* Get value of expected key from query string */
+                if (httpd_query_key_value(buf, "firmware", encoded_param_data, buf_len) == ESP_OK) {
+                    example_uri_decode(firmware, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    ESP_LOGI(TAG, "firmware=%s", firmware);
+                    if (true) {
+                        // @todo: Handler illegal names better, and enforce some kind of length limit
+                    } else {
+                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal firmware parameter");
+                        break;
+                    }
+                } else {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing firmware parameter");
+                    break;
+                }
+            } else {
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+                break;
+            }
+        }
+        request_ok = true;
+    } while(0);
+
+    const char* resp_str = request_ok ? "OK" : "FAIL";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    if (request_ok) {
+        char ota_url[256];
+        snprintf(ota_url, sizeof(ota_url), "https://%s:%" PRIu32 "/%s", g_backend_address, HTTPS_OTA_PORT, firmware);
+        ESP_LOGI(TAG, "OTA URL: %s", ota_url);
+        delay_ms(250);
+        shelfota_start((char*) ota_url);
+    }
 
-    delay_ms(250);
-    shelfota_start((char*) ota_url);
+    if (buf) free(buf);
+    if (encoded_param_data) free(encoded_param_data);
+    if (firmware) free(firmware);
     return ESP_OK;
 }

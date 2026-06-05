@@ -306,7 +306,6 @@ bool backend_tag_removed(uint16_t slot_number)
 /**
  * @brief Inform the backend that we have rebooted
  *
- * @param slot_number Slot number where the tag was found (1..N)
  * @return true Call success
  * @return false Call failed
  */

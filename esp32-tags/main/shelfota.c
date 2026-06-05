@@ -118,12 +118,9 @@ static void shelfota_task(void *args)
     esp_err_t err = esp_https_ota_begin(&ota_config, &https_ota_handle);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "ESP HTTPS OTA Begin failed");
+        goto ota_end;
         //shelfota_mqtt_publish(ota_mqtt_client, (char*) shelfota_FAILED, g_node_id);
-#ifdef OTA_IS_A_TASK
-        vTaskDelete(NULL);
-#endif // OTA_IS_A_TASK
     }
-    ESP_LOGI(TAG, "ESP HTTPS OTA Finished");
 
     esp_app_desc_t app_desc;
     err = esp_https_ota_get_img_desc(https_ota_handle, &app_desc);
@@ -170,7 +167,10 @@ static void shelfota_task(void *args)
     (void) backend_ota_progress(100);
 
 ota_end:
-    if (download_successful) {
+    if (!download_successful) {
+        (void) backend_ota_finish(false);
+        ESP_LOGE(TAG, "OTA download failed");
+    } else {
         ESP_LOGI(TAG, "Finishing");
 
 #if 0
@@ -197,6 +197,7 @@ ota_end:
         vTaskDelete(NULL);
 #endif // OTA_IS_A_TASK
     }
+    // We will restart when this task exits, but that's ok
 }
 
 #if 0
