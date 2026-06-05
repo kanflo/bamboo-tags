@@ -1,6 +1,8 @@
 """The dialog for editing settings"""
 
 import logging
+import os
+import re
 import time
 
 from remi.gui import *
@@ -17,6 +19,8 @@ import readerapi
 logger = logging.getLogger(__name__)
 
 SECOND_DIALOG_WIDTH = "500px"
+
+CUR_FW_MARK = " ☑️"
 
 class SettingsDialog(SimpleSettings, SimpleSettingsParent):
     """A dialog for editing tags"""
@@ -102,7 +106,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 self.enable_action("firmware_version")
                 last_seen_time = time.time()
                 self.set_input_value("shelf_name", version_info["name"])
-                self.set_input_value("firmware_version", version_info["version"])
+                self.set_input_value("firmware_version", version_info['version'])
             else:
                 self.disable_action("shelf_name")
                 self.disable_action("identify_shelf")
@@ -122,6 +126,21 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             last_pinged = time.time()
         logger.info("Shelf thread stopped")
 
+    def list_firmware(self) -> list[str]:
+        """List the firmware files in the firmware directory. This is used to populate the dropdown for selecting firmware for OTA."""
+        try:
+            firmware_files: list[str] = []
+            for fw in os.listdir("firmware"):
+                # Only include files that match the pattern "esp32-tags-YYYYMMDD-HHMMSS-<githash>.bin"
+                r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}\.bin", fw)
+                if r:
+                    logger.info(f"Found firmware file: {fw}")
+                    firmware_files.append(fw)
+            firmware_files.sort(reverse=True)  # Sort with newest first
+            return firmware_files
+        except Exception as e:
+            logger.error(f"Error listing firmware files: {e}")
+            return []
 
     def get_shelf_info(self, address: str) -> dict[str, str|None]:
         """Get the shelf info from the shelf address. This includes the shelf name and firmware version. If the shelf cannot be reached, returns "Unknown" for both."""
@@ -190,13 +209,21 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             self.set_input_value("identify_shelf", "Failed to identify shelf")
 
     def handle_shelf_ota(self):
-        """Handle the shelf OTA action. This will open the OTA page for the shelf in a new browser tab."""
-        assert self.shelf_address is not None # We will never get here unless this is true
-        api = readerapi.ReaderAPI(self.shelf_address)
-        if api.start_ota():
-            self.set_input_value("identify_shelf", "Success")
-        else:
-            self.set_input_value("identify_shelf", "Failed to identify shelf")
+        """Handle the shelf OTA action."""
+        assert self.shelf_address is not None  # We will never get here unless this is true
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_ota", title="Shelf Firmware Upgrade", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
+        firmware_list: list[str] =self.list_firmware()
+        # Strip esp32-tags- and .bin from the firmware names for display in the dropdown
+        firmware_list = [fw.replace("esp32-tags-", "").replace(".bin", "") for fw in firmware_list]
+        try:
+            selected_index = firmware_list.index(self.firmware_version) if self.firmware_version in firmware_list else 0
+            firmware_list[selected_index] += CUR_FW_MARK
+        except ValueError:
+            selected_index = 0
+
+        self.second_settings_dialog.add_dropdown_setting("Firmware Version", "firmware_list", firmware_list, selected_index)
+        self.second_settings_dialog.add_progress_bar("", "progress", 0, 100)
+        self.second_settings_dialog.show(self.app)
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
@@ -216,23 +243,30 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         """Callback for when the settings dialog is closed."""
         del dialog
         logger.info(f"Settings dialog {dialog_key} was OK:ed") # pyright: ignore[reportUnknownParameterType]
+        self.start_shelf_thread()
         assert self.second_settings_dialog
         if dialog_key == "shelf_address":
-            self.second_settings_dialog.start_spinner("Updating shelf address...")
+            #self.second_settings_dialog.start_spinner("Updating shelf address...")
             logger.info("Starting shelf address thread")
             t = threading.Thread(target=self._shelf_address_thread)
             t.daemon = True
             t.start()
             return False
         elif dialog_key == "shelf_name":
-            self.second_settings_dialog.start_spinner("Updating shelf name...")
+            #self.second_settings_dialog.start_spinner("Updating shelf name...")
             logger.info("Starting shelf rename thread")
             t = threading.Thread(target=self._shelf_name_thread)
             t.daemon = True
             t.start()
             return False
+        elif dialog_key == "shelf_ota":
+            logger.info("Starting shelf OTA thread")
+            t = threading.Thread(target=self._shelf_ota_thread)
+            t.daemon = True
+            t.start()
+            return False
         else:
-            logger.error(f"Settings dialog closed with key {dialog_key}, but no handling is implemented for this key.")
+            logger.error(f"Settings dialog OK:ed with key {dialog_key}, but no handling is implemented for this key.")
         return True
 
     def _shelf_address_thread(self):
@@ -316,3 +350,90 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.set_input_value("shelf_address", self.shelf_address)
         self.set_input_value("identify_shelf", "...")
         self.second_settings_dialog.hide()
+
+    def _shelf_ota_thread(self):
+        """A thread that updates the shelf name (ie. mDNS name) in the reader and in the backend."""
+        assert self.second_settings_dialog
+        assert self.shelf_address
+        self.second_settings_dialog.start_spinner("Preparing OTA...")
+        self.second_settings_dialog.disable_buttons()
+
+        api: readerapi.ReaderAPI = readerapi.ReaderAPI(self.shelf_address)
+        self.second_settings_dialog.get_input_value("firmware_list")
+        selected_fw: str|None = self.second_settings_dialog.get_input_value("firmware_list")
+        assert selected_fw is not None
+        if CUR_FW_MARK in selected_fw:
+            selected_fw = selected_fw.replace(CUR_FW_MARK, "")
+        logger.info(f"Got selected firmware: {selected_fw}")
+
+        if not api.start_ota(f"esp32-tags-{selected_fw}.bin"):
+            logger.error("Failed to start OTA")
+            self.second_settings_dialog.stop_spinner("Failed to start OTA.")
+            self.second_settings_dialog.enable_buttons()
+            return
+
+        ota_start_time = time.time()
+        ota_in_progress = True
+        ota_success = False
+
+        while time.time() - ota_start_time < 15:  # Wait 15s for OTA to start
+            response: messages.Message|None = self.client.send_request(messages.GetOTAState())
+            if not response or not isinstance(response, messages.GetOTAStateResponse): # or not response.success:
+                continue
+            if response.in_progress:
+                logger.info("OTA has started")
+                break
+            time.sleep(0.5)
+
+        while ota_in_progress and time.time() - ota_start_time < 300:  # Timeout after 5 minutes
+            response: messages.Message|None = self.client.send_request(messages.GetOTAState())
+            if not response or not isinstance(response, messages.GetOTAStateResponse): # or not response.success:
+                logger.error(f"Failed to get OTA state from backend, got response: {response}")
+                self.second_settings_dialog.stop_spinner("Failed to get OTA state from backend.")
+                self.second_settings_dialog.enable_buttons()
+                return
+            logger.info(f"Got OTA state: in_progress={response.in_progress}, progress={response.progress}, success={response.success}")
+            if response.progress > 0:
+                self.second_settings_dialog.stop_spinner()
+            if not response.in_progress:
+                ota_in_progress = False
+                if response.success:
+                    logger.info("OTA completed successfully")
+                    ota_success = True
+                    self.second_settings_dialog.stop_spinner("OTA completed successfully.")
+                    break
+                else:
+                    logger.error("OTA failed")
+                    self.second_settings_dialog.stop_spinner("OTA failed.")
+                    self.second_settings_dialog.enable_buttons()
+                break
+            logger.info(f"OTA in progress, progress: {response.progress}%")
+            self.second_settings_dialog.set_input_value("progress", response.progress)
+            time.sleep(0.5)
+
+        if ota_in_progress:
+            logger.error("OTA timed out")
+            self.second_settings_dialog.stop_spinner("OTA timed out.")
+            self.second_settings_dialog.enable_buttons()
+            return
+
+        if ota_success:
+            ping_success: bool = False
+            self.second_settings_dialog.start_spinner("Reconnecting to upgraded shelf...")
+            time.sleep(2)  # Wait for shelf to reboot before trying to ping
+            start_time = time.time()
+            while time.time() - start_time < 60:
+                if api.ping():
+                    logger.info("Successfully pinged tag reader after OTA")
+                    ping_success = True
+                    break
+                logger.info("Waiting for tag reader to reboot after OTA...")
+                time.sleep(0.5)
+
+            if not ping_success:
+                self.second_settings_dialog.stop_spinner("Failed to reconnect to tag reader after OTA.")
+            else:
+                for i in range(3, 0, -1):
+                    self.second_settings_dialog.stop_spinner(f"Success 🎉 Closing in {i} second{'s' if i != 1 else ''}.")
+                    time.sleep(1)
+                self.second_settings_dialog.hide()

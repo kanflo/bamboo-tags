@@ -289,14 +289,14 @@ class FilamentBackend:
             self.ota_last_progress_update = time.time()
             sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
         elif isinstance(msg, messages.OTAFinish):
-            logger.info(f"Received OTA finish request, success: {msg.success}")
+            logger.info(f"🟠 Received OTA finish request, success: {msg.success}")
             self.ota_in_progress = False
             self.ota_progress = 100
             self.ota_success = msg.success
             self.ota_last_progress_update = time.time()
             sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
         elif isinstance(msg, messages.GetOTAState):
-            logger.info(f"Received get OTA state request")
+            logger.info(f"🟠 Received get OTA state request")
             sock.sendall(pickle.dumps(messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success)))
         else:
             logger.error(f"🔴 Received unknown message: {msg}")

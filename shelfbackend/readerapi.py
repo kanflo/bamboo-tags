@@ -47,10 +47,10 @@ class ReaderAPI:
             logging.error(f"Error identifying tag reader: {e}")
             return False
 
-    def start_ota(self) -> bool:
+    def start_ota(self, firmware_name: str) -> bool:
         """Starts the OTA process for the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/ota", timeout=5)
+            response = self.session.get(f"http://{self.reader_address}/ota?firmware={firmware_name}", timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:

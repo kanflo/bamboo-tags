@@ -433,7 +433,7 @@ class GetOTAState(Message):
 
 class GetOTAStateResponse(Message):
     """Message for responding to GetOTAState with the current OTA state."""
-    def __init__(self, in_progress: bool, progress: float|None = None, success: bool|None = None):
+    def __init__(self, in_progress: bool, progress: int|None = None, success: bool|None = None):
         super().__init__()
         self._in_progress = in_progress
         self._progress = progress
@@ -444,8 +444,8 @@ class GetOTAStateResponse(Message):
         return self._in_progress
 
     @property
-    def progress(self) -> float:
-        return self._progress
+    def progress(self) -> int:
+        return 0 if self._progress is None else self._progress
 
     @property
     def success(self) -> bool|None:
