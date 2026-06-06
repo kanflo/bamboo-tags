@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 SECOND_DIALOG_WIDTH = "500px"
 
 CUR_FW_MARK = " ☑️"
+OTA_START_TIMEOUT = 15  # Seconds to wait for OTA to start before timing out
+OTA_UPDATE_TIMEOUT = 60  # Seconds to wait for OTA to complete before timing out
+OTA_RESYNC_TIMEOUT = 20  # Seconds to wait for shelf to come back online after OTA before timing out
 
 class SettingsDialog(SimpleSettings, SimpleSettingsParent):
     """A dialog for editing tags"""
@@ -248,14 +251,14 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.start_shelf_thread()
         assert self.second_settings_dialog
         if dialog_key == "shelf_address":
-            #self.second_settings_dialog.start_spinner("Updating shelf address...")
+            #self.second_settings_dialog.start_spinner("Updating shelf address.")
             logger.info("Starting shelf address thread")
             t = threading.Thread(target=self._shelf_address_thread)
             t.daemon = True
             t.start()
             return False
         elif dialog_key == "shelf_name":
-            #self.second_settings_dialog.start_spinner("Updating shelf name...")
+            #self.second_settings_dialog.start_spinner("Updating shelf name.")
             logger.info("Starting shelf rename thread")
             t = threading.Thread(target=self._shelf_name_thread)
             t.daemon = True
@@ -274,7 +277,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
     def _shelf_address_thread(self):
         """A thread that tries to ping the tag reader at the new address, and if successful, closes the dialog. Otherwise, it shows an error message."""
         assert self.second_settings_dialog
-        self.second_settings_dialog.start_spinner("Updating shelf address...")
+        self.second_settings_dialog.start_spinner("Updating shelf address.")
         self.second_settings_dialog.disable_buttons()
 
         shelf_address: str|None = self.second_settings_dialog.get_input_value("shelf_address")
@@ -307,7 +310,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         """A thread that updates the shelf name (ie. mDNS name) in the reader and in the backend."""
         assert self.second_settings_dialog
         assert self.shelf_address
-        self.second_settings_dialog.start_spinner("Updating shelf name...")
+        self.second_settings_dialog.start_spinner("Updating shelf name.")
         self.second_settings_dialog.disable_buttons()
 
         shelf_name: str|None = self.second_settings_dialog.get_input_value("shelf_name")
@@ -328,7 +331,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         logger.info(f"API has {api.reader_address}")
 
         start_time = time.time()
-        self.second_settings_dialog.start_spinner("Connecting to shelf...")
+        self.second_settings_dialog.start_spinner("Connecting to shelf.")
         while time.time() - start_time < 30:
             if api.ping():
                 break
@@ -357,7 +360,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         """A thread that updates the shelf name (ie. mDNS name) in the reader and in the backend."""
         assert self.second_settings_dialog
         assert self.shelf_address
-        self.second_settings_dialog.start_spinner("Preparing OTA...")
+        self.second_settings_dialog.start_spinner("Preparing upgrade.")
         self.second_settings_dialog.disable_buttons()
 
         api: readerapi.ReaderAPI = readerapi.ReaderAPI(self.shelf_address)
@@ -375,23 +378,30 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             return
 
         ota_start_time = time.time()
-        ota_in_progress = True
+        ota_in_progress = False
         ota_success = False
 
-        while time.time() - ota_start_time < 15:  # Wait 15s for OTA to start
+        while time.time() - ota_start_time < OTA_START_TIMEOUT:
             response: messages.Message|None = self.client.send_request(messages.GetOTAState())
             if not response or not isinstance(response, messages.GetOTAStateResponse): # or not response.success:
                 continue
             if response.in_progress:
+                ota_in_progress = True
                 logger.info("OTA has started")
                 break
             time.sleep(0.5)
 
-        while ota_in_progress and time.time() - ota_start_time < 300:  # Timeout after 5 minutes
+        if not ota_in_progress:
+            logger.error("OTA did not start within expected time")
+            self.second_settings_dialog.stop_spinner("Upgrade failed.")
+            self.second_settings_dialog.enable_buttons()
+            return
+
+        while ota_in_progress and time.time() - ota_start_time < OTA_UPDATE_TIMEOUT:
             response: messages.Message|None = self.client.send_request(messages.GetOTAState())
             if not response or not isinstance(response, messages.GetOTAStateResponse): # or not response.success:
                 logger.error(f"Failed to get OTA state from backend, got response: {response}")
-                self.second_settings_dialog.stop_spinner("Failed to get OTA state from backend.")
+                self.second_settings_dialog.stop_spinner("Failed to get upgrade state from backend.")
                 self.second_settings_dialog.enable_buttons()
                 return
             logger.info(f"Got OTA state: in_progress={response.in_progress}, progress={response.progress}, success={response.success}")
@@ -402,11 +412,11 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 if response.success:
                     logger.info("OTA completed successfully")
                     ota_success = True
-                    self.second_settings_dialog.stop_spinner("OTA completed successfully.")
+                    self.second_settings_dialog.stop_spinner("Upgrade completed successfully.")
                     break
                 else:
                     logger.error("OTA failed")
-                    self.second_settings_dialog.stop_spinner("OTA failed.")
+                    self.second_settings_dialog.stop_spinner("Upgrade failed.")
                     self.second_settings_dialog.enable_buttons()
                 break
             logger.info(f"OTA in progress, progress: {response.progress}%")
@@ -415,21 +425,21 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
         if ota_in_progress:
             logger.error("OTA timed out")
-            self.second_settings_dialog.stop_spinner("OTA timed out.")
+            self.second_settings_dialog.stop_spinner("Upgrade timed out.")
             self.second_settings_dialog.enable_buttons()
             return
 
         if ota_success:
             ping_success: bool = False
-            self.second_settings_dialog.start_spinner("Reconnecting to upgraded shelf...")
+            self.second_settings_dialog.start_spinner("Reconnecting to upgraded shelf.")
             time.sleep(2)  # Wait for shelf to reboot before trying to ping
             start_time = time.time()
-            while time.time() - start_time < 60:
+            while time.time() - start_time < OTA_RESYNC_TIMEOUT:
                 if api.ping():
                     logger.info("Successfully pinged tag reader after OTA")
                     ping_success = True
                     break
-                logger.info("Waiting for tag reader to reboot after OTA...")
+                logger.info("Waiting for tag reader to reboot after OTA.")
                 time.sleep(0.5)
 
             if not ping_success:
