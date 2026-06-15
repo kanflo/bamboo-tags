@@ -9,6 +9,7 @@ import messages
 from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
 from datatypes.shelf import FilamentShelf
 from settings import SettingType
+from snitch import ShelfSnitch
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,7 @@ class ShelfClient:
         self._socket: socket.socket|None = None
         self._request_push: bool = False
         self._timeout = 2.0
+        self._snitch: ShelfSnitch = ShelfSnitch()
 
     @property
     def client_name(self) -> str:
@@ -44,6 +46,7 @@ class ShelfClient:
         try:
             response_data = self._socket.recv(4096)
             response_obj = pickle.loads(response_data)
+            self._snitch.report(self.client_name, response_obj)
             return response_obj
         except TimeoutError:
             return None
@@ -56,7 +59,7 @@ class ShelfClient:
             return None
 
     def _exchange(self, message: messages.Message, timeout: float = 1.0) -> messages.Message|None:
-        """Exchange a message with the server and return the response."""
+        """Exchange a message with the backend and return the response."""
         assert self._socket is not None
         #if self._socket is None:
         #    logger.warning("Not connected to server")
@@ -64,6 +67,9 @@ class ShelfClient:
         start_time: float = time.time()
         for _ in range(NUM_ATTEMPTS):
             try:
+                message.source = self.client_name
+                message.destination = "Backend"
+                self._snitch.report(self.client_name, message)
                 data = pickle.dumps(message)
                 self._socket.sendall(data)
                 return self.recv_message()

@@ -18,7 +18,25 @@ class BambuCloudState(Enum):
 class Message:
     """The base class used for messages exchanged between client and server."""
     def __init__(self):
-        pass
+        self._source: str = ""
+        self._destination: str = ""
+
+    @property
+    def source(self) -> str:
+        return self._source
+
+    @source.setter
+    def source(self, source: str):
+        self._source = source
+
+    @property
+    def destination(self) -> str:
+        return self._destination
+
+    @destination.setter
+    def destination(self, destination: str):
+        self._destination = destination
+
 
 class BackendResponse(Message):
     """The base class for responses from the backend server."""
