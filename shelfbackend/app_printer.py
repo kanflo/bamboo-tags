@@ -31,8 +31,8 @@ logger = logging.getLogger(__name__)
 class BambuPrinter:
     """An interface to the PyBambu library"""
     def __init__(self) -> None:
-        self._client = ShelfClient(client_name="PrinterApp")
-        self._push_client = ShelfClient(client_name="PrinterApp Push")
+        self._client = ShelfClient(client_name="Printer")
+        self._push_client = ShelfClient(client_name="Printer Push")
         self.bambu_client: pybambu.BambuClient|None = None
         self.bambu_cloud: pybambu.BambuCloud|None = None
         self.settings: BackendSettings = BackendSettings()

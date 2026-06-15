@@ -10,13 +10,13 @@ logger = logging.getLogger(__name__)
 
 RESET = "\x1b[0m"
 COLORS = {
-    "RED": "\x1b[31m",
     "GREEN": "\x1b[32m",
     "YELLOW": "\x1b[33m",
     "BLUE": "\x1b[34m",
     "MAGENTA": "\x1b[35m",
     "CYAN": "\x1b[36m",
     "WHITE": "\x1b[37m",
+    "RED": "\x1b[31m",
     # bright variants
     "BRIGHT_BLACK": "\x1b[90m",
     "BRIGHT_RED": "\x1b[91m",
@@ -61,8 +61,8 @@ def main():
     colors.lookup("RestAPI")
     colors.lookup("REMI")
     colors.lookup("REMI Push")
-    colors.lookup("PrinterApp")
-    colors.lookup("PrinterApp Push")
+    colors.lookup("Printer")
+    colors.lookup("Printer Push")
     colors.lookup("CliClient")
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -75,7 +75,7 @@ def main():
                 data, _ = sock.recvfrom(4096)
                 response_obj = pickle.loads(data)
                 if isinstance(response_obj, SnitchMessage):
-                    logger.info(f"[{colors.lookup(response_obj.reporter)}{response_obj.reporter:18s}{RESET}] {colors.lookup(response_obj.message.source)}{response_obj.message.source:18s}{RESET} -> {colors.lookup(response_obj.message.destination)}{response_obj.message.destination:18s}{RESET} : {response_obj.message}")
+                    logger.info(f"[{colors.lookup(response_obj.reporter)}{response_obj.reporter:12s}{RESET}] {colors.lookup(response_obj.message.source)}{response_obj.message.source:12s}{RESET} -> {colors.lookup(response_obj.message.destination)}{response_obj.message.destination:12s}{RESET} : {response_obj.message}")
                 else:
                     logger.error(f"Received unknown message {response_obj}")
 

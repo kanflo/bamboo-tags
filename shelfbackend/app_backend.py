@@ -208,7 +208,7 @@ class FilamentBackend:
             self.add_tag_to_db(msg.tag)
             if msg.tag.is_valid:
                 # TODO: Resend after 8-10s if the slot does not become synced
-                self.send_to("PrinterApp Push", msg)
+                self.send_to("Printer Push", msg)
             #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
             if in_sync and self.reader is not None:
@@ -260,7 +260,8 @@ class FilamentBackend:
                 for s in self.clients:
                     if self.clients[s].push_requested:
                         logger.info(f"Sending test push to {self.clients[s].client_name}")
-                        s.sendall(pickle.dumps(messages.TestPush()))
+                        #s.sendall(pickle.dumps(messages.TestPush()))
+                        self.send_message(s, messages.TestPush())
             else:
                 #sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
                 self.send_message(sock, messages.BackendResponse("Not in test mode"))
@@ -337,7 +338,7 @@ class FilamentBackend:
         elif isinstance(msg, messages.UpdatePrinterSettings):
             logger.info(f"🟠 Received get UpdatePrinterSettings from {self.clients[sock].client_name}")
             logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
-            self.send_to("PrinterApp Push", msg)
+            self.send_to("Printer Push", msg)
         elif isinstance(msg, messages.PrinterSettingsValidated):
             logger.info("🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣")
             logger.info(f"🟠 Received get PrinterSettingsValidated")
