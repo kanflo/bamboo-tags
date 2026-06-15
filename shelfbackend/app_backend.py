@@ -143,9 +143,8 @@ class FilamentBackend:
         """Send message to a client"""
         message_sent: bool = False
         for s in self.clients:
-            if self.clients[s].client_name == "PrinterApp Push":
-                logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
-                logger.info(f"Sending message to {client_name}")
+            if self.clients[s].client_name == client_name:
+                logger.info(f"⚪ Sending message {message} to {client_name}")
                 s.sendall(pickle.dumps(message))
                 message_sent = True
         if not message_sent:
@@ -298,6 +297,24 @@ class FilamentBackend:
         elif isinstance(msg, messages.GetOTAState):
             logger.info(f"🟠 Received get OTA state request")
             sock.sendall(pickle.dumps(messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success)))
+        elif isinstance(msg, messages.UpdatePrinterSettings):
+            logger.info(f"🟠 Received get UpdatePrinterSettings from {self.clients[sock].client_name}")
+            logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
+            self.send_to("PrinterApp Push", msg)
+        elif isinstance(msg, messages.PrinterSettingsValidated):
+            logger.info("🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣")
+            logger.info(f"🟠 Received get PrinterSettingsValidated")
+            if msg.success:
+                logger.info("Printer settings validated, saving updated settings")
+                self.settings.set(SettingType.PRINTER_SERIAL, msg.serial_number)
+                self.settings.set(SettingType.PRINTER_HOST, msg.printer_host)
+                self.settings.set(SettingType.PRINTER_ACCESS_CODE, msg.printer_access_code)
+                self.settings.set(SettingType.PRINTER_LOCAL_MQTT, str(msg.local_mqtt))
+                self.settings.save()
+            else:
+                logger.error("Printer settings failed validation")
+            sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
+            self.send_to("REMI Push", msg)
         else:
             logger.error(f"🔴 Received unknown message: {msg}")
             sock.sendall(pickle.dumps(messages.BackendResponse("Unknown message type")))

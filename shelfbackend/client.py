@@ -55,12 +55,13 @@ class ShelfClient:
             logger.error("Client reconnected to backend")
             return None
 
-    def _exchange(self, message: messages.Message) -> messages.Message|None:
+    def _exchange(self, message: messages.Message, timeout: float = 1.0) -> messages.Message|None:
         """Exchange a message with the server and return the response."""
         assert self._socket is not None
         #if self._socket is None:
         #    logger.warning("Not connected to server")
         #    return None
+        start_time: float = time.time()
         for _ in range(NUM_ATTEMPTS):
             try:
                 data = pickle.dumps(message)
@@ -73,11 +74,13 @@ class ShelfClient:
             except Exception as e:
                 logger.error(f"Error during message exchange: {e}", exc_info=e)
                 continue
+            if time.time() > start_time + timeout:
+                logger.error("Timeout waiting for reply")
             logger.info("Retrying message exchange...")
         return None
 
     def connect(self, timeout: float = 2.0, request_push: bool = False, log_errors: bool = True) -> bool:
-        """Connect to the server and send a Hello message."""
+        """Connect to the backend and send a Hello message."""
         try:
             # Save the following in case we need to reconnect
             self._request_push = request_push
@@ -105,16 +108,16 @@ class ShelfClient:
             self._socket = None
             logger.info("Disconnected from server")
 
-    def send_request(self, message: messages.Message) -> messages.Message|None:
+    def send_request(self, message: messages.Message, timeout: float = 1.0) -> messages.Message|None:
         """Send a request message to the server and return the response."""
         logger.debug("🟠 Sending message")
-        response = self._exchange(message)
+        response = self._exchange(message, timeout)
         if not response:
-            logger.error("🔴 No response from server")
+            logger.error(f"🔴 No response from server for message {message}")
             return None
         if isinstance(response, messages.BackendResponse):
             if response.status != "OK":
-                logger.error(f"🔴 Server returned error status: {response.status}")
+                logger.error(f"🔴 Server returned error status: {response.status} for message {message}")
         return response
 
     def is_connected(self) -> bool:

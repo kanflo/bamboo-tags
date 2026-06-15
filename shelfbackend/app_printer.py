@@ -21,20 +21,11 @@ from client import ShelfClient
 import messages
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
+from settings import SettingType, BackendSettings
 
 logger = logging.getLogger(__name__)
 
 # TODO: Move to user config file
-region = ""
-email = ""
-username = ""
-local_mqtt = True
-device_type = "P1S"
-serial = "<printer serial>"
-host = "<printer IP address>"
-username = "bblp"
-access_code = "<printer access code>"
-auth_token = ""
 
 
 class BambuPrinter:
@@ -44,6 +35,7 @@ class BambuPrinter:
         self._push_client = ShelfClient(client_name="PrinterApp Push")
         self.bambu_client: pybambu.BambuClient|None = None
         self.bambu_cloud: pybambu.BambuCloud|None = None
+        self.settings: BackendSettings = BackendSettings()
 
     def start(self):
         logger.info("Connecting to backend")
@@ -53,9 +45,10 @@ class BambuPrinter:
         asyncio.run(self.main())
 
     def _event_handler(self, event: str):
-        logger.info(f"🟢 Got event {event}")
         if not self.bambu_client:
+            logger.info(f"🟢 Got event {event} when not connected")
             return
+        logger.info(f"🟢 Got event {event}")
         d: Device = self.bambu_client.get_device()
         ams: AMSList = d.ams
         l: list[AMSInstance]|None = ams.data # pyright: ignore[reportAssignmentType]
@@ -99,6 +92,7 @@ class BambuPrinter:
         logger.info("☁️  Updating cloud status")
         self.set_cloud_state(messages.BambuCloudState.UNKNOWN)
 
+        assert self.bambu_cloud
         try:
             devices: list[dict[str: str|int]] = self.bambu_cloud.get_device_list()
         except ValueError as e:
@@ -156,31 +150,107 @@ class BambuPrinter:
         logger.debug(f"{ams_update}")
         self.bambu_client.publish(ams_update) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
 
+    def create_config(self) -> dict[str, str|int|bool]|None:
+        """Create a Bambu printer connection configuration, if we have the settings for it.
 
-    async def main(self):
+        Returns:
+            dict[str, str|int|bool]|None: Config for printer or None if settings are not found
+        """
+        local_mqtt: str|None = self.settings.get(SettingType.PRINTER_LOCAL_MQTT)
+        device_type: str|None = self.settings.get(SettingType.PRINTER_DEVICE_TYPE)
+        serial: str|None = self.settings.get(SettingType.PRINTER_SERIAL)
+        host: str|None = self.settings.get(SettingType.PRINTER_HOST)
+        username: str|None = self.settings.get(SettingType.PRINTER_USERNAME)
+        access_code: str|None = self.settings.get(SettingType.PRINTER_ACCESS_CODE)
+        if local_mqtt is None or local_mqtt == "":
+            return None
+        if device_type is None or device_type == "":
+            return None
+        if serial is None or serial == "":
+            return None
+        if host is None or host == "":
+            return None
+        if username is None or username == "":
+            return None
+        if access_code is None or access_code == "":
+            return None
+
+        # region = ""
+        # email = ""
+        # username = ""
+        # local_mqtt = True
+        # device_type = "P1S"
+        # serial = "<printer serial>"
+        # host = "<printer IP address>"
+        # username = "bblp"
+        # access_code = "<printer access code>"
+        # auth_token = ""
+        # config: dict[str, str|int|bool] = {
+        #     "host" : host,
+        #     "region" : region,
+        #     "email" : email,
+        #     "username" : username,
+        #     "auth_token" : auth_token,
+        #     "access_code" : access_code,
+        #     "device_type" : device_type,
+        #     "local_mqtt" : local_mqtt,
+        #     "serial" : serial,
+        #     "enable_camera" : False,
+        #     "enable_ftp" : False,
+        #     "disable_ssl_verify" : False,
+        # }
+
+
         config: dict[str, str|int|bool] = {
             "host" : host,
-            "region" : region,
-            "email" : email,
-            "username" : username,
-            "auth_token" : auth_token,
+            "region" : "",
+            "email" : "",
+            "username" : "bblp",
+            "auth_token" : "",
             "access_code" : access_code,
-            "device_type" : device_type,
-            "local_mqtt" : local_mqtt,
+            "device_type" : "p1s",
+            "local_mqtt" : local_mqtt.lower() == "true",
             "serial" : serial,
             "enable_camera" : False,
             "enable_ftp" : False,
             "disable_ssl_verify" : False,
         }
+        logger.info(f"Created config {config}")
+        return config
 
-        self.bambu_client = pybambu.BambuClient(config)
-        logger.info("Connecting to printer")
-        await self.bambu_client.connect(self._event_handler) # pyright: ignore[reportUnknownMemberType]
-        logger.info("Connected, starting main loop")
-        self.bambu_cloud = self.bambu_client.bambu_cloud
-        self.update_cloud_state()
+    async def connect(self, do_connect: bool = True) -> bool:
+        """Connect to printer if we have the config for it
 
-        d: Device = self.bambu_client.get_device()
+        Returns:
+            bool: True if we're connected, False otherwise.
+        """
+        self.settings.load()
+        config: dict[str, str|int|bool]|None = self.create_config()
+        if config and do_connect:
+            if self.bambu_client:
+                logger.info("Disconnecting from printer")
+                self.bambu_client.disconnect()
+            self.bambu_client = pybambu.BambuClient(config)
+            logger.info("Connecting to printer")
+            await self.bambu_client.connect(self._event_handler) # pyright: ignore[reportUnknownMemberType]
+            # await self.bambu_client.disconnect()
+            logger.info("Connected, starting main loop")
+            self.bambu_cloud = self.bambu_client.bambu_cloud
+            self.update_cloud_state()
+            d: Device = self.bambu_client.get_device()
+            return True
+        else:
+            if do_connect:
+                logger.warning("Could not create connection config")
+        return False
+
+    async def main(self):
+        self.settings = BackendSettings()
+
+        if await self.connect(False):
+            logger.error("Connected to printer")
+        else:
+            logger.error("Could not connect to printer at this time")
 
         connection_status: bool|None = None
         while True:
@@ -188,11 +258,26 @@ class BambuPrinter:
             if message:
                 logger.info(message)
                 if isinstance(message, messages.TagFound):
-                    tag: Tag = message.tag
-                    # TODO: We're currently not allowed to change print temperature
-                    self.change_filament(message.slot_index, tag.type_code, "PLA", tag.color_code, 0, 0)
+                    if self.bambu_client and connection_status:
+                        tag: Tag = message.tag
+                        # TODO: We're currently not allowed to change print temperature
+                        self.change_filament(message.slot_index, tag.type_code, "PLA", tag.color_code, 0, 0)
+                    else:
+                        logger.error("Not connected to printer")
+                elif isinstance(message, messages.UpdatePrinterSettings):
+                    if await self.connect():
+                        logger.info("🟠🟠🟠🟠🟠🟠 Connected to printer")
+                        self._client.send_request(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
+                    else:
+                        logger.error("🔴🔴🔴🔴🔴🔴 Could not connect to printer at this time")
+                        self._client.send_request(messages.PrinterSettingsValidated(False))
+                else:
+                    logger.error(f"🔴 Printer received unknown message {message}")
 
             time.sleep(1)
+            if self.bambu_client is None:
+                continue
+
             # TODO: We do not seem to handle printer going offline very well
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected

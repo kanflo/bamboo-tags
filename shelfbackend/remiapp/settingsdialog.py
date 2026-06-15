@@ -12,7 +12,7 @@ import remi
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 
 from client import ShelfClient
-from settings import SettingType
+from settings import BackendSettings, SettingType
 import messages
 import readerapi
 
@@ -64,7 +64,6 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_dotted_line()
         self.add_header("Printer")
         self.add_action_setting("Printer Settings", "printer_settings", "Not connected")
-        self.disable_action("printer_settings")  # TODO
         self.add_dotted_line()
         self.add_header("Bambu Cloud")
         self.add_action_setting("Status", "cloud_status", "Not connected")
@@ -169,8 +168,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             case "shelf_address":
                 self.handle_shelf_address_settings()
             case "printer_settings":
-                logger.info("User wants to change printer settings. This is not implemented yet.")
-                self.start_shelf_thread()
+                self.handle_printer_settings()
             case "cloud_status":
                 logger.info("User wants to change cloud status. This is not implemented yet.")
                 self.start_shelf_thread()
@@ -197,9 +195,25 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
     def handle_shelf_name_settings(self):
         """Handle the shelf name settings action. Present a dialog to change the shelf name."""
-        assert self.shelf_name is not None # We will never get ure unless this is true
-        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_name", title="Change Shelf Name (WIP)", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
+        assert self.shelf_name is not None # We will never get here unless this is true
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_name", title="Change Shelf Name", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
         self.second_settings_dialog.add_string_setting("Shelf Name", "shelf_name", self.shelf_name, editable=True)
+        self.second_settings_dialog.show(self.app)
+
+    def handle_printer_settings(self):
+        """Handle the printer settings action. Present a dialog to change the printer settings."""
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="printer_settings", title="Printer Settings", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
+
+        settings: BackendSettings = BackendSettings()
+        settings.load()
+
+        # device_type = "P1S"  # TODO: Is this required
+        # username = "bblp"  # TODO: Is this required
+        self.second_settings_dialog.add_string_setting("Serial Number", "serial_number", settings.get(SettingType.PRINTER_SERIAL), editable=True)
+        self.second_settings_dialog.add_string_setting("IP Address", "printer_host", settings.get(SettingType.PRINTER_HOST), editable=True)
+        self.second_settings_dialog.add_string_setting("Access Code", "printer_access_code", settings.get(SettingType.PRINTER_ACCESS_CODE), editable=True)
+        local_mqtt: str|None = settings.get(SettingType.PRINTER_LOCAL_MQTT)
+        self.second_settings_dialog.add_checkbox_setting("Local MQTT", "local_mqtt", local_mqtt is not None and local_mqtt.lower() == "true")
         self.second_settings_dialog.show(self.app)
 
     def handle_identify_shelf(self):
@@ -237,10 +251,10 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         if was_cancelled:
             logger.info("User cancelled the settings dialog, no changes will be made.")
             return
-        elif dialog_key == "shelf_address":
-            assert self.second_settings_dialog
-            shelf_address = self.second_settings_dialog.get_input_value("shelf_address")
-            logger.info(f"Got shelf address: {shelf_address}")
+        #elif dialog_key == "shelf_address":
+        #    assert self.second_settings_dialog
+        #    shelf_address = self.second_settings_dialog.get_input_value("shelf_address")
+        #    logger.info(f"Got shelf address: {shelf_address}")
         else:
             logger.error(f"Settings dialog closed with key {dialog_key}, but no handling is implemented for this key.")
 
@@ -267,6 +281,12 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         elif dialog_key == "shelf_ota":
             logger.info("Starting shelf OTA thread")
             t = threading.Thread(target=self._shelf_ota_thread)
+            t.daemon = True
+            t.start()
+            return False
+        elif dialog_key == "printer_settings":
+            assert self.second_settings_dialog
+            t = threading.Thread(target=self._printer_settings_thread)
             t.daemon = True
             t.start()
             return False
@@ -449,3 +469,41 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                     self.second_settings_dialog.stop_spinner(f"Success 🎉 Closing in {i} second{'s' if i != 1 else ''}.")
                     time.sleep(1)
                 self.second_settings_dialog.hide()
+
+    def _printer_settings_thread(self):
+        """A thread that updates the printer settings. Sends the new settings to the backend and awaits
+        a message saying of the backend managed to connect to the printer or not."""
+
+
+
+        logger.info("⚪⚪⚪⚪⚪ TODO: Handle change of printer settings.")
+
+
+
+        assert self.second_settings_dialog
+        assert self.shelf_address
+        self.second_settings_dialog.start_spinner("Updating printer settings.")
+        self.second_settings_dialog.disable_buttons()
+
+        serial_number: str = self.second_settings_dialog.get_input_value("serial_number")
+        printer_host: str = self.second_settings_dialog.get_input_value("printer_host")
+        printer_access_code: str = self.second_settings_dialog.get_input_value("printer_access_code")
+        local_mqtt: bool = self.second_settings_dialog.get_input_value("local_mqtt")
+        logger.info(f"⚪⚪⚪⚪⚪⚪ Closing printer settings: {serial_number} {printer_host} {printer_access_code} {local_mqtt}")
+        message: messages.UpdatePrinterSettings = messages.UpdatePrinterSettings(serial_number, printer_host, printer_access_code, local_mqtt)
+        response: messages.Message|None|bool = self.client.send_request(message, 30.0)
+        # TODO: Currently receive no response here
+        logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Received {response}")
+        if not response or not isinstance(response, messages.PrinterSettingsValidated) or not response.success:
+            self.second_settings_dialog.stop_spinner("Failed to update printer settings")
+            logger.error("Failed to update printer settings")
+            self.second_settings_dialog.enable_buttons()
+        else:
+            logger.info("Printer settings updated")
+            for i in range(3, 0, -1):
+                self.second_settings_dialog.stop_spinner(f"Success 🎉 Closing in {i} second{'s' if i != 1 else ''}.")
+                time.sleep(1)
+            self.second_settings_dialog.hide()
+
+
+

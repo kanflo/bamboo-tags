@@ -163,7 +163,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         self._old_root_widget: gui.Widget | None = None
 
 
-    def get_input_value(self, key: str) -> Any | None:
+    def get_input_value(self, key: str) -> Any:
         """Get the value of an input field by its key
 
         Args:
@@ -179,6 +179,8 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         if isinstance(widget, TextInput) or isinstance(widget, Label):
             return widget.get_text() # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
         elif isinstance(widget, DropDown):
+            return widget.get_value() # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        elif isinstance(widget, CheckBox):
             return widget.get_value() # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
         else:
             logger.error(f"Unsupported widget type for key {key}: {type(widget)}")
@@ -221,7 +223,7 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         assert key not in self._inputs, f"Input with key {key} already exists"
         self._inputs[key] = widget
 
-    def add_string_setting(self, title: str, key: str, value: str, editable: bool = True) -> None:
+    def add_string_setting(self, title: str, key: str, value: str|None, editable: bool = True) -> None:
         """Add a string setting
 
         Args:
@@ -230,6 +232,8 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
             value (str): Value of setting
             editable (bool, optional): If the setting is to be an editable text field or a caption. Defaults to True.
         """
+        if value is None:
+            value = ""
         logger.info(f"Adding string setting with title {title}, key {key}, value {value} and editable {editable}")
         field: TextInput = TextInput(single_line=True, width=200, height=20)
         field.set_text(value) # pyright: ignore[reportUnknownMemberType]

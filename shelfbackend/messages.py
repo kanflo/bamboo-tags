@@ -392,6 +392,61 @@ class UpdateSettingResponse(Message):
     def error_message(self) -> str|None:
         return self._error_message
 
+class UpdatePrinterSettings(Message):
+    """Message sent from backend to printer service when the printer settings have been updated."""
+    def __init__(self, serial_number: str, printer_host: str, printer_access_code: str, local_mqtt: bool):
+        super().__init__()
+        self._serial_number = serial_number
+        self._printer_host = printer_host
+        self._printer_access_code = printer_access_code
+        self._local_mqtt = local_mqtt
+
+    @property
+    def serial_number(self) -> str:
+        return self._serial_number
+
+    @property
+    def printer_host(self) -> str:
+        return self._printer_host
+
+    @property
+    def printer_access_code(self) -> str:
+        return self._printer_access_code
+
+    @property
+    def local_mqtt(self) -> bool:
+        return self._local_mqtt
+
+class PrinterSettingsValidated(Message):
+    """Message sent from printer to backend when the printer settings have been verified."""
+    def __init__(self, success: bool, serial_number: str = "", printer_host: str = "", printer_access_code: str = "", local_mqtt: bool = False):
+        super().__init__()
+        self._success = success
+        self._serial_number = serial_number
+        self._printer_host = printer_host
+        self._printer_access_code = printer_access_code
+        self._local_mqtt = local_mqtt
+
+    @property
+    def success(self) -> bool:
+        return self._success
+
+    @property
+    def serial_number(self) -> str:
+        return self._serial_number
+
+    @property
+    def printer_host(self) -> str:
+        return self._printer_host
+
+    @property
+    def printer_access_code(self) -> str:
+        return self._printer_access_code
+
+    @property
+    def local_mqtt(self) -> bool:
+        return self._local_mqtt
+
 class OTAStart(Message):
     """Message indicating that the OTA process has started."""
     def __init__(self):

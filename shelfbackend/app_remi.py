@@ -304,9 +304,10 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
 
     def idle(self):
+        """A function that is called by the REMI framework when the app is idle."""
         message: messages.Message|None = self.push_client.recv_message()
         if message:
-            logger.info(message)
+            logger.info(f"🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠 REMI Push Received {message}")
             self.shelf_update_count += 1
             self.printer_name.text = f"{self.shelf_update_count} updates" # pyright: ignore[reportOptionalMemberAccess]
             self.update()
