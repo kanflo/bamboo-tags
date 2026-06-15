@@ -5,7 +5,6 @@ This is a todo for all parts of the system.
 
 REMI
 ----
-[ ] OTA dialog. List available firmware versions, implement progress bar and status of OTA
 [ ] Settings dialog
 [-] Edit tag dialog
     Mostly complete, any other requirements?
@@ -20,7 +19,6 @@ REMI
 Printer
 -------
 [ ] Printer does not report online/offline to backend correctly
-[x] Sync filaments with printer. Duh!
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
 
@@ -36,6 +34,7 @@ Backend
 [ ] Bambu cloud integration. When a print job starts, download filament usage from the cloud and send
     to the backend.
 [ ] When a tag is updated using Remi, make sure the tag data is synced with the printer.
+[ ] Retries on AMS sync
 
 
 Probably obsolete
@@ -52,7 +51,7 @@ REST
 
 ESP32
 -----
-[ ] OTA: use ~/git/esp32/ota/get-started-with-esp32-ota/native_ota_example
+[ ] Sometimes the shelf drops out of the wifi and a reboot restores connectivity. Why?
 [ ] Empty /rename call crashes the reader
 [ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 [?] Save backend address in flash, and other settings
@@ -87,6 +86,9 @@ ESP32
 
 DONE
 ----
+[x] REMI: OTA dialog. List available firmware versions, implement progress bar and status of OTA
+[x] Printer: Sync filaments with printer. Duh!
+[x] ESP32: OTA: use ~/git/esp32/ota/get-started-with-esp32-ota/native_ota_example
 [x] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
     That seems to have changed now that the printer app runs in a separate process
 [x] REST will run an SSL http.server serving the firmware binary
