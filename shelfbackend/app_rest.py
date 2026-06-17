@@ -80,7 +80,7 @@ def send_shelf_init():
     shelf_address: str = ""
     rest_api_address: str = ""
 
-    response: messages.Message|messages.GetShelfAddressResponse|None = shelf_client.send_request(messages.GetShelfAddress())
+    response: messages.Message|messages.GetShelfAddressResponse|None = shelf_client.exchange_message(messages.GetShelfAddress())
     if not response:
         logger.error("Failed to get shelf address from backend")
         return
@@ -120,7 +120,7 @@ def heartbeat_check_thread():
                 if not shelf_client.is_connected():
                     logger.warning("Not connected to backend, trying to reconnect")
                     shelf_client.connect()
-                if not shelf_client.send_request(messages.TagReaderHeartbeat(False)):
+                if not shelf_client.exchange_message(messages.TagReaderHeartbeat(False)):
                     logger.error("Failed to send TagReaderHeartbeat message to backend")
             except Exception as e:
                 logger.error("Error sending TagReaderHeartbeat message to backend", exc_info=e)
@@ -131,7 +131,7 @@ def rest_heartbeat():
     """Receive heartbeat from the tag reader and publish the heart beat to the backend."""
     global last_heartbeat
     last_heartbeat = time.time()
-    if not shelf_client.send_request(messages.TagReaderHeartbeat(True)):
+    if not shelf_client.exchange_message(messages.TagReaderHeartbeat(True)):
         logger.error("Failed to send TagReaderHeartbeat message to backend")
     return "OK"
 
@@ -159,7 +159,7 @@ def rest_tagfound():
         slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         logger.info(f"Found tag, slot:{slot_index} data:{tag_data} uid:{uid}")
-        if not shelf_client.send_request(messages.TagFound(slot_index, Tag(uid, tag_data))):
+        if not shelf_client.exchange_message(messages.TagFound(slot_index, Tag(uid, tag_data))):
             logger.error("Failed to send TagFound message to backend")
             return "NOK"
     except Exception as e:
@@ -177,7 +177,7 @@ def rest_tag_removed():
         slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         logger.info(f"Tag removed, slot:{slot_index}")
-        if not shelf_client.send_request(messages.TagRemoved(slot_index)):
+        if not shelf_client.exchange_message(messages.TagRemoved(slot_index)):
             logger.error("Failed to send TagRemoved message to backend")
             return "NOK"
     except Exception as e:
@@ -198,7 +198,7 @@ def rest_unformattedtagfound():
         slot_number: int = int(slot)
         slot_index: int = slot_number - 1
         logger.info(f"Unformatted tag, slot:{slot_index}")
-        if not shelf_client.send_request(messages.UnformattedTagFound(slot_index, Tag(uid))):
+        if not shelf_client.exchange_message(messages.UnformattedTagFound(slot_index, Tag(uid))):
             logger.error("Failed to send UnformattedTagFound message to backend")
             return "NOK"
     except Exception as e:
@@ -211,7 +211,7 @@ def rest_ota_start():
     """Start the OTA process for the tag reader."""
     try:
         logger.info(f"Starting OTA process")
-        if not shelf_client.send_request(messages.OTAStart()):
+        if not shelf_client.exchange_message(messages.OTAStart()):
             logger.error("Failed to send OTAStart message to backend")
             return "NOK"
     except Exception as e:
@@ -228,7 +228,7 @@ def rest_ota_progress():
             return "NOK"
         progress_value: int = int(progress)
         logger.info(f"OTA progress: {progress_value}%")
-        if not shelf_client.send_request(messages.OTAProgress(progress_value)):
+        if not shelf_client.exchange_message(messages.OTAProgress(progress_value)):
             logger.error("Failed to send OTAProgress message to backend")
             return "NOK"
     except Exception as e:
@@ -245,7 +245,7 @@ def rest_ota_finish():
             return "NOK"
         success_value: bool = success.lower() == "1" or success.lower() == "true"
         logger.info(f"OTA finished, success: {success_value}")
-        if not shelf_client.send_request(messages.OTAFinish(success_value)):
+        if not shelf_client.exchange_message(messages.OTAFinish(success_value)):
             logger.error("Failed to send OTAFinish message to backend")
             return "NOK"
     except Exception as e:

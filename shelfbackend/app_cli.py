@@ -33,27 +33,27 @@ class BackendCommand(Command):
 
 
 def cmd_hello(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
-    return c.send_request(messages.Hello("Test" if not len(args) else args[0]))
+    return c.exchange_message(messages.Hello("Test" if not len(args) else args[0]))
 
 
 def cmd_server_quit(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     del args
-    return c.send_request(messages.TestQuit())
+    return c.exchange_message(messages.TestQuit())
 
 
 def cmd_shelf(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     del args
-    return c.send_request(messages.ShelfState())
+    return c.exchange_message(messages.ShelfState())
 
 
 def cmd_push(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     del args
-    return c.send_request(messages.TestPush())
+    return c.exchange_message(messages.TestPush())
 
 
 def cmd_clients(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     del args
-    return c.send_request(messages.ListClients())
+    return c.exchange_message(messages.ListClients())
 
 
 def cmd_ams_update(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
@@ -74,7 +74,7 @@ def cmd_ams_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
     }
     if args[1] in filaments:
         ams_data = filaments[args[1]]
-        return c.send_request(messages.AMSUpdate(ams_data))
+        return c.exchange_message(messages.AMSUpdate(ams_data))
     print(f"Unknown filament {args[1]}")
     return False
 
@@ -100,7 +100,7 @@ def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
 
     if args[1] in tags:
         cmd = tags[args[1]]
-        return c.send_request(cmd)
+        return c.exchange_message(cmd)
     print(f"Unknown tag {args[1]}")
     return False
 

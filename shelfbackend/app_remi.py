@@ -317,7 +317,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         logger.info("Updating REMI display")
         if not self.has_ui:
             return
-        shelf_state: messages.Message|None = self.client.send_request(messages.ShelfState())
+        shelf_state: messages.Message|None = self.client.exchange_message(messages.ShelfState())
         if shelf_state is not None and isinstance(shelf_state, messages.ShelfState):
             shelf: FilamentShelf|None = shelf_state.shelf
             logger.info(shelf)

@@ -59,7 +59,7 @@ class BambuPrinter:
                 # TODO: Why is t.idx the type code (eg. GFL99) when it is defined as an int?
                 logger.info(f"🟢 {tray_id} : {t.empty} idx:{t.idx:2s} name:{t.name:10s} type:{t.type:10s} sub_brand:{t.sub_brands:10s} color:{t.color:10s}")
                 data = AMSSlot(tray_id, not t.empty, str(t.idx), t.type, t.name, t.color)
-                if not self._client.send_request(messages.AMSUpdate(data)):
+                if not self._client.exchange_message(messages.AMSUpdate(data)):
                     logger.error("🔴 Failed to send AMS update to backend")
         else:
             logger.warning(f"No AMS data available from printer: {l}")
@@ -85,7 +85,7 @@ class BambuPrinter:
 
     def set_cloud_state(self, new_state: messages.BambuCloudState):
         logger.debug(f"Changing cloud state to {new_state}")
-        self._client.send_request(messages.BambuSetCloudState(new_state))
+        self._client.exchange_message(messages.BambuSetCloudState(new_state))
         # self.cloud_state = new_state
 
     def update_cloud_state(self):
@@ -267,10 +267,10 @@ class BambuPrinter:
                 elif isinstance(message, messages.UpdatePrinterSettings):
                     if await self.connect():
                         logger.info("🟠🟠🟠🟠🟠🟠 Connected to printer")
-                        self._client.send_request(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
+                        self._client.exchange_message(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
                     else:
                         logger.error("🔴🔴🔴🔴🔴🔴 Could not connect to printer at this time")
-                        self._client.send_request(messages.PrinterSettingsValidated(False))
+                        self._client.exchange_message(messages.PrinterSettingsValidated(False))
                 else:
                     logger.error(f"🔴 Printer received unknown message {message}")
 
@@ -289,13 +289,13 @@ class BambuPrinter:
                     # d.print_job.gcode_state == "FINISH"
                     # TODO : Handle d.info.hms
                     # TODO : Handle d.info.print_error
-                    self._client.send_request(messages.PrinterConnected(d.info.device_type))
+                    self._client.exchange_message(messages.PrinterConnected(d.info.device_type))
                 else:
-                    self._client.send_request(messages.PrinterDisconnected())
+                    self._client.exchange_message(messages.PrinterDisconnected())
             #if not connected:
             #    if self.bambu_client.connected:
             #        logger.info("⚪⚪⚪⚪⚪⚪ Connected ⚪⚪⚪⚪⚪⚪")
-            #        #self._client.send_request(messages.PrinterConnected())
+            #        #self._client.exchange_message(messages.PrinterConnected())
     #       #         #self.bambu_client.set_ams_filament()
             #        connected = True
 

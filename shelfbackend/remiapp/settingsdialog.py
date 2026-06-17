@@ -311,7 +311,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         if api.ping():
             logger.info("Successfully pinged tag reader")
 
-            response: messages.Message|None|bool = self.client.send_request(messages.UpdateSetting(SettingType.SHELF_ADDRESS, shelf_address))
+            response: messages.Message|None|bool = self.client.exchange_message(messages.UpdateSetting(SettingType.SHELF_ADDRESS, shelf_address))
             if not response or not isinstance(response, messages.UpdateSettingResponse) or not response.success:
                 logger.error("Failed to update shelf address setting in backend")
                 self.second_settings_dialog.stop_spinner("Failed to update shelf address in backend.")
@@ -366,7 +366,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         logger.info("Successfully renamed tag reader")
         if ".local" in self.shelf_address:
             self.shelf_address = f"{shelf_name}.local"
-            response: messages.Message|None|bool = self.client.send_request(messages.UpdateSetting(SettingType.SHELF_ADDRESS, self.shelf_address))
+            response: messages.Message|None|bool = self.client.exchange_message(messages.UpdateSetting(SettingType.SHELF_ADDRESS, self.shelf_address))
             if not response or not isinstance(response, messages.UpdateSettingResponse) or not response.success:
                 logger.error("Failed to update shelf address setting in backend")
                 self.second_settings_dialog.stop_spinner("Failed to update shelf address in backend.")
@@ -402,7 +402,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         ota_success = False
 
         while time.time() - ota_start_time < OTA_START_TIMEOUT:
-            response: messages.Message|None = self.client.send_request(messages.GetOTAState())
+            response: messages.Message|None = self.client.exchange_message(messages.GetOTAState())
             if not response or not isinstance(response, messages.GetOTAStateResponse): # or not response.success:
                 continue
             if response.in_progress:
@@ -418,7 +418,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             return
 
         while ota_in_progress and time.time() - ota_start_time < OTA_UPDATE_TIMEOUT:
-            response: messages.Message|None = self.client.send_request(messages.GetOTAState())
+            response: messages.Message|None = self.client.exchange_message(messages.GetOTAState())
             if not response or not isinstance(response, messages.GetOTAStateResponse): # or not response.success:
                 logger.error(f"Failed to get OTA state from backend, got response: {response}")
                 self.second_settings_dialog.stop_spinner("Failed to get upgrade state from backend.")
@@ -491,7 +491,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         local_mqtt: bool = self.second_settings_dialog.get_input_value("local_mqtt")
         logger.info(f"⚪⚪⚪⚪⚪⚪ Closing printer settings: {serial_number} {printer_host} {printer_access_code} {local_mqtt}")
         message: messages.UpdatePrinterSettings = messages.UpdatePrinterSettings(serial_number, printer_host, printer_access_code, local_mqtt)
-        response: messages.Message|None|bool = self.client.send_request(message, 30.0)
+        response: messages.Message|None|bool = self.client.exchange_message(message, 30.0)
         # TODO: Currently receive no response here
         logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Received {response}")
         if not response or not isinstance(response, messages.PrinterSettingsValidated) or not response.success:

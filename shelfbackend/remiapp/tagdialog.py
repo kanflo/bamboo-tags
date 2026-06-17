@@ -211,7 +211,7 @@ class TagDialog(gui.GenericDialog):
         success: bool = False
         logger.info(f"Writing tag {self._tag} in slot {self.slot_index}")
 
-        response: messages.Message|None|bool = self._client.send_request(messages.GetShelfAddress())
+        response: messages.Message|None|bool = self._client.exchange_message(messages.GetShelfAddress())
         if not response:
             logger.error("Failed to get shelf address from backend")
             self.status_label.set_text("Failed to get shelf address from backend")
@@ -229,7 +229,7 @@ class TagDialog(gui.GenericDialog):
             if bumped_tag_serial:
                 config["current_serial"] = int(config["current_serial"]) + 1
                 # TODO: Persist serial config on disk
-            response: messages.Message|None|bool = self._client.send_request(messages.TagFound(self.slot_index, self._tag))
+            response: messages.Message|None|bool = self._client.exchange_message(messages.TagFound(self.slot_index, self._tag))
             logger.info(f"Published tag to backend: {response}")
             self.hide()
         else:

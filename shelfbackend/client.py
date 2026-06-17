@@ -114,7 +114,7 @@ class ShelfClient:
             self._socket = None
             logger.info("Disconnected from server")
 
-    def send_request(self, message: messages.Message, timeout: float = 1.0) -> messages.Message|None:
+    def exchange_message(self, message: messages.Message, timeout: float = 1.0) -> messages.Message|None:
         """Send a request message to the server and return the response."""
         logger.debug("🟠 Sending message")
         response = self._exchange(message, timeout)
