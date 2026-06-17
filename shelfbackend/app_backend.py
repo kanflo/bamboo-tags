@@ -58,7 +58,7 @@ def get_my_ip() -> str:
 
 class FilamentBackend:
     """The filament backend, keeper of states"""
-    def __init__(self):
+    def __init__(self, reduce_chatter: bool = False):
         self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         #self.shelf_address: str = "bambootags.local:8000"  # TODO: Save in database or config file
@@ -67,6 +67,9 @@ class FilamentBackend:
         self.ota_last_progress_update: float|None = None
         self.ota_success: bool|None = None
         self.snitch = ShelfSnitch()
+        self.reduce_chatter: bool = reduce_chatter
+        if self.reduce_chatter:
+            logger.warning("Keeping the chatter down in this room")
 
         start_time: float = time.time()
         while time.time() - start_time < 5:
@@ -398,7 +401,7 @@ class FilamentBackend:
                             self.send_message(sock, messages.BackendResponse("Protocol error"))
 
                         # Check if we should inform clients about updated shelf state
-                        if self.shelf.last_update > last_update:
+                        if not self.reduce_chatter and self.shelf.last_update > last_update:
                             last_update = self.shelf.last_update
                             for s in self.clients:
                                 if self.clients[s].push_requested:
@@ -421,6 +424,7 @@ if __name__ == "__main__":
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-t", "--test", help="Enable test mode", action="store_true")
     parser.add_argument('database', type=str, help='Path to filament database')
+    parser.add_argument("-c", "--reduce-chatter", help="Reduce number of messages sent, for message debugging", action="store_true")
 
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
@@ -429,6 +433,6 @@ if __name__ == "__main__":
     db.create_tables([Filament]) # pyright: ignore[reportUnknownMemberType]
     # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)
     logging.info("🔵 Starting Filament Backend App")
-    backend = FilamentBackend()
+    backend = FilamentBackend(reduce_chatter = args.reduce_chatter)
     backend.run(args.test)
     db.close()
