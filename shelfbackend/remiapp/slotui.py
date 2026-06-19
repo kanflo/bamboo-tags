@@ -5,7 +5,7 @@ from remi.gui import *
 from remi import start, gui # pyright: ignore[reportUnknownVariableType]
 from typing import Any
 import remiapp.widgets as remiwidgets
-from datatypes.tag import Tag as NCFTag  # Remi has a `Tag` class
+from datatypes.tag import Tag as NCFTag  # Remi has a `Tag` class TODO: Rename Tag to NCFTag
 
 logger = logging.getLogger(__name__)
 

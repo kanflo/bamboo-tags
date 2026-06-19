@@ -58,7 +58,7 @@ class ShelfClient:
             logger.error("Client reconnected to backend")
             return None
 
-    def _exchange(self, message: messages.Message, timeout: float = 1.0) -> messages.Message|None:
+    def _exchange(self, message: messages.Message, timeout: float = 1.0, wait_for_response: bool = True) -> messages.Message|None:
         """Exchange a message with the backend and return the response."""
         assert self._socket is not None
         #if self._socket is None:
@@ -72,7 +72,9 @@ class ShelfClient:
                 self._snitch.report(self.client_name, message)
                 data = pickle.dumps(message)
                 self._socket.sendall(data)
-                return self.recv_message()
+                if wait_for_response:
+                    return self.recv_message()
+                return None
             except BrokenPipeError as e:
                 logger.error(f"Broken pipe error during message exchange: {e}", exc_info=e)
                 time.sleep(2)
@@ -125,6 +127,11 @@ class ShelfClient:
             if response.status != "OK":
                 logger.error(f"🔴 Server returned error status: {response.status} for message {message}")
         return response
+
+    def send_message(self, message: messages.Message, timeout: float = 1.0):
+        """Send a request message to the server."""
+        logger.debug("🟠 Sending message (no response expected)")
+        self._exchange(message, timeout, wait_for_response=False)
 
     def is_connected(self) -> bool:
         """Check if the client is connected to the server."""

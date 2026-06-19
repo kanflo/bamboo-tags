@@ -43,6 +43,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.shelf_address: str|None = None
         self.firmware_version: str|None = None
         self.info_thread_running: bool = False
+        self.printer_settings_valid: bool|None = None  # None meaning "don't know"
 
         #super(SimpleSettings, self).__init__(client=client, parent=parent, dialog_key="settings", title="Settings", button_mode=ButtonMode.CLOSE)
         SimpleSettings.__init__(self, client=client, parent=None, dialog_key="settings", title="Settings", button_mode=ButtonMode.CUSTOM, width="600px", custom_button_label="OK")
@@ -70,6 +71,10 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.disable_action("cloud_status")  # TODO
         self.add_dotted_line()
         self.add_checkbox_setting("Enable AMS", "enable_ams", True)
+
+    def set_printer_settings_valid(self, valid: bool):
+        """Called by the app when the printer settings have been validated"""
+        self.printer_settings_valid = valid
 
     def start_shelf_thread(self):
         logger.info("Starting shelf thread")
@@ -327,7 +332,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             self.second_settings_dialog.enable_buttons()
 
     def _shelf_name_thread(self):
-        """A thread that updates the shelf name (ie. mDNS name) in the reader and in the backend."""
+        """A thread that updates the shelf name (ie. mDNS name) in the shelf and in the backend."""
         assert self.second_settings_dialog
         assert self.shelf_address
         self.second_settings_dialog.start_spinner("Updating shelf name.")
@@ -482,7 +487,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
         assert self.second_settings_dialog
         assert self.shelf_address
-        self.second_settings_dialog.start_spinner("Updating printer settings.")
+        self.second_settings_dialog.start_spinner("Connecting to printer.")
         self.second_settings_dialog.disable_buttons()
 
         serial_number: str = self.second_settings_dialog.get_input_value("serial_number")
@@ -491,19 +496,42 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         local_mqtt: bool = self.second_settings_dialog.get_input_value("local_mqtt")
         logger.info(f"⚪⚪⚪⚪⚪⚪ Closing printer settings: {serial_number} {printer_host} {printer_access_code} {local_mqtt}")
         message: messages.UpdatePrinterSettings = messages.UpdatePrinterSettings(serial_number, printer_host, printer_access_code, local_mqtt)
-        response: messages.Message|None|bool = self.client.exchange_message(message, 30.0)
-        # TODO: Currently receive no response here
-        logger.info(f"🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢 Received {response}")
-        if not response or not isinstance(response, messages.PrinterSettingsValidated) or not response.success:
-            self.second_settings_dialog.stop_spinner("Failed to update printer settings")
-            logger.error("Failed to update printer settings")
+
+        self.printer_settings_valid = None
+        self.client.send_message(message)
+
+        start_time: float = time.time()
+        apologized_once: bool = False
+        apologized_twice: bool = False
+        apologized_thrice: bool = False
+        while time.time() - start_time < 75:
+            if self.printer_settings_valid is not None:
+                break
+            if time.time() - start_time > 15 and not apologized_once:
+                apologized_once = True
+                self.second_settings_dialog.start_spinner("This sometimes takes a full minute.")
+            if time.time() - start_time > 30 and not apologized_twice:
+                apologized_twice = True
+                self.second_settings_dialog.start_spinner("Sorry about that, still trying.")
+            if time.time() - start_time > 45 and not apologized_thrice:
+                apologized_thrice = True
+                self.second_settings_dialog.start_spinner("So how was your day?")
+            time.sleep(1)
+
+        if self.printer_settings_valid is None:
+            self.second_settings_dialog.stop_spinner("Timeout connecting to printer")
+            logger.error("Timeout connecting to printer")
             self.second_settings_dialog.enable_buttons()
-        else:
-            logger.info("Printer settings updated")
+        elif self.printer_settings_valid:
+            logger.info("Printer settings valid")
             for i in range(3, 0, -1):
                 self.second_settings_dialog.stop_spinner(f"Success 🎉 Closing in {i} second{'s' if i != 1 else ''}.")
                 time.sleep(1)
             self.second_settings_dialog.hide()
+        else:
+            self.second_settings_dialog.stop_spinner("Failed to update printer settings")
+            logger.error("Failed to update printer settings")
+            self.second_settings_dialog.enable_buttons()
 
 
 

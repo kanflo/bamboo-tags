@@ -37,7 +37,7 @@ class ShelfSnitch:
         """Snitch on comms. The client is expected to pass its name.
         The destination is always "backend" unless it is the backend that is sending the message"""
         try:
-            logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪ {message}")
+            #logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪ {message}")
             data = pickle.dumps(SnitchMessage(reporter, message))
             self._sock.sendto(data, (SERVER_HOST, SERVER_PORT))
         except Exception as e:

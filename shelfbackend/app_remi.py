@@ -114,6 +114,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
     def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
         """Settings button was pressed. Present settings dialog"""
+        del widget
         self.settings_dialog = SettingsDialog(self, self.client, parent=self)
         self.settings_dialog.show(self)
 
@@ -123,6 +124,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):
         """Callback for when the settings dialog is closed."""
+        del dialog
         logger.info(f"Settings dialog closed: {dialog_key}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
         if was_cancelled:
             logger.info("User cancelled the settings dialog, no changes will be made.")
@@ -145,7 +147,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         self.tag_dialog.show(self)
 
 
-    def main(self):
+    def main(self): # pyright: ignore[reportIncompatibleMethodOverride]
         my_css_head = """
             <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
             <style>
@@ -164,7 +166,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
             }
             </style>
             """
-        self.page.children["head"].add_child("mycss", my_css_head)
+        self.page.children["head"].add_child("mycss", my_css_head) # pyright: ignore[reportUnknownMemberType]
         return FilamentShelfApp.construct_ui(self)
 
     #@staticmethod
@@ -308,9 +310,14 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         message: messages.Message|None = self.push_client.recv_message()
         if message:
             logger.info(f"🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠 REMI Push Received {message}")
-            self.shelf_update_count += 1
-            self.printer_name.text = f"{self.shelf_update_count} updates" # pyright: ignore[reportOptionalMemberAccess]
-            self.update()
+            if isinstance(message, messages.PrinterSettingsValidated):
+                logger.info(f"Printer settings validated: {message.success}")
+                assert self.settings_dialog
+                self.settings_dialog.set_printer_settings_valid(message.success)
+            else:
+                self.shelf_update_count += 1
+                self.printer_name.text = f"{self.shelf_update_count} updates" # pyright: ignore[reportOptionalMemberAccess]
+                self.update()
 
 
     def update(self):

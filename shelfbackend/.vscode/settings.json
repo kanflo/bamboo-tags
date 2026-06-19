@@ -6,6 +6,7 @@
         "DGRAM",
         "FLMNT",
         "gcode",
+        "mycss",
         "newclass",
         "newtag",
         "otaserver",
