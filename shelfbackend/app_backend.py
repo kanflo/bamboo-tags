@@ -170,40 +170,31 @@ class FilamentBackend:
             logger.info(f"Received hello from: {msg.client_name}{' (push updates)' if msg.push_updates else ''}")
             self.clients[sock].client_name = msg.client_name
             self.clients[sock].push_requested = msg.push_updates
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ShelfState):
             logger.info(f"Received shelf state")
-            #sock.sendall(pickle.dumps(messages.ShelfState(self.shelf)))
             self.send_message(sock, messages.ShelfState(self.shelf))
         elif isinstance(msg, messages.AMSUpdate):
             logger.info(f"Received AMS update: {msg.ams_data}")
             self.shelf.printer_is_connected = True
             in_sync: bool = self.shelf.ams_update(msg.ams_data)
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
             if in_sync and self.reader is not None:
                 logger.info("🔵 🔵 🔵 🔵 🔵 🔵 🔵 🔵")
                 self.reader.set_led(msg.ams_data.tray_id+1, "ams_synced")
-                #url =f"http://{self.shelf_address}/led?slot={msg.ams_data.tray_id+1}&state=ams_synced"
-                #logger.info(url)
-                #requests.get(url)
         elif isinstance(msg, messages.PrinterConnected):
             logger.info(f"Received printer connected message")
             self.shelf.printer_is_connected = True
             self.shelf.printer_name = msg.printer_name
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.PrinterDisconnected):
             logger.info(f"Received printer disconnected message")
             self.shelf.printer_is_connected = False
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.PrintJobStatus):
             logger.info(f"Received printer job status")
             self.shelf.set_printjob_status(msg.status)
             self.shelf.printer_is_connected = True
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagFound):
             logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
@@ -212,35 +203,27 @@ class FilamentBackend:
             if msg.tag.is_valid:
                 # TODO: Resend after 8-10s if the slot does not become synced
                 self.send_to("Printer Push", msg)
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
             if in_sync and self.reader is not None:
                 logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
                 self.reader.set_led(msg.slot_index+1, "ams_synced")
-                #url: str = f"http://{self.shelf_address}/led?slot={msg.slot_index+1}&state=ams_synced"
-                #logger.info(url)
-                #requests.get(url)
         elif isinstance(msg, messages.UnformattedTagFound):
             logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
             self.shelf.set_slot_tag(msg.slot_index, Tag(msg.tag.uid))
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagRemoved):
             logger.info(f"Tag removed from slot {msg.slot_index}")
             self.shelf.clear_slot_tag(msg.slot_index)
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderHeartbeat):
             logger.info(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
             self.shelf.esp32_is_connected = msg.is_beating
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ListClients):
             logger.info(f"Received client list request")
             client_list: list[Client] = []
             for s in self.clients:
                 client_list.append(self.clients[s])
-            #sock.sendall(pickle.dumps(messages.ListClients(client_list)))
             self.send_message(sock, messages.ListClients(client_list))
         elif isinstance(msg, messages.SetShelfAddress):
             # Address is expected to be valid and something like "bambootags.local:8000"
@@ -248,55 +231,44 @@ class FilamentBackend:
             self.settings.set(SettingType.SHELF_ADDRESS, msg.address)
             self.settings.save()
             self.reader = ReaderAPI(msg.address)
-            #sock.sendall(pickle.dumps(messages.BackendResponse()))
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfAddress):
             logger.info(f"Received get shelf address request")
-            #sock.sendall(pickle.dumps(messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{get_my_ip()}:{config.FILAMENT_BACKEND_REST_PORT}")))
             self.send_message(sock, messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{get_my_ip()}:{config.FILAMENT_BACKEND_REST_PORT}"))
         elif isinstance(msg, messages.TestPush):
             if test_mode:
                 logger.info(f"Received Test push")
-                #sock.sendall(pickle.dumps(messages.BackendResponse()))
                 self.send_message(sock, messages.BackendResponse())
                 time.sleep(1)
                 for s in self.clients:
                     if self.clients[s].push_requested:
                         logger.info(f"Sending test push to {self.clients[s].client_name}")
-                        #s.sendall(pickle.dumps(messages.TestPush()))
                         self.send_message(s, messages.TestPush())
             else:
-                #sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
                 self.send_message(sock, messages.BackendResponse("Not in test mode"))
         elif isinstance(msg, messages.TestQuit):
             if test_mode:
                 logger.info(f"Received Test quit")
                 self.send_message(sock, messages.BackendResponse())
-                #sock.sendall(pickle.dumps(messages.BackendResponse()))
                 for sock in self.clients:
                     logger.info(f"Sending quit to {self.clients[sock].client_name}")
-                    #sock.sendall(pickle.dumps(messages.TestQuit()))
                     self.send_message(sock, messages.TestQuit())
                     sock.close()
                 self.server_sock.close()
                 sys.exit()
             else:
-                #sock.sendall(pickle.dumps(messages.BackendResponse("Not in test mode")))
                 self.send_message(sock, messages.BackendResponse("Not in test mode"))
         elif isinstance(msg, messages.GetSetting):
             logger.info(f"Received get setting request: {msg.setting}")
             setting_value: str|None = self.settings.get(msg.setting)
             if self.settings.is_sensitive(msg.setting):
                 logger.warning(f"🔴 Received get request for sensitive setting {msg.setting}, ignoring")
-                #sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, None, "Setting too sensitive")))
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, None, "Setting too sensitive"))
                 return
             if setting_value is not None:
-                #sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, setting_value)))
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, setting_value))
             else:
                 logger.error(f"🔴 Setting {msg.setting} not found")
-#                sock.sendall(pickle.dumps(messages.GetSettingResponse(msg.setting, None, "Setting not found")))
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, None, "Setting not found"))
         elif isinstance(msg, messages.UpdateSetting):
             logger.info(f"Received update setting request: {msg.setting} = {msg.value}")
@@ -306,11 +278,9 @@ class FilamentBackend:
                 self.settings.save()
                 if setting_type == SettingType.SHELF_ADDRESS:
                     self.reader = ReaderAPI(msg.value)
-                #sock.sendall(pickle.dumps(messages.UpdateSettingResponse(msg.setting, True)))
                 self.send_message(sock, messages.UpdateSettingResponse(msg.setting, True))
             except ValueError:
                 logger.error(f"🔴 Received invalid setting key: {msg.setting}")
-                #sock.sendall(pickle.dumps(messages.UpdateSettingResponse(msg.setting, False, "Invalid setting key")))
                 self.send_message(sock, messages.UpdateSettingResponse(msg.setting, False, "Invalid setting key"))
         elif isinstance(msg, messages.OTAStart):
             logger.info(f"Received OTA start request")
@@ -318,13 +288,11 @@ class FilamentBackend:
             self.ota_progress = 0
             self.ota_last_progress_update = time.time()
             self.ota_success = None
-#            sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
             self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.OTAProgress):
             logger.info(f"Received OTA progress request, progress: {msg.progress}%")
             self.ota_progress = msg.progress
             self.ota_last_progress_update = time.time()
-            #sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
             self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.OTAFinish):
             logger.info(f"🟠 Received OTA finish request, success: {msg.success}")
@@ -332,11 +300,9 @@ class FilamentBackend:
             self.ota_progress = 100
             self.ota_success = msg.success
             self.ota_last_progress_update = time.time()
-            #sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
             self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.GetOTAState):
             logger.info(f"🟠 Received get OTA state request")
-            #sock.sendall(pickle.dumps(messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success)))
             self.send_message(sock, messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success))
         elif isinstance(msg, messages.UpdatePrinterSettings):
             logger.info(f"🟠 Received get UpdatePrinterSettings from {self.clients[sock].client_name}")
@@ -354,12 +320,10 @@ class FilamentBackend:
                 self.settings.save()
             else:
                 logger.error("Printer settings failed validation")
-            #sock.sendall(pickle.dumps(messages.BackendResponse("OK")))
             self.send_message(sock, messages.BackendResponse("OK"))
             self.send_to("REMI Push", msg)
         else:
             logger.error(f"🔴 Received unknown message: {msg}")
-            #sock.sendall(pickle.dumps(messages.BackendResponse("Unknown message type")))
             self.send_message(sock, messages.BackendResponse("Unknown message type"))
 
 
