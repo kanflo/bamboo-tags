@@ -5,7 +5,8 @@ This is a todo for all parts of the system.
 
 REMI
 ----
-[ ] Settings dialog
+[-] Settings dialog
+    Bambu cloud remaining
 [-] Edit tag dialog
     Mostly complete, any other requirements?
 [ ] Dialog for viewing filaments from the filament database. If should be possible to updated
@@ -18,7 +19,6 @@ REMI
 
 Printer
 -------
-[ ] Printer does not report online/offline to backend correctly
 [ ] Print job monitoring. Send print job status to the backend.
 [ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
 
@@ -36,12 +36,6 @@ Backend
 [ ] When a tag is updated using Remi, make sure the tag data is synced with the printer.
 [ ] Retries on AMS sync
 
-
-Probably obsolete
------------------
-[ ] PrinterAPP said "Printer online status changed to offline" but backend was not updated to this
-
-
 REST
 -----
 [ ] Forward /rebooted call to backend the SQA
@@ -51,10 +45,10 @@ REST
 
 ESP32
 -----
+[ ] Tag reader crashes for my old tags
 [ ] Sometimes the shelf drops out of the wifi and a reboot restores connectivity. Why?
 [ ] Empty /rename call crashes the reader
 [ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
-[?] Save backend address in flash, and other settings
 [?] Shelf should call backend when it has booted, need to persist backend address
 [ ] When the ESP32 has rebooted, its current state does not seem to end up in the backend
 [ ] When receiving the first init call, the heartbeat fails with:
@@ -86,6 +80,8 @@ ESP32
 
 DONE
 ----
+[x] ESP32: Save backend address in flash, and other settings
+[x] Printer: Printer does not report online/offline to backend correctly
 [x] REMI: OTA dialog. List available firmware versions, implement progress bar and status of OTA
 [x] Printer: Sync filaments with printer. Duh!
 [x] ESP32: OTA: use ~/git/esp32/ota/get-started-with-esp32-ota/native_ota_example
