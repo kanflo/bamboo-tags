@@ -14,7 +14,7 @@ class FilamentShelf:
     """The entire filament shelf with multiple slots."""
     def __init__(self, num_slots: int):
         self._printer_is_connected = False
-        self._printer_name = "Bambu Printer"
+        self._printer_name = "Printer Offline"
         self._status = "unknown"
         self._esp32_connected: bool = False
         self._esp32_last_seen: float = 0

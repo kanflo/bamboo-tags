@@ -274,16 +274,17 @@ class BambuPrinter:
     async def main(self):
         self.settings = BackendSettings()
 
-        if await self.connect(do_connect=False):
+        # This could be set to False to simulate printer settings not being set yet.
+        if await self.connect(do_connect=True):
             logger.error("Connected to printer")
         else:
-            logger.error("Could not connect to printer at this time")
+            logger.error("Could not connect to printer")
 
         connection_status: bool|None = None
         while True:
             message: messages.Message|None = self._push_client.recv_message()
             if message:
-                logger.info(message)
+                logger.info(f"Got message {message}")
                 if isinstance(message, messages.TagFound):
                     if self.bambu_client and connection_status:
                         tag: Tag = message.tag
@@ -296,8 +297,11 @@ class BambuPrinter:
                         logger.info("🟠🟠🟠🟠🟠🟠 Connected to printer")
                         self._client.exchange_message(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
                     else:
-                        logger.error("🔴🔴🔴🔴🔴🔴 Could not connect to printer at this time")
+                        logger.error("🔴🔴🔴🔴🔴🔴 Could not connect to printer")
                         self._client.exchange_message(messages.PrinterSettingsValidated(False))
+                elif isinstance(message, messages.ShelfUpdated):
+                    # TODO: Anything we feel we need to do here?
+                    pass
                 else:
                     logger.error(f"🔴 Printer received unknown message {message}")
 

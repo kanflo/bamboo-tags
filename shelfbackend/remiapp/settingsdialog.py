@@ -64,13 +64,12 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
         self.add_dotted_line()
         self.add_header("Printer")
-        self.add_action_setting("Printer Settings", "printer_settings", "Not connected")
+        self.add_action_setting("Printer Settings", "printer_settings", "...")
         self.add_dotted_line()
         self.add_header("Bambu Cloud")
         self.add_action_setting("Status", "cloud_status", "Not connected")
         self.disable_action("cloud_status")  # TODO
         self.add_dotted_line()
-        self.add_checkbox_setting("Enable AMS", "enable_ams", True)
 
     def set_printer_settings_valid(self, valid: bool):
         """Called by the app when the printer settings have been validated"""
@@ -131,6 +130,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 last_seen_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_seen_time))
             self.set_input_value("last_seen", last_seen_str)
             last_pinged = time.time()
+
         logger.info("Shelf thread stopped")
 
     def list_firmware(self) -> list[str]:
@@ -224,6 +224,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
     def handle_identify_shelf(self):
         """Handle the identify shelf action."""
         assert self.shelf_address is not None # We will never get here unless this is true
+        self.set_input_value("identify_shelf", "Identifying...")
         api = readerapi.ReaderAPI(self.shelf_address)
         if api.identify():
             self.set_input_value("identify_shelf", "Success")
@@ -533,5 +534,9 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             logger.error("Failed to update printer settings")
             self.second_settings_dialog.enable_buttons()
 
-
-
+    def update_shelf_state(self, shelf: messages.FilamentShelf):
+        """Update the shelf state in the settings dialog."""
+        if shelf.printer_is_connected:
+            self.set_input_value("printer_settings", "Online")
+        else:
+            self.set_input_value("printer_settings", "Offline")

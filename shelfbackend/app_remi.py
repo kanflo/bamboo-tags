@@ -39,6 +39,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         self.slots: list[SlotUI] = []
         self.printer_name: Label|None = None
         self.shelf_update_count: int = 0
+        self.current_shelf_state: FilamentShelf | None = None
 
         # This is the client used to interact with the backend
         self.client = ShelfClient(client_name="REMI")
@@ -116,6 +117,8 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         """Settings button was pressed. Present settings dialog"""
         del widget
         self.settings_dialog = SettingsDialog(self, self.client, parent=self)
+        if self.current_shelf_state:
+            self.settings_dialog.update_shelf_state(self.current_shelf_state)
         self.settings_dialog.show(self)
 
     def user_action(self, key: str):
@@ -327,11 +330,15 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         shelf_state: messages.Message|None = self.client.exchange_message(messages.ShelfState())
         if shelf_state is not None and isinstance(shelf_state, messages.ShelfState):
             shelf: FilamentShelf|None = shelf_state.shelf
+            self.current_shelf_state = shelf
             logger.info(shelf)
             if not shelf:
                 return
+            if self.settings_dialog:
+                self.settings_dialog.update_shelf_state(shelf)
 
-            self.printer_name.set_text(shelf.printer_name) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
+            printer_name: str = shelf.printer_name if shelf.printer_is_connected else "Printer Offline"
+            self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
             logger.info(f"Backend:")
             for i in range(SLOT_COUNT):
                 slot: Slot = shelf.slot(i)
