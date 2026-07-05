@@ -322,6 +322,27 @@ class FilamentBackend:
                 logger.error("Printer settings failed validation")
             self.send_message(sock, messages.BackendResponse("OK"))
             self.send_to("REMI Push", msg)
+        elif isinstance(msg, messages.GetFilamentsMessage):
+            logger.info(f"🟠 Received get filaments request")
+            rows = list(Filament.select()) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType, reportUnknownArgumentType]
+            filaments: list[dict[str, str]] = [
+                {
+                    "id": r.id, # pyright: ignore[reportUnknownMemberType]
+                    "uid": r.uid, # pyright: ignore[reportUnknownMemberType]
+                    "filament_description": r.filament_description, # pyright: ignore[reportUnknownMemberType]
+                    "color_name": r.color_name, # pyright: ignore[reportUnknownMemberType]
+                    "color_code": r.color_code, # pyright: ignore[reportUnknownMemberType]
+                    "type_code": r.type_code, # pyright: ignore[reportUnknownMemberType]
+                    "maker": r.maker, # pyright: ignore[reportUnknownMemberType]
+                    "owner": r.owner, # pyright: ignore[reportUnknownMemberType]
+                    "owner_serial": r.owner_serial, # pyright: ignore[reportUnknownMemberType]
+                    "weight": r.weight, # pyright: ignore[reportUnknownMemberType]
+                    "created_at": r.created_at, # pyright: ignore[reportUnknownMemberType]
+                    "updated_at": r.updated_at, # pyright: ignore[reportUnknownMemberType]
+                }
+                for r in rows # pyright: ignore[reportUnknownVariableType]
+            ]
+            self.send_message(sock, messages.GetFilamentsResponse(filaments))
         else:
             logger.error(f"🔴 Received unknown message: {msg}")
             self.send_message(sock, messages.BackendResponse("Unknown message type"))

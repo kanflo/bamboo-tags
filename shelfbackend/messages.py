@@ -525,6 +525,21 @@ class GetOTAStateResponse(Message):
         return self._success
 
 
+class GetFilamentsMessage(Message):
+    """Message for querying the current filaments in the tag database."""
+    def __init__(self):
+        super().__init__()
+
+class GetFilamentsResponse(Message):
+    """Message for responding to GetFilamentsMessage with the current filaments in the tag database."""
+    def __init__(self, filaments: list[dict[str, str]]):
+        super().__init__()
+        self._filaments = filaments
+
+    @property
+    def filaments(self) -> list[dict[str, str]]:
+        return self._filaments
+
 """Messages used for testing below"""
 
 class TestPush(Message):

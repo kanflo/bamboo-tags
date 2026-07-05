@@ -14,6 +14,7 @@ from remiapp.slotui import SlotUI
 from remiapp.tagdialog import TagDialog
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 from remiapp.settingsdialog import SettingsDialog
+from remiapp.filamentdialog import FilamentsDialog
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
@@ -47,6 +48,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         self.push_client = ShelfClient(client_name="REMI Push")
 
         self.settings_dialog: SettingsDialog|None = None
+        self.filament_dialog: FilamentsDialog|None = None
 
         self.connect_clients()
         self.update()
@@ -112,6 +114,33 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
             self.last_shelf_update = temp
 
+
+    def on_filament_button_pressed(self, widget: remiwidgets.IconButton):
+        """Filament button was pressed. Present filament dialog"""
+        del widget
+        filament_response: messages.Message|None = self.client.exchange_message(messages.GetFilamentsMessage())
+        if filament_response is None:
+            logger.error("Failed to get filaments from backend")
+            return
+        if not isinstance(filament_response, messages.GetFilamentsResponse):
+            logger.error(f"Unexpected response from backend: {filament_response}")
+            return
+        filaments: list[dict[str, str]] = filament_response.filaments
+        logger.info(f"Got {len(filaments)} filaments from backend")
+        for f in filaments:
+            logger.info(f"Filament: {f}")
+
+
+        self.filament_dialog = FilamentsDialog(self, self.client, parent=self, filaments=filaments)
+        self.filament_dialog.show(self)
+
+
+        #self.filament_dialog = SimpleSettings(self, "filaments", "Filaments",
+        #    settings={k: {"type": "text", "label": k, "value": v, "mode": ButtonMode.READONLY} for k, v in filaments.items()},
+        #    parent=self)
+        #self.filament_dialog.show(self)
+
+        self.update()
 
     def on_settings_button_pressed(self, widget: remiwidgets.IconButton):
         """Settings button was pressed. Present settings dialog"""
@@ -250,6 +279,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         filament_button.css_width = "100px"
         filament_button.text = "Filaments"
         filament_button.variable_name = "filament_button"
+        filament_button.onclick.do(self.on_filament_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
         top_button_box.append(filament_button, "filament_button") # pyright: ignore[reportUnknownMemberType]
         settings_button = Button()
         settings_button.attr_class = "Button"
@@ -334,8 +364,11 @@ class FilamentShelfApp(App, SimpleSettingsParent):
             logger.info(shelf)
             if not shelf:
                 return
-            if self.settings_dialog:
+
+            if self.settings_dialog is not None:
                 self.settings_dialog.update_shelf_state(shelf)
+            if self.filament_dialog is not None:
+                self.filament_dialog.update_shelf_state(shelf)
 
             printer_name: str = shelf.printer_name if shelf.printer_is_connected else "Printer Offline"
             self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
