@@ -26,8 +26,8 @@ class Tag:
         self._maker: str = ""
         self._owner: str = ""
         self._owner_serial: str = ""
-        self._print_temp: str = "50" # TODO: Fetch this from a "temperature database"
-        self._bed_temp: str = "250"
+        self._print_temp: str = "0" # TODO: Fetch this from a "temperature database"
+        self._bed_temp: str = "0"
 
         self._parse_tag_data()
 
