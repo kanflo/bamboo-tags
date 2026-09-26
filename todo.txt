@@ -45,7 +45,6 @@ REST
 
 ESP32
 -----
-[ ] Tag reader crashes for my old tags
 [ ] Sometimes the shelf drops out of the wifi and a reboot restores connectivity. Why?
 [ ] Empty /rename call crashes the reader
 [ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
@@ -80,6 +79,7 @@ ESP32
 
 DONE
 ----
+[x] ESP32: Tag reader crashes for my old tags
 [x] ESP32: Save backend address in flash, and other settings
 [x] Printer: Printer does not report online/offline to backend correctly
 [x] REMI: OTA dialog. List available firmware versions, implement progress bar and status of OTA

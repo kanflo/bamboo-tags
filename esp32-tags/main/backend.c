@@ -208,9 +208,13 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
             success = false;
             break;
         }
-
-        snprintf(query_string, query_len, "slot=%" PRIu8 "&uid=%s", slot_number, uid_encoded);
-
+        int written = snprintf(query_string, query_len, "slot=%" PRIu16 "&uid=%s", slot_number, uid_encoded);
+        if (written < 0 || written >= query_len) {
+            ESP_LOGE(TAG, "Failed to create query string, written=%d, query_len=%" PRIu32, written, query_len);
+            success = false;
+            break;
+        }
+        ESP_LOGI(TAG, "Creating query string for slot %" PRIu16 " and uid %s", slot_number, uid_encoded);
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
         config.query = query_string;
 
