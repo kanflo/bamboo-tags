@@ -7,15 +7,18 @@ set -euo pipefail
 src="build/esp32-tags.bin"
 dest_dir="../shelfbackend/firmware"
 
-timestamp="$(date -u +%Y%m%d-%H%M%S)"
-git_hash="$(git rev-parse --short=7 HEAD)"
+version="$(
+    strings "$src" |
+    grep -Eio '[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}(-dirty)?' |
+    head -n 1
+)"
 
-dirty_suffix=""
-if [[ -n "$(git status --porcelain)" ]]; then
-    dirty_suffix="-dirty"
+if [[ -z "$version" ]]; then
+    echo "Error: no firmware version string found in $src" >&2
+    exit 1
 fi
 
-dest="$dest_dir/esp32-tags-${timestamp}-${git_hash}${dirty_suffix}.bin"
+dest="$dest_dir/esp32-tags-${version}.bin"
 
 mkdir -p "$dest_dir"
 cp "$src" "$dest"
