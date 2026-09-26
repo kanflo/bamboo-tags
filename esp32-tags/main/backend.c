@@ -114,7 +114,7 @@ bool backend_tag_found(uint16_t slot_number)
             success = false;
             break;
         }
-        uid_encoded = (char*) malloc(3 * strlen((char*) uid));
+        uid_encoded = (char*) malloc(2 * strlen((char*) uid) + 1);
         if (!uid_encoded) {
             ESP_LOGE(TAG, "Failed to allocate memory for uid");
             success = false;
@@ -179,6 +179,10 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
     }
 
     uint8_t *uid = tag_get_uid(slot_number-1);
+
+    ESP_LOGI(TAG, "UID for slot %" PRIu16 ":", slot_number);
+    ESP_LOG_BUFFER_HEXDUMP(TAG, uid, strlen((char*) uid), ESP_LOG_INFO);
+
     bool success = true;
     esp_http_client_config_t config = {
         .host = (const char*) &g_backend_address,
@@ -191,14 +195,14 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
     char *query_string = 0;
 
     do {
-        uid_encoded = (char*) malloc(2 * strlen((char*) uid));
+        uid_encoded = (char*) malloc(2 * strlen((char*) uid) + 1);
         if (!uid_encoded) {
             ESP_LOGE(TAG, "Failed to allocate memory for uid");
             success = false;
             break;
         }
 
-        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid_encoded));
+        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid));
         uid_encoded[uid_encoded_len] = 0;
 
         uint32_t query_len = 1 + strlen("slot=1&uid=") + strlen(uid_encoded);
@@ -208,6 +212,7 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
             success = false;
             break;
         }
+        memset(query_string, 0, query_len);
         int written = snprintf(query_string, query_len, "slot=%" PRIu16 "&uid=%s", slot_number, uid_encoded);
         if (written < 0 || written >= query_len) {
             ESP_LOGE(TAG, "Failed to create query string, written=%d, query_len=%" PRIu32, written, query_len);
