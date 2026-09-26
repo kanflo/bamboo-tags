@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class Tag:
     def __init__(self, uid: str, data: str|None = None):
+        self._version: str = "v1"
         self._data: str|None = data  # The raw data from the tag or None if the tag is invalid
         self._uid: str = uid  # UID of the tag, as read from the RFID chip. Always present.
         self._filament_description: str = ""
@@ -24,6 +25,10 @@ class Tag:
         self._type_code: str = ""
         self._maker: str = ""
         self._owner: str = ""
+        self._owner_serial: str = ""
+        self._print_temp: str = "50" # TODO: Fetch this from a "temperature database"
+        self._bed_temp: str = "250"
+
         self._parse_tag_data()
 
     def _parse_tag_data(self):
@@ -53,8 +58,8 @@ class Tag:
             self._type_code = parts[4]
             self._color_name = parts[5]
             self._color_code = parts[6]
-            self._print_temp = parts[7]
-            self._bed_temp = parts[8]
+            self._print_temp = "250" if parts[7] == "" else parts[7]
+            self._bed_temp = "50" if parts[8] == "" else parts[8]
             # TODO: Handle this elsewhere
             filaments: dict[str, str] = self.read_filaments()
             if self._type_code not in filaments:

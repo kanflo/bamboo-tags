@@ -49,12 +49,14 @@ class TagDialog(gui.GenericDialog):
 
         filaments = NFCTag.read_filaments()
         filament_list: list[str] = []
-        if self._tag.type_code not in filaments:
+        if self._tag.type_code != "" and self._tag.type_code not in filaments:
             # In case our filament list is out of sync
             filament_list.append(f"Unknown ({self._tag.type_code})")
 
         for f in filaments:
             filament_list.append(filaments[f])
+        filament_list = sorted(filament_list)
+        logging.info(f"Filament list: {filament_list}")
 
         self.owner_field: TextInput = TextInput(single_line=True, width=200, height=20)
         self.filament_dropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
@@ -64,6 +66,8 @@ class TagDialog(gui.GenericDialog):
         self.owner_field.set_text(self._tag.owner) # pyright: ignore[reportUnknownMemberType]
         if self._tag.type_code in filaments:
             self.filament_dropdown.select_by_value(filaments[self._tag.type_code]) # pyright: ignore[reportUnknownMemberType]
+        else: # Select "Generic PLA"
+            self.filament_dropdown.select_by_value("Generic PLA") # pyright: ignore[reportUnknownMemberType]
         self.maker_field.set_text(self._tag.maker) # pyright: ignore[reportUnknownMemberType]
         self.color_name_field.set_text(self._tag.color_name) # pyright: ignore[reportUnknownMemberType]
 
