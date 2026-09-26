@@ -15,18 +15,15 @@ logger = logging.getLogger(__name__)
 
 
 class Tag:
-    _uid: str  # UID of the tag, as read from the RFID chip. Always present.
-    _data: str|None  # The raw data from the tag or None if the tag is invalid
-    _filament_description: str = ""
-    _color_name: str = ""
-    _color_code: str = ""
-    _type_code: str = ""
-    _maker: str = ""
-    _owner: str|None
-
     def __init__(self, uid: str, data: str|None = None):
-        self._data = data
-        self._uid = uid
+        self._data: str|None = data  # The raw data from the tag or None if the tag is invalid
+        self._uid: str = uid  # UID of the tag, as read from the RFID chip. Always present.
+        self._filament_description: str = ""
+        self._color_name: str = ""
+        self._color_code: str = ""
+        self._type_code: str = ""
+        self._maker: str = ""
+        self._owner: str = ""
         self._parse_tag_data()
 
     def _parse_tag_data(self):
