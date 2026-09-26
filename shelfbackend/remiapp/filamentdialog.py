@@ -54,6 +54,7 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
         if sort_column_index is not None:
             self.sort_column_index = sort_column_index
 
+        # TODO. Don't clear the entire dialog, just the table.
         self._central_container.empty()
 
         w: list[int] = [80, 120, 120, 20, 120, 220, 80]
@@ -204,6 +205,7 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                         })
                     row_box.append(cell) # pyright: ignore[reportUnknownMemberType]
 
+                # TODO: Replace with IconButton
                 # Button column with a pencil (last column)
                 btn = gui.Button("✏️")
                 btn.style.update({ # pyright: ignore[reportUnknownMemberType]
@@ -226,6 +228,7 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
         if len(self.search_term) > 0:
             self.search_field.set_value(self.search_term) # pyright: ignore[reportUnknownMemberType]
         self.search_field.onkeyup.do(self.on_search_key) # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+
         self._central_container.append(self.search_field, key="search_field") # pyright: ignore[reportUnknownMemberType]
         self.add_dotted_line()
         self.filter_filaments()
@@ -267,3 +270,14 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                 assert tag is not None
                 self.present_tags[i] = tag.uid
         self.draw_table(self.sort_column_index)
+
+    def focus_filter_field(self):
+        # TODO: Does not work
+        id = str(self.search_field.attributes["id"]) # pyright: ignore[reportUnknownArgumentType]
+        js = f"""
+        setTimeout(function() {{
+            var el = document.getElementById('{id}');
+            if (el) {{ el.focus(); }}
+        }}, 0);
+        """
+        self.app.execute_javascript(js) # pyright: ignore[reportUnknownMemberType]

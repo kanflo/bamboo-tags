@@ -5,6 +5,7 @@ import logging
 import time
 
 import requests
+import yaml
 
 from remi.gui import *
 from remi import App, gui # pyright: ignore[reportUnknownVariableType]
@@ -15,6 +16,9 @@ from config import config
 from datatypes.tag import Tag as NFCTag  # Remi has a `Tag` class
 import messages
 import readerapi
+
+
+LAST_TAG_FILE = "data/last_tag.yaml"
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +62,29 @@ class TagDialog(gui.GenericDialog):
         filament_list = sorted(filament_list)
         logging.info(f"Filament list: {filament_list}")
 
+        # Load last tag if available int the variable old_tag
+        old_tag: NFCTag|None = None
+        try:
+            with open(LAST_TAG_FILE, "r") as f:
+                last_tag_data = yaml.safe_load(f)
+                if last_tag_data is not None:
+                    old_tag = NFCTag(last_tag_data.get("uid", "0"))
+                    old_tag.data = last_tag_data.get("data", "")
+        except FileNotFoundError:
+            pass
+
+        # If the tag is invalid, set owner to that of previous tag if available
+        if not self._tag.is_valid and old_tag is not None:
+            if old_tag.owner is not None:
+                self._tag.owner = old_tag.owner
+            self._tag.owner_serial = old_tag.owner_serial
+            self._tag.maker = old_tag.maker
+            self._tag.type_code = old_tag.type_code
+            #self._tag.color_name = old_tag.color_name
+            #self._tag.color_code = old_tag.color_code
+            #self._tag.print_temperature = old_tag.print_temperature
+            #self._tag.bed_temperature = old_tag.bed_temperature
+
         self.owner_field: TextInput = TextInput(single_line=True, width=200, height=20)
         self.filament_dropdown: DropDown = DropDown.new_from_list(filament_list, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
         self.maker_field: TextInput = TextInput(single_line=True, width=200, height=20)
@@ -85,7 +112,7 @@ class TagDialog(gui.GenericDialog):
 
         self.add_field_with_label("owner_field", "Owner", self.owner_field)
         self.add_field_with_label("filament_dropdown", f"Filament Type", self.filament_dropdown)
-        self.add_field_with_label("maker_field", "Maker (optional)", self.maker_field)
+        self.add_field_with_label("maker_field", "Maker", self.maker_field)
         self.add_field_with_label("color_name_field", "Color", self.color_name_field)
         self.add_field_with_label("color_picker", "", self.color_picker)
 
@@ -227,6 +254,12 @@ class TagDialog(gui.GenericDialog):
             for _ in range(4):
                 if api.write_tag(self.slot_index+1, str(self._tag.data)):
                     success = True
+                    # Save tag content as YAML to "data/last_tag.yaml"
+                    with open(LAST_TAG_FILE, "w") as f:
+                        yaml.dump({
+                            "uid": self._tag.uid,
+                            "data": self._tag.data
+                        }, f)
                     break
                 time.sleep(5)
 

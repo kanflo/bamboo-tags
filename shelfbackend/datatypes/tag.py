@@ -26,8 +26,8 @@ class Tag:
         self._maker: str = ""
         self._owner: str = ""
         self._owner_serial: str = ""
-        self._print_temp: str = "0" # TODO: Fetch this from a "temperature database"
-        self._bed_temp: str = "0"
+        self._print_temperature: str = "0" # TODO: Fetch this from a "temperature database"
+        self._bed_temperature: str = "0"
 
         self._parse_tag_data()
 
@@ -41,8 +41,8 @@ class Tag:
             self._type_code: str = "GFL99"
             self._color_name: str = ""
             self._color_code: str = ""
-            self._print_temp: str = ""
-            self._bed_temp: str = ""
+            self._print_temperature: str = ""
+            self._bed_temperature: str = ""
             self._filament_description: str = ""
         else:
             parts = self._data.split("/")
@@ -58,8 +58,8 @@ class Tag:
             self._type_code = parts[4]
             self._color_name = parts[5]
             self._color_code = parts[6]
-            self._print_temp = "250" if parts[7] == "" else parts[7]
-            self._bed_temp = "50" if parts[8] == "" else parts[8]
+            self._print_temperature = "250" if parts[7] == "" else parts[7]
+            self._bed_temperature = "50" if parts[8] == "" else parts[8]
             # TODO: Handle this elsewhere
             filaments: dict[str, str] = self.read_filaments()
             if self._type_code not in filaments:
@@ -77,7 +77,7 @@ class Tag:
         """Update filament data, See esp32-tags/main/tag.h for a description of the format
         Note that we do not deal with the CRC, that is internal to the tag reader"""
         # v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50
-        tag_data: str = f"{self._version}/{self._owner}/{self._owner_serial}/{self._maker}/{self._type_code}/{self._color_name}/{self._color_code}/{self._print_temp}/{self._bed_temp}"
+        tag_data: str = f"{self._version}/{self._owner}/{self._owner_serial}/{self._maker}/{self._type_code}/{self._color_name}/{self._color_code}/{self._print_temperature}/{self._bed_temperature}"
         self._data = tag_data
 
     @property
@@ -163,11 +163,21 @@ class Tag:
 
     @property
     def print_temperature(self) -> int:
-        return int(self._print_temp)
+        return int(self._print_temperature)
+
+    @print_temperature.setter
+    def print_temperature(self, print_temperature: int):
+        self._print_temperature = print_temperature
+        self._update()
 
     @property
     def bed_temperature(self) -> int:
-        return int(self._bed_temp)
+        return int(self._bed_temperature)
+
+    @bed_temperature.setter
+    def bed_temperature(self, bed_temperature: int):
+        self._bed_temperature = bed_temperature
+        self._update()
 
     def copy(self, tag: "Tag"):
         logger.info(f"Making a copy of {tag}")
