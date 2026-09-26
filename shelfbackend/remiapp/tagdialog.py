@@ -214,10 +214,11 @@ class TagDialog(gui.GenericDialog):
         response: messages.Message|None|bool = self._client.exchange_message(messages.GetShelfAddress())
         if not response:
             logger.error("Failed to get shelf address from backend")
-            self.status_label.set_text("Failed to get shelf address from backend")
-            self.save_button.set_enabled(True)
+            self.status_label.set_text("Failed to get shelf address from backend") # pyright: ignore[reportUnknownMemberType]
+            self.save_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
             return
         if isinstance(response, messages.GetShelfAddressResponse):
+            assert response.shelf_address is not None
             api = readerapi.ReaderAPI(response.shelf_address, response.rest_api_address)
             for _ in range(4):
                 if api.write_tag(self.slot_index+1, str(self._tag.data)):
@@ -233,8 +234,8 @@ class TagDialog(gui.GenericDialog):
             logger.info(f"Published tag to backend: {response}")
             self.hide()
         else:
-            self.status_label.set_text(f"Failed to write tag")
-            self.save_button.set_enabled(True)
+            self.status_label.set_text(f"Failed to write tag") # pyright: ignore[reportUnknownMemberType]
+            self.save_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
 
         logger.info(f"Tag writer thread exit with success: {success}")
 
