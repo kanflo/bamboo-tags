@@ -6,6 +6,7 @@
         "DGRAM",
         "FLMNT",
         "gcode",
+        "githash",
         "mycss",
         "newclass",
         "newtag",
@@ -15,6 +16,7 @@
         "pybambu",
         "REMI",
         "RFID",
+        "RRGGBBAA",
         "serverquit",
         "unformattedtagfound",
         "writetag"
