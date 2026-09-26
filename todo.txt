@@ -79,6 +79,10 @@ ESP32
 
 DONE
 ----
+[x] ESP32: When a new tag has been written, it is added to the backed database. When the tag is removed
+    and then read again, it is added a second time (see the Coffee PLA). The first time the tag
+    is sent to the backed it has a truncated UUID: "uid:04 F5 36"
+    REST receives "/unformattedtagfound?slot=2&uid=04%20F5%2036%20" which is truncated.
 [x] ESP32: Tag reader crashes for my old tags
 [x] ESP32: Save backend address in flash, and other settings
 [x] Printer: Printer does not report online/offline to backend correctly
