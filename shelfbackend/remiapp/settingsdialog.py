@@ -139,7 +139,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             firmware_files: list[str] = []
             for fw in os.listdir("firmware"):
                 # Only include files that match the pattern "esp32-tags-YYYYMMDD-HHMMSS-<githash>.bin"
-                r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}\.bin", fw)
+                r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}(?:-dirty)?\.bin$", fw)
+                #r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}\.bin", fw)
                 if r:
                     logger.info(f"Found firmware file: {fw}")
                     firmware_files.append(fw)
