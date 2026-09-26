@@ -244,6 +244,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             selected_index = firmware_list.index(self.firmware_version) if self.firmware_version in firmware_list else None
             if selected_index is not None:
                 firmware_list[selected_index] += CUR_FW_MARK
+            else:
+                logger.warning("🟠 Current firmware version not found in the list.")
         except ValueError:
             selected_index = None
 
