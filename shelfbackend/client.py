@@ -44,7 +44,7 @@ class ShelfClient:
         if self._socket is None:
             return None
         try:
-            response_data = self._socket.recv(4096)
+            response_data = self._socket.recv(1024*1024)
             response_obj = pickle.loads(response_data)
             self._snitch.report(self.client_name, response_obj)
             return response_obj
@@ -65,7 +65,7 @@ class ShelfClient:
         #    logger.warning("Not connected to server")
         #    return None
         start_time: float = time.time()
-        for _ in range(NUM_ATTEMPTS):
+        for attempt in range(NUM_ATTEMPTS):
             try:
                 message.source = self.client_name
                 message.destination = "Backend"
@@ -73,6 +73,7 @@ class ShelfClient:
                 data = pickle.dumps(message)
                 self._socket.sendall(data)
                 if wait_for_response:
+                    logger.info(f"Waiting for response to message exchange attempt #{attempt}")
                     return self.recv_message()
                 return None
             except BrokenPipeError as e:
@@ -80,7 +81,7 @@ class ShelfClient:
                 time.sleep(2)
                 self.connect()
             except Exception as e:
-                logger.error(f"Error during message exchange: {e}", exc_info=e)
+                logger.error(f"Error during message exchange #{attempt}: {e}", exc_info=e)
                 continue
             if time.time() > start_time + timeout:
                 logger.error("Timeout waiting for reply")
