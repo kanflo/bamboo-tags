@@ -132,6 +132,8 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
 
         self.filament_dialog = FilamentsDialog(self, self.client, parent=self, filaments=filaments)
+        if self.current_shelf_state:
+            self.filament_dialog.update_shelf_state(self.current_shelf_state)
         self.filament_dialog.show(self)
 
 

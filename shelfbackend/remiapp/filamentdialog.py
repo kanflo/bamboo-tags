@@ -1,6 +1,7 @@
 """The dialog for viewing filaments"""
 
 import logging
+import threading
 from operator import le
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,8 @@ from remi.gui import *
 from remi import App
 
 from remiapp import widgets
+from remiapp.filamenteditdialog import FilamentEditDialog
+from remiapp.tagdialog import write_tag
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 from datatypes.tag import Tag
 from client import ShelfClient
@@ -37,6 +40,8 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
         self.my_parent: SimpleSettingsParent = parent
         self.filaments = filaments
         self.present_tags: list[str] = ["", "", "", ""]
+        # The tags present in each slot, used for writing edited filaments
+        self.present_tag_objects: list[Tag|None] = [None, None, None, None]
         self.search_term: str = ""
 
         SimpleSettings.__init__(self, client=client, parent=None, dialog_key="filaments", title="Filaments", button_mode=ButtonMode.CLOSE, width=f"{DIALOG_WIDTH}px", custom_button_label="OK") # pyright: ignore[reportUnknownMemberType]
@@ -48,14 +53,28 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
         # Note that "row index" starts at 1, because row 0 is the header row. The row index is a string because the keys of the dict must be strings.
         self.table_data: dict[str, Any] = {}
         self.sort_column_index = 1
+        self.edit_dialog: FilamentEditDialog|None = None
+        self.confirm_delete_dialog: SimpleSettings|None = None
+
+        # The table is redrawn inside this container. The filter field is created once and never
+        # re-rendered, re-creating it on every redraw made the browser drop its focus.
+        self.table_container = gui.Container()
+        self.table_container.style.update({"display": "block", "overflow": "auto"}) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(self.table_container, key="table_container") # pyright: ignore[reportUnknownMemberType]
+        self.add_dotted_line()
+        self.search_field = gui.TextInput(single_line=True, width=200, height=20, hint="Filter...")
+        self.search_field.onkeyup.do(self.on_search_key) # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+        self._central_container.append(self.search_field, key="search_field") # pyright: ignore[reportUnknownMemberType]
+        self.add_dotted_line()
+
         self.draw_table()
 
     def draw_table(self, sort_column_index: int|None = None):
         if sort_column_index is not None:
             self.sort_column_index = sort_column_index
 
-        # TODO. Don't clear the entire dialog, just the table.
-        self._central_container.empty()
+        self.table_container.empty()
+        self.table_data = {}
 
         w: list[int] = [80, 120, 120, 20, 120, 220, 80]
 
@@ -67,12 +86,13 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                 self.draw_table(sort_column_index=int(col_index))
             return _onclick # pyright: ignore[reportUnknownVariableType]
 
-        def make_row_clicked(row_index: str): # pyright: ignore[reportUnknownParameterType]
+        def make_row_clicked(filament: dict[str, Any]): # pyright: ignore[reportUnknownParameterType]
             def _onclick(widget): # pyright: ignore[reportMissingParameterType, reportUnknownParameterType]
                 del widget
-                logger.info(f"Clicked row {row_index}") # pyright: ignore[reportUnknownArgumentType]
-                #container.remove_child(list_container)
-                list_container.remove_child(self.table_data[row_index]) # pyright: ignore[reportUnknownMemberType]
+                logger.info(f"Editing filament {filament}")
+                tag_present = filament.get("uid", "") in self.present_tags
+                self.edit_dialog = FilamentEditDialog(self.client, parent=self, filament=filament, tag_present=tag_present)
+                self.edit_dialog.show(self.app)
             return _onclick # pyright: ignore[reportUnknownVariableType]
 
         #logger.info(self.filaments)
@@ -100,7 +120,7 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
         with open(filament_path, "r") as f:
             filaments_data = json.load(f)
 
-        filament_table_data: list[list[str]] = []
+        filament_table_data: list[tuple[list[str], dict[str, Any]]] = []
         for f in self.filaments:
             type: str = f.get("type_code", "")
             filament_description: str = ""
@@ -126,14 +146,17 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                 f"#{f.get('color_code', 'ccc')}",
                 f.get("color_name", ""),
                 weight]
-            filament_table_data.append(filament)
+            filament_table_data.append((filament, f))
 
         # Compile table data with sorted rows.
         rows = headers
-        filament_table_data.sort(key=lambda headers: headers[self.sort_column_index])
-        for f in filament_table_data:
-            f.append("Edit")
-            rows.append(f)
+        # The filament (database row) of each table row, index 0 is the header row
+        row_filaments: list[dict[str, Any]] = [{}]
+        filament_table_data.sort(key=lambda row: row[0][self.sort_column_index])
+        for cells, f in filament_table_data:
+            cells.append("Edit")
+            rows.append(cells)
+            row_filaments.append(f)
         #logger.info(f"rows: {rows}")
 
         list_container = gui.VBox(width=DIALOG_WIDTH)
@@ -214,33 +237,27 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                     "display": "inline-block",
                     "box-sizing": "border-box",
                 })
-                btn.onclick.do(make_row_clicked(str(row_index))) # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+                btn.onclick.do(make_row_clicked(row_filaments[row_index])) # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
                 row_box.append(btn) # pyright: ignore[reportUnknownMemberType]
                 list_container.append(row_box, f"row:{row_index}") # pyright: ignore[reportUnknownMemberType]
                 self.table_data[str(row_index)] = row_box # pyright: ignore[reportUnknownMemberType]
 
         container = gui.HBox()
         container.append(list_container, key="filament_list") # pyright: ignore[reportUnknownMemberType]
-        self._central_container.append(container, key="container") # pyright: ignore[reportUnknownMemberType]
-
-        self.add_dotted_line()
-        self.search_field = gui.TextInput(single_line=True, width=200, height=20, hint="Filter...")
-        if len(self.search_term) > 0:
-            self.search_field.set_value(self.search_term) # pyright: ignore[reportUnknownMemberType]
-        self.search_field.onkeyup.do(self.on_search_key) # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
-
-        self._central_container.append(self.search_field, key="search_field") # pyright: ignore[reportUnknownMemberType]
-        self.add_dotted_line()
+        self.table_container.append(container, key="container") # pyright: ignore[reportUnknownMemberType]
         self.filter_filaments()
 
     def on_search_key(self, widget: gui.TextInput, search_term:str, keycode: int): # pyright: ignore[reportUnknownParameterType]
         logger.info(f"Search term: {search_term}, keycode: {keycode}")
         if str(keycode) == "27":  # Escape key
-            logger.info("⚪⚪⚪⚪⚪")
             search_term = ""
-            # This is weird, but the TextInput doesn't clear when we set the value to an empty string, so we have to set it to a space first.
-            widget.text = " " # pyright: ignore[reportUnknownMemberType]
-            widget.text = "" # pyright: ignore[reportUnknownMemberType]
+            # Clear the field in the browser, an update from the server would re-render it and drop the focus
+            id = str(widget.attributes["id"]) # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+            self.app.execute_javascript(f"var el = document.getElementById('{id}'); if (el) {{ el.value = ''; }}") # pyright: ignore[reportUnknownMemberType]
+        # Keep the server side value in sync with the browser (onkeyup doesn't) without sending an update
+        widget.disable_update() # pyright: ignore[reportUnknownMemberType]
+        widget.set_value(search_term) # pyright: ignore[reportUnknownMemberType]
+        widget.enable_update() # pyright: ignore[reportUnknownMemberType]
         self.search_term = search_term
         self.filter_filaments()
 
@@ -255,21 +272,133 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                 row_box.style.update({"display": "none"}) # pyright: ignore[reportUnknownMemberType]
 
 
+    def settings_ok(self, dialog: Any, dialog_key: str) -> bool:
+        """The filament edit dialog was OK:ed, save the filament in the backend."""
+        if dialog_key == "filament_delete":
+            return self._delete_filament(dialog)
+        if dialog_key != "filament_edit" or not isinstance(dialog, FilamentEditDialog):
+            return True
+        error = dialog.validate()
+        if error is not None:
+            dialog.show_error(error)
+            return False
+        filament = dialog.get_filament()
+        if dialog.tag_present and dialog.tag_modified():
+            # Writing the tag takes a while, do it in a thread and close the dialog when done
+            dialog.disable_buttons()
+            dialog.start_spinner("Writing filament tag...")
+            t = threading.Thread(target=self._tag_writer_thread, args=(dialog, filament))
+            t.daemon = True
+            t.start()
+            return False
+        return self._save_filament(dialog, filament)
+
+    def _tag_writer_thread(self, dialog: FilamentEditDialog, filament: dict[str, Any]):
+        """Write the edited filament to its tag, then save it in the database and close the dialog."""
+        uid = filament.get("uid", "")
+        if uid not in self.present_tags:
+            dialog.show_error("The spool was removed from the shelf")
+            dialog.enable_buttons()
+            return
+        slot_index = self.present_tags.index(uid)
+        old_tag = self.present_tag_objects[slot_index]
+        assert old_tag is not None
+        tag = Tag(uid)
+        tag.copy(old_tag)
+        tag.maker = filament["maker"]
+        tag.type_code = filament["type_code"]
+        tag.color_name = filament["color_name"]
+        tag.color_code = filament["color_code"]
+        tag.owner = filament["owner"]
+        # Re-parse to get an updated filament description
+        tag = Tag(uid, tag.data)
+
+        logger.info(f"Writing tag {tag} in slot {slot_index}")
+        error = write_tag(self.client, slot_index, tag)
+        if error is not None:
+            dialog.show_error(error)
+            dialog.enable_buttons()
+            return
+        # Let the backend know about the new tag content, this also updates the database
+        self.client.exchange_message(messages.TagFound(slot_index, tag))
+        filament["filament_description"] = tag.filament_description
+        if self._save_filament(dialog, filament):
+            dialog.hide()
+        else:
+            dialog.enable_buttons()
+
+    def _save_filament(self, dialog: FilamentEditDialog, filament: dict[str, Any]) -> bool:
+        """Save the filament in the database and redraw the table. Returns True on success."""
+        response = self.client.exchange_message(messages.UpdateFilamentMessage(filament))
+        if not isinstance(response, messages.BackendResponse) or response.status != "OK":
+            status = response.status if isinstance(response, messages.BackendResponse) else "no response"
+            dialog.show_error(f"Failed to save filament ({status})")
+            return False
+        # Update our local copy and redraw the table
+        for i, f in enumerate(self.filaments):
+            if f.get("id") == filament.get("id"):
+                self.filaments[i] = filament
+                break
+        self.edit_dialog = None
+        self.draw_table(self.sort_column_index)
+        return True
+
+    def _delete_filament(self, confirm_dialog: SimpleSettings) -> bool:
+        """The delete confirmation was OK:ed, delete the filament being edited from the database
+        and close both the confirmation and the edit dialog."""
+        edit_dialog = self.edit_dialog
+        assert edit_dialog is not None
+        filament_id = edit_dialog.filament.get("id")
+        response = self.client.exchange_message(messages.DeleteFilamentMessage(filament_id))
+        if not isinstance(response, messages.BackendResponse) or response.status != "OK":
+            status = response.status if isinstance(response, messages.BackendResponse) else "no response"
+            confirm_dialog.stop_spinner(f"Failed to delete filament ({status})")
+            return False
+        self.filaments = [f for f in self.filaments if f.get("id") != filament_id]
+        self.draw_table(self.sort_column_index)
+        # Each dialog restores the root widget it replaced, so close the confirmation (restoring
+        # the edit dialog) and then the edit dialog (restoring this dialog). Returning False
+        # keeps SimpleSettings from hiding the confirmation dialog a second time.
+        confirm_dialog.hide()
+        edit_dialog.hide()
+        self.edit_dialog = None
+        self.confirm_delete_dialog = None
+        return False
+
+    def settings_closed(self, dialog: Any, dialog_key: str, was_cancelled: bool):
+        del dialog, was_cancelled
+        if dialog_key == "filament_edit":
+            self.edit_dialog = None
+        elif dialog_key == "filament_delete":
+            self.confirm_delete_dialog = None
+
     def user_action(self, key: str):
         match key:
+            case "filament_delete":
+                if self.edit_dialog is None:
+                    return
+                f = self.edit_dialog.filament
+                self.confirm_delete_dialog = SimpleSettings(client=self.client, parent=self, dialog_key="filament_delete", title="Delete filament", button_mode=ButtonMode.CANCEL_OK, width="400px") # pyright: ignore[reportUnknownMemberType]
+                self.confirm_delete_dialog.add_text(f"Delete {f.get('maker', '')} {f.get('color_name', '')} (UID {f.get('uid', '')}) from the database?")
+                self.confirm_delete_dialog.show(self.app)
             case _:
                 logger.warning(f"No action defined for key {key}")
 
     def update_shelf_state(self, shelf: messages.FilamentShelf):
         """Update the shelf state in the filament dialog."""
+        old_present_tags = self.present_tags
         self.present_tags = ["", "", "", ""]
+        self.present_tag_objects = [None, None, None, None]
         for i in range(shelf.slot_count):
             slot = shelf.slot(i)
             if slot.tag_present():
                 tag: Tag|None = slot.tag
                 assert tag is not None
                 self.present_tags[i] = tag.uid
-        self.draw_table(self.sort_column_index)
+                self.present_tag_objects[i] = tag
+        # Shelf updates arrive often, only redraw when the slot column changes
+        if self.present_tags != old_present_tags:
+            self.draw_table(self.sort_column_index)
 
     def focus_filter_field(self):
         # TODO: Does not work

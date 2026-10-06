@@ -343,6 +343,27 @@ class FilamentBackend:
                 for r in rows # pyright: ignore[reportUnknownVariableType]
             ]
             self.send_message(sock, messages.GetFilamentsResponse(filaments))
+        elif isinstance(msg, messages.UpdateFilamentMessage):
+            logger.info(f"🟠 Received update filament request: {msg.filament}")
+            try:
+                filament = Filament.get_by_id(msg.filament["id"]) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "weight"]:
+                    if field in msg.filament:
+                        setattr(filament, field, msg.filament[field]) # pyright: ignore[reportUnknownArgumentType]
+                filament.updated_at = datetime.now().astimezone(timezone.utc)
+                filament.save() # pyright: ignore[reportUnknownMemberType]
+                self.send_message(sock, messages.BackendResponse("OK"))
+            except (KeyError, peewee.DoesNotExist):
+                logger.error(f"🔴 Filament {msg.filament.get('id')} not found")
+                self.send_message(sock, messages.BackendResponse("Filament not found"))
+        elif isinstance(msg, messages.DeleteFilamentMessage):
+            logger.info(f"🟠 Received delete filament request for id {msg.filament_id}")
+            deleted: int = Filament.delete_by_id(msg.filament_id) # pyright: ignore[reportUnknownMemberType]
+            if deleted > 0:
+                self.send_message(sock, messages.BackendResponse("OK"))
+            else:
+                logger.error(f"🔴 Filament {msg.filament_id} not found")
+                self.send_message(sock, messages.BackendResponse("Filament not found"))
         else:
             logger.error(f"🔴 Received unknown message: {msg}")
             self.send_message(sock, messages.BackendResponse("Unknown message type"))

@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Any
 
 from datatypes.shelf import FilamentShelf
 from datatypes.amsslot import AMSSlot
@@ -539,6 +540,27 @@ class GetFilamentsResponse(Message):
     @property
     def filaments(self) -> list[dict[str, str]]:
         return self._filaments
+
+class UpdateFilamentMessage(Message):
+    """Message for updating a filament in the tag database. The filament is identified by its 'id'
+    and has the same format as the filaments in GetFilamentsResponse. Responded to with a BackendResponse."""
+    def __init__(self, filament: dict[str, Any]):
+        super().__init__()
+        self._filament = filament
+
+    @property
+    def filament(self) -> dict[str, Any]:
+        return self._filament
+
+class DeleteFilamentMessage(Message):
+    """Message for deleting a filament from the tag database by its 'id'. Responded to with a BackendResponse."""
+    def __init__(self, filament_id: int):
+        super().__init__()
+        self._filament_id = filament_id
+
+    @property
+    def filament_id(self) -> int:
+        return self._filament_id
 
 """Messages used for testing below"""
 

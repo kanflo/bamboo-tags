@@ -122,19 +122,20 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         self._right_button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
         self._right_button.css_margin = "3px"
 
-        bottom_container = Container(height=35)
-        bottom_container.css_display = "block"
-        bottom_container.style["overflow"] = "visible"
-        bottom_container.set_layout_orientation(Container.LAYOUT_HORIZONTAL) # pyright: ignore[reportUnknownMemberType]
+        # A flex row: spinner, spinner label (takes the remaining space and wraps if needed),
+        # then the left and right buttons. Floats made the buttons wrap when the label was long.
+        bottom_container = HBox()
+        self._bottom_container = bottom_container
+        bottom_container.style.update({"min-height": "35px", "height": "auto", "overflow": "visible", "justify-content": "flex-start", "align-items": "center"}) # pyright: ignore[reportUnknownMemberType]
+        self._spinner_label.style.update({"flex": "1 1 auto", "min-width": "0px"}) # pyright: ignore[reportUnknownMemberType]
 
         bottom_container.append(self._spinner, "spinner") # pyright: ignore[reportUnknownMemberType]
         bottom_container.append(self._spinner_label, "spinner_label") # pyright: ignore[reportUnknownMemberType]
-        bottom_container.append(self._right_button, "right_button") # pyright: ignore[reportUnknownMemberType]
         if self._left_button is not None:
+            self._left_button.style["flex"] = "0 0 auto"
             bottom_container.append(self._left_button, "left_button") # pyright: ignore[reportUnknownMemberType]
-        if self._left_button is not None:
-            self._left_button.style["float"] = "right"
-        self._right_button.style["float"] = "right"
+        self._right_button.style["flex"] = "0 0 auto"
+        bottom_container.append(self._right_button, "right_button") # pyright: ignore[reportUnknownMemberType]
 
         self.append(self._central_container, "central_container") # pyright: ignore[reportUnknownMemberType]
         self.append(bottom_container, "buttons_container") # pyright: ignore[reportUnknownMemberType]
@@ -271,14 +272,6 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
         container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
-        label = Label(title)
-        label.css_margin = "0px 5px"
-        label.style["min-width"] = "30%"
-        container = HBox()
-        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
-        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
-        container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
-        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
     def add_action_setting(self, title: str, key: str, value: str, enabled: bool = True) -> None:
         """Add a caption with a button for starting an action
@@ -329,6 +322,28 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         logger.info(f"Adding progress bar with title {title}, key {key}, value {value}")
         field: gui.Progress = gui.Progress(value=0, max=max_value, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
         field.set_value(value) # pyright: ignore[reportUnknownMemberType]
+        self.add_input(key, field)
+        label = Label(title)
+        label.css_margin = "0px 5px"
+        label.style["min-width"] = "30%"
+        container = HBox()
+        container.style.update({"justify-content": "space-between", "overflow": "auto", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(label, key="lbl" + key) # pyright: ignore[reportUnknownMemberType]
+        container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
+
+    def add_table(self, title: str, key: str, headers: list[str], rows: list[list[str]]) -> None:
+        """Add a caption with a table
+
+        Args:
+            title (str): Title of table
+            key (str): Key of setting, must be unique in this dialog
+            headers (list[str]): List of headers for the table
+            rows (list[list[str]]): List of rows for the table, each row is a list of strings
+        """
+        logger.info(f"Adding table with title {title}, key {key}, headers {headers}, rows {rows}")
+        field: gui.Table = gui.Table.new_from_list(rows, width=200, height=20) # pyright: ignore[reportUnknownMemberType]
+        #field.set_headers(headers) # pyright: ignore[reportUnknownMemberType]
         self.add_input(key, field)
         label = Label(title)
         label.css_margin = "0px 5px"
@@ -421,6 +436,34 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
 
         container.append(inner_container, key="inner" + key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
+
+    def add_bottom_left_button(self, title: str, key: str) -> Button:
+        """Add an action button to the left edge of the bottom button row.
+        Clicking it calls user_action(key) of the parent (or of the dialog if there is no parent).
+
+        Args:
+            title (str): Button label
+            key (str): Key of action, must be unique in this dialog
+        """
+        button = Button(title)
+        button.set_size(100, 30) # pyright: ignore[reportUnknownMemberType]
+        button.css_margin = "3px"
+        # The row is a flex box where HBox gives all children order -1, a lower order places the button first
+        button.style.update({"flex": "0 0 auto", "order": "-2", "position": "static", "margin-right": "10px"}) # pyright: ignore[reportUnknownMemberType]
+        button.onclick.connect(self.action_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+        self._actions[key] = button
+        self._bottom_container.append(button, "btn" + key) # pyright: ignore[reportUnknownMemberType]
+        return button
+
+    def add_text(self, text: str) -> None:
+        """Add a line of plain text to the central container
+
+        Args:
+            text (str): The text
+        """
+        label = Label(text)
+        label.style.update({"margin": "10px 5px"}) # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(label) # pyright: ignore[reportUnknownMemberType]
 
     def add_header(self, title: str) -> None:
         """Add a header to the central container

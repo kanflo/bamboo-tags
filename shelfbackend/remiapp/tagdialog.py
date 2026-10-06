@@ -22,6 +22,23 @@ LAST_TAG_FILE = "data/last_tag.yaml"
 
 logger = logging.getLogger(__name__)
 
+
+def write_tag(client: ShelfClient, slot_index: int, tag: NFCTag) -> str|None:
+    """Write a tag in a slot via the ESP32 tag reader, retrying a few times.
+    This is blocking, call it from a thread. Returns None on success or an error message."""
+    response: messages.Message|None|bool = client.exchange_message(messages.GetShelfAddress())
+    if not isinstance(response, messages.GetShelfAddressResponse) or response.shelf_address is None:
+        logger.error("Failed to get shelf address from backend")
+        return "Failed to get shelf address from backend"
+    api = readerapi.ReaderAPI(response.shelf_address, response.rest_api_address)
+    for attempt in range(4):
+        if attempt > 0:
+            time.sleep(5)
+        if api.write_tag(slot_index+1, str(tag.data)):
+            return None
+    return "Failed to write tag"
+
+
 class TagDialog(gui.GenericDialog):
     """A dialog for editing tags"""
 
@@ -239,29 +256,16 @@ class TagDialog(gui.GenericDialog):
                 self._tag.type_code = f
                 break
 
-        success: bool = False
         logger.info(f"Writing tag {self._tag} in slot {self.slot_index}")
-
-        response: messages.Message|None|bool = self._client.exchange_message(messages.GetShelfAddress())
-        if not response:
-            logger.error("Failed to get shelf address from backend")
-            self.status_label.set_text("Failed to get shelf address from backend") # pyright: ignore[reportUnknownMemberType]
-            self.save_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
-            return
-        if isinstance(response, messages.GetShelfAddressResponse):
-            assert response.shelf_address is not None
-            api = readerapi.ReaderAPI(response.shelf_address, response.rest_api_address)
-            for _ in range(4):
-                if api.write_tag(self.slot_index+1, str(self._tag.data)):
-                    success = True
-                    # Save tag content as YAML to "data/last_tag.yaml"
-                    with open(LAST_TAG_FILE, "w") as f:
-                        yaml.dump({
-                            "uid": self._tag.uid,
-                            "data": self._tag.data
-                        }, f)
-                    break
-                time.sleep(5)
+        error = write_tag(self._client, self.slot_index, self._tag)
+        success: bool = error is None
+        if success:
+            # Save tag content as YAML to "data/last_tag.yaml"
+            with open(LAST_TAG_FILE, "w") as f:
+                yaml.dump({
+                    "uid": self._tag.uid,
+                    "data": self._tag.data
+                }, f)
 
         if success:
             if bumped_tag_serial:
@@ -271,7 +275,7 @@ class TagDialog(gui.GenericDialog):
             logger.info(f"Published tag to backend: {response}")
             self.hide()
         else:
-            self.status_label.set_text(f"Failed to write tag") # pyright: ignore[reportUnknownMemberType]
+            self.status_label.set_text(error) # pyright: ignore[reportUnknownMemberType]
             self.save_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
 
         logger.info(f"Tag writer thread exit with success: {success}")
