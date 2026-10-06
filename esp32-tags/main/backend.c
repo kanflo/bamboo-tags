@@ -37,13 +37,23 @@ static void backend_heartbeat_task(void *arg)
 {
     while (heartbeat_task_running) {
         bool success = false;
-        if (g_backend_port != 0 && backend_heartbeat()) {
+        if (backend_address_known() && backend_heartbeat()) {
             success = true;
         }
         delay_ms(success ? 1000 * HEARTBEAT_DELAY_S : 1000);
     }
     ESP_LOGI(TAG, "Backend heartbeat task exiting");
     vTaskDelete(NULL);
+}
+
+/**
+ * @brief Check if the backend address is known, no API calls may be made until it is
+ *
+ * @return true If both address and port of the backend are set
+ */
+bool backend_address_known(void)
+{
+    return g_backend_address[0] != 0 && g_backend_port != 0;
 }
 
 /**
@@ -86,7 +96,7 @@ void backend_deinit(void)
  */
 bool backend_tag_found(uint16_t slot_number)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -173,7 +183,7 @@ bool backend_tag_found(uint16_t slot_number)
  */
 bool backend_unformatted_tag_found(uint16_t slot_number)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -261,7 +271,7 @@ bool backend_unformatted_tag_found(uint16_t slot_number)
  */
 bool backend_tag_removed(uint16_t slot_number)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -320,7 +330,7 @@ bool backend_tag_removed(uint16_t slot_number)
  */
 bool backend_reboot(void)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -367,7 +377,7 @@ bool backend_heartbeat(void)
 {
     ESP_LOGI(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
 
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -407,7 +417,7 @@ bool backend_heartbeat(void)
 
 bool backend_ota_start(void)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -441,7 +451,7 @@ bool backend_ota_start(void)
 
 bool backend_ota_progress(uint32_t progress)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }
@@ -477,7 +487,7 @@ bool backend_ota_progress(uint32_t progress)
 
 bool backend_ota_finish(bool ota_success)
 {
-    if (g_backend_port == 0) {
+    if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
     }

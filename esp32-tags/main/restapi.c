@@ -341,6 +341,11 @@ static esp_err_t init_handler(httpd_req_t *req)
             if (httpd_query_key_value(buf, "port", param, sizeof(param)) == ESP_OK) {
                 new_backend_port = atoi((char*) param);
                 ESP_LOGI(TAG, "port=%" PRIu32, new_backend_port);
+                if (new_backend_port == 0) {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal port parameter");
+                    free(buf);
+                    return ESP_OK;
+                }
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing port parameter");
                 free(buf);  // @todo: multiple free are not nice
@@ -350,7 +355,11 @@ static esp_err_t init_handler(httpd_req_t *req)
                 ESP_LOGI(TAG, "server=%s", param);
                 example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
                 ESP_LOGI(TAG, "Decoded server=%s", dec_param);
-                if (strlen(dec_param) < sizeof(g_backend_address)) {
+                if (strlen(dec_param) == 0) {
+                    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Empty server parameter");
+                    free(buf);
+                    return ESP_OK;
+                } else if (strlen(dec_param) < sizeof(g_backend_address)) {
                     if (strcmp(dec_param, g_backend_address) != 0 || new_backend_port != g_backend_port) {
                         ESP_LOGI(TAG, "Backend address changed, reinitializing backend module");
                         strncpy((char*) g_backend_address, dec_param, sizeof(g_backend_address));
@@ -690,6 +699,12 @@ static esp_err_t ota_handler(httpd_req_t *req)
     // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
     do {
+        // The firmware is downloaded from the backend
+        if (!backend_address_known()) {
+            ESP_LOGE(TAG, "Address of backend not known");
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Backend address not known");
+            break;
+        }
         if (buf_len > 1) {
             buf = malloc(buf_len);
             if (!buf) {

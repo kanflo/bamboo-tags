@@ -1,4 +1,4 @@
-idf_component_register(SRCS "settings.c" "restapi.c" "backend.c" "delay.c" "leds.c" "tag.c" "slot.c" "shelfota.c" "esp32_tags.c"
+idf_component_register(SRCS "settings.c" "wifi.c" "restapi.c" "backend.c" "delay.c" "leds.c" "tag.c" "slot.c" "shelfota.c" "esp32_tags.c"
 INCLUDE_DIRS "."
 # Embed the server root certificate into the final binary
 EMBED_TXTFILES ca_cert.pem)

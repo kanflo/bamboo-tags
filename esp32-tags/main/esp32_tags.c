@@ -35,6 +35,7 @@
 #include "leds.h"
 #include "tag.h"
 #include "settings.h"
+#include "wifi.h"
 
 
 #define MDNS_MAX_SIZE 65
@@ -150,14 +151,18 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     }
 }
 
-static void initialise_mdns(void)
+/* Get the device hostname from settings, used for both mDNS and DHCP */
+static void get_hostname(char *hostname, size_t max_len)
 {
-    char *mdns_hostname = (char*) malloc(MDNS_MAX_SIZE);
-    assert(mdns_hostname != NULL);
-    if (!settings_get_string(settings_item_mdns_hostname, mdns_hostname, MDNS_MAX_SIZE-1)) {
+    if (!settings_get_string(settings_item_mdns_hostname, hostname, max_len) || strlen(hostname) == 0) {
         ESP_LOGI(TAG, "Failed to get mDNS hostname from settings, using default");
-        strncpy((char*) mdns_hostname, DEFAULT_MDNS_HOSTNAME, MDNS_MAX_SIZE-1);
+        strncpy(hostname, DEFAULT_MDNS_HOSTNAME, max_len - 1);
+        hostname[max_len - 1] = 0;
     }
+}
+
+static void initialise_mdns(const char *mdns_hostname)
+{
     ESP_ERROR_CHECK(mdns_init());
     // Set mDNS hostname (required if you want to advertise services)
     ESP_ERROR_CHECK(mdns_hostname_set(mdns_hostname));
@@ -183,7 +188,6 @@ static void initialise_mdns(void)
     //change TXT item value
     ESP_ERROR_CHECK(mdns_service_txt_item_set_with_explicit_value_len("_http", "_tcp", "u", "admin", strlen("admin")));
 #endif
-    free((void*) mdns_hostname);
 }
 
 void gpio_init(void)
@@ -226,18 +230,15 @@ void app_main(void)
     (void) settings_get_string(settings_item_mdns_hostname, (char*)mdns_hostname, sizeof(mdns_hostname));
     get_sha256_of_partitions();
 #endif
-    // @todo: add check for wifi clear button long press here
+    wifi_clear_button_init();
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    initialise_mdns();
-    led_global_set(led_global_state_wifi_connecting);
-
-    /* This helper function configures Wi-Fi or Ethernet, as selected in menuconfig.
-     * Read "Establishing Wi-Fi or Ethernet Connection" section in
-     * examples/protocols/README.md for more information about this function.
-    */
-    ESP_ERROR_CHECK(example_connect());
+    char hostname[MDNS_MAX_SIZE];
+    get_hostname(hostname, sizeof(hostname));
+    initialise_mdns(hostname);
+    // Connects using stored credentials, or starts the provisioning hotspot if none are stored
+    (void) wifi_connect(hostname);
     ESP_LOGI(TAG, "Connected");
 
     uint8_t mac[6];
@@ -247,25 +248,22 @@ void app_main(void)
 
     led_global_set(led_global_state_none);
 
-    esp_netif_t *netif = esp_netif_get_default_netif();
-    esp_netif_set_hostname(netif, "bambootags"); // @todo: read from settings
-
-    char backend_address[64];
+    char backend_address[MAX_BACKEND_ADDRESS];
     uint32_t backend_port;
     if (!settings_get_string(settings_item_backend_address, backend_address, sizeof(backend_address))) {
-        ESP_LOGE(TAG, "Backend address not set in settings");
-        // @todo: need to be able to postpone this for first time setup, and to reset to default value if user clears settings
-        strncpy(backend_address, "192.0.2.131", sizeof(backend_address));
+        backend_address[0] = 0;
     }
-
     if (!settings_get_uint32(settings_item_backend_port, &backend_port)) {
-        ESP_LOGE(TAG, "Backend port not set in settings");
-        backend_port = 8000;
+        backend_port = DEFAULT_BACKEND_PORT;
     }
 
     restapi_init((char*) &backend_address, backend_port);
     backend_init((char*) &backend_address, backend_port);
-    (void) backend_reboot();
+    if (backend_address_known()) {
+        (void) backend_reboot();
+    } else {
+        ESP_LOGI(TAG, "Backend address not set, waiting for backend to call /init");
+    }
 
     rc522_mutex = xSemaphoreCreateBinary();
     xSemaphoreGive(rc522_mutex);

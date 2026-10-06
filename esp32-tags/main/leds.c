@@ -21,6 +21,7 @@ static const char *TAG = "led";
 static led_state_t led_states[CONFIG_READER_COUNT];
 static led_global_state_t led_global_state = led_global_state_none;
 static TaskHandle_t led_handle;
+static bool progress_active = false;
 
 static uint8_t green_led_pins[CONFIG_READER_COUNT] = {GPIO_GREEN_LED1, GPIO_GREEN_LED2, GPIO_GREEN_LED3, GPIO_GREEN_LED4};
 static uint8_t red_led_pins[CONFIG_READER_COUNT] = {GPIO_RED_LED1, GPIO_RED_LED2, GPIO_RED_LED3, GPIO_RED_LED4};
@@ -261,6 +262,35 @@ void led_global_set(led_global_state_t state)
     ESP_LOGI(TAG, "Global LED state change: %d", state);
 
     led_global_state = state;
+}
+
+/* Show a progress bar on the red LEDs, lighting the first leds_lit of them. Overrides all
+ * other patterns until led_progress_stop is called. Not thread safe, call from one task only. */
+void led_progress_set(uint32_t leds_lit)
+{
+    if (!progress_active) {
+        // The LED task patterns block for seconds, suspend it to get an immediate response
+        vTaskSuspend(led_handle);
+        progress_active = true;
+    }
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        gpio_set_level(green_led_pins[i], LED_OFF);
+        gpio_set_level(red_led_pins[i], i < leds_lit ? LED_ON : LED_OFF);
+    }
+}
+
+/* Stop showing the progress bar and resume normal LED patterns */
+void led_progress_stop(void)
+{
+    if (!progress_active) {
+        return;
+    }
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        gpio_set_level(green_led_pins[i], LED_OFF);
+        gpio_set_level(red_led_pins[i], LED_OFF);
+    }
+    progress_active = false;
+    vTaskResume(led_handle);
 }
 
 void led_init()

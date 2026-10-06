@@ -8,7 +8,6 @@
 #include <nvs_flash.h>
 #include <nvs.h>
 #include "esp_system.h"
-#include "esp_wifi.h"
 
 #include "settings.h"
 
@@ -18,6 +17,8 @@
 
 static const char* prefs_tag(uint32_t num);
 static void default_settings(void);
+static bool is_secret(settings_item_id_t item_id);
+static bool item_exists(settings_item_id_t item_id);
 
 
 /* Initialize the settings module */
@@ -31,9 +32,10 @@ void settings_init(void)
         ESP_ERROR_CHECK(nvs_flash_erase());
         // @todo: save mdns hostname and backend address/port before erasing, and restore after re-initializing
         ret = nvs_flash_init();
-        default_settings();
     }
     ESP_ERROR_CHECK(ret);
+    // Fill in any settings missing, e.g. on a freshly flashed device
+    default_settings();
 }
 
 /* Reset all settings to default values, must be called after settings_init */
@@ -43,12 +45,13 @@ void settings_reset(void)
     ESP_ERROR_CHECK(nvs_flash_erase());
     esp_err_t ret = nvs_flash_init();
     ESP_ERROR_CHECK(ret);
+    default_settings();
 }
 
 /* Set a string value for a setting */
 void settings_set_string(settings_item_id_t item_id, const char* value)
 {
-    ESP_LOGI(TAG, "Settings set string(%"PRIu32", '%s')", (uint32_t) item_id, value);
+    ESP_LOGI(TAG, "Settings set string(%"PRIu32", '%s')", (uint32_t) item_id, is_secret(item_id) ? "***" : value);
     nvs_handle_t nvs_h;
     ESP_ERROR_CHECK(nvs_open(SETTINGS_NAMESPACE, NVS_READWRITE, &nvs_h));
     ESP_ERROR_CHECK(nvs_set_blob(nvs_h, prefs_tag(item_id), value, strlen(value)+1));
@@ -81,7 +84,7 @@ bool settings_get_string(settings_item_id_t item_id, char* value, size_t max_len
     err = nvs_get_blob(nvs_h, prefs_tag(item_id), value, &max_len);
     switch (err) {
         case ESP_OK:
-            ESP_LOGI(TAG, "Retrieved value: %s\n", value);
+            ESP_LOGI(TAG, "Retrieved value: %s\n", is_secret(item_id) ? "***" : value);
             result = true;
             break;
         case ESP_ERR_NVS_NOT_FOUND:
@@ -125,6 +128,12 @@ bool settings_get_uint32(settings_item_id_t item_id, uint32_t* value)
     return result;
 }
 
+/* Settings whose values must not end up in the log */
+static bool is_secret(settings_item_id_t item_id)
+{
+    return item_id == settings_item_ssid || item_id == settings_item_password;
+}
+
 /* Just a little something to create a tag for preferences */
 static const char* prefs_tag(uint32_t num) {
     static char buffer[50];
@@ -132,20 +141,42 @@ static const char* prefs_tag(uint32_t num) {
     return buffer;
 }
 
-/* Set default settings */
+/* Check if a setting has been stored */
+static bool item_exists(settings_item_id_t item_id)
+{
+    nvs_handle_t nvs_h;
+    if (nvs_open(SETTINGS_NAMESPACE, NVS_READONLY, &nvs_h) != ESP_OK) {
+        // The namespace does not exist until something has been written to it
+        return false;
+    }
+    nvs_type_t type;
+    bool exists = nvs_find_key(nvs_h, prefs_tag(item_id), &type) == ESP_OK;
+    nvs_close(nvs_h);
+    return exists;
+}
+
+/* Set default values for settings that have not been stored, existing settings are kept */
 static void default_settings(void)
 {
-    uint8_t mac[6];
-    char default_mdns_hostname[strlen(DEFAULT_MDNS_HOSTNAME) + 8];
-    esp_wifi_get_mac(ESP_IF_WIFI_STA, mac);
-    snprintf(default_mdns_hostname, sizeof(default_mdns_hostname), "%s-%02x%02x%02x", DEFAULT_MDNS_HOSTNAME, mac[3], mac[4], mac[5]);
-
-    ESP_LOGI(TAG, "Creating default settings");
-    settings_set_uint32(settings_item_version, SETTINGS_VERSION);
-    settings_set_string(settings_item_mdns_hostname, default_mdns_hostname);
-    settings_set_string(settings_item_backend_address, "");
-    settings_set_uint32(settings_item_backend_port, 8001);
-    settings_set_string(settings_item_ssid, "");
-    settings_set_string(settings_item_password, "");
+    if (!item_exists(settings_item_version)) {
+        ESP_LOGI(TAG, "Creating default settings");
+        settings_set_uint32(settings_item_version, SETTINGS_VERSION);
+    }
+    if (!item_exists(settings_item_mdns_hostname)) {
+        // The backend finds new devices using the default hostname
+        settings_set_string(settings_item_mdns_hostname, DEFAULT_MDNS_HOSTNAME);
+    }
+    if (!item_exists(settings_item_backend_address)) {
+        settings_set_string(settings_item_backend_address, "");
+    }
+    if (!item_exists(settings_item_backend_port)) {
+        settings_set_uint32(settings_item_backend_port, DEFAULT_BACKEND_PORT);
+    }
+    if (!item_exists(settings_item_ssid)) {
+        settings_set_string(settings_item_ssid, "");
+    }
+    if (!item_exists(settings_item_password)) {
+        settings_set_string(settings_item_password, "");
+    }
 }
 

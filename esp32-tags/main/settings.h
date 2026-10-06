@@ -8,6 +8,7 @@
 #define SETTINGS_VERSION  (1)
 
 #define DEFAULT_MDNS_HOSTNAME "bambootags"
+#define DEFAULT_BACKEND_PORT  (8000)
 
 typedef enum {
     settings_item_version = 0,

@@ -24,6 +24,9 @@
 #define GPIO_RC522_nCS3         (36)
 #define GPIO_RC522_nCS4         (48)
 
+// Active low, external pull-up
+#define GPIO_WIFI_nCLR          (37)
+
 #define RC522_SPI_BUS_GPIO_SCLK (12)
 #define RC522_SPI_BUS_GPIO_MOSI (11)
 #define RC522_SPI_BUS_GPIO_MISO (13)
