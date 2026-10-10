@@ -24,6 +24,16 @@ def read_filament_types() -> dict[str, str]:
         return json.load(f)
 
 
+def lookup_spool_weight(spool_weights: list[dict[str, Any]], maker: str, type_code: str) -> int|None:
+    """Look up the empty spool weight for maker and type in a GetSpoolWeightsResponse list,
+    falling back to the maker default."""
+    for tc in [type_code, ""]:
+        for sw in spool_weights:
+            if str(sw.get("maker", "")).strip().lower() == maker.strip().lower() and sw.get("type_code", "") == tc:
+                return int(sw["empty_weight"])
+    return None
+
+
 class FilamentEditDialog(SimpleSettings):
     """A dialog for editing a filament in the filament database.
     The parent is notified via settings_ok() and can fetch the edited filament using get_filament().
@@ -127,11 +137,7 @@ class FilamentEditDialog(SimpleSettings):
 
     def lookup_empty_spool_weight(self, maker: str, type_code: str) -> int|None:
         """Look up the empty spool weight for maker and type, falling back to the maker default."""
-        for tc in [type_code, ""]:
-            for sw in self._spool_weights:
-                if str(sw.get("maker", "")).strip().lower() == maker.strip().lower() and sw.get("type_code", "") == tc:
-                    return int(sw["empty_weight"])
-        return None
+        return lookup_spool_weight(self._spool_weights, maker, type_code)
 
     def _selected_type_code(self) -> str:
         type_name = str(self.get_input_value("type"))

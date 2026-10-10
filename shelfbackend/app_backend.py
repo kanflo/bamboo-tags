@@ -403,6 +403,20 @@ class FilamentBackend:
             except (KeyError, peewee.DoesNotExist):
                 logger.error(f"🔴 Filament {msg.filament.get('id')} not found")
                 self.send_message(sock, messages.BackendResponse("Filament not found"))
+        elif isinstance(msg, messages.SetFilamentWeightMessage):
+            logger.info(f"🟠 Received set filament weight for {msg.uid}: {msg.weight}g, empty spool {msg.empty_spool_weight}g")
+            filament = Filament.get_or_none(Filament.uid == msg.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            if filament is None:
+                logger.error(f"🔴 Filament {msg.uid} not found")
+                self.send_message(sock, messages.BackendResponse("Filament not found"))
+            else:
+                if msg.weight is not None:
+                    filament.weight = msg.weight
+                if msg.empty_spool_weight is not None:
+                    filament.empty_spool_weight = msg.empty_spool_weight
+                filament.updated_at = datetime.now().astimezone(timezone.utc)
+                filament.save() # pyright: ignore[reportUnknownMemberType]
+                self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.GetSpoolWeightsMessage):
             logger.info(f"🟠 Received get spool weights request")
             spool_weights: list[dict[str, Any]] = [

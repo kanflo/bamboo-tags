@@ -552,6 +552,27 @@ class UpdateFilamentMessage(Message):
     def filament(self) -> dict[str, Any]:
         return self._filament
 
+class SetFilamentWeightMessage(Message):
+    """Message for setting the remaining filament weight and the empty spool weight of the filament with
+    tag 'uid'. A weight of None leaves the stored value untouched. Responded to with a BackendResponse."""
+    def __init__(self, uid: str, weight: int|None, empty_spool_weight: int|None):
+        super().__init__()
+        self._uid = uid
+        self._weight = weight
+        self._empty_spool_weight = empty_spool_weight
+
+    @property
+    def uid(self) -> str:
+        return self._uid
+
+    @property
+    def weight(self) -> int|None:
+        return self._weight
+
+    @property
+    def empty_spool_weight(self) -> int|None:
+        return self._empty_spool_weight
+
 class GetSpoolWeightsMessage(Message):
     """Message for querying the empty spool weights per maker and filament type."""
     def __init__(self):
