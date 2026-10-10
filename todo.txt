@@ -47,7 +47,6 @@ ESP32
 -----
 [ ] Sometimes the shelf drops out of the wifi and a reboot restores connectivity. Why?
 [ ] Empty /rename call crashes the reader
-[ ] WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 [?] Shelf should call backend when it has booted, need to persist backend address
 [ ] When the ESP32 has rebooted, its current state does not seem to end up in the backend
 [ ] When receiving the first init call, the heartbeat fails with:
@@ -79,6 +78,7 @@ ESP32
 
 DONE
 ----
+[x] ESP32: WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 [x] ESP32: When a new tag has been written, it is added to the backed database. When the tag is removed
     and then read again, it is added a second time (see the Coffee PLA). The first time the tag
     is sent to the backed it has a truncated UUID: "uid:04 F5 36"
