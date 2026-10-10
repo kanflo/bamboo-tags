@@ -552,6 +552,47 @@ class UpdateFilamentMessage(Message):
     def filament(self) -> dict[str, Any]:
         return self._filament
 
+class GetSpoolWeightsMessage(Message):
+    """Message for querying the empty spool weights per maker and filament type."""
+    def __init__(self):
+        super().__init__()
+
+class GetSpoolWeightsResponse(Message):
+    """Response to GetSpoolWeightsMessage. Each entry has 'maker', 'type_code' ("" is the maker default) and 'empty_weight'."""
+    def __init__(self, spool_weights: list[dict[str, Any]]):
+        super().__init__()
+        self._spool_weights = spool_weights
+
+    @property
+    def spool_weights(self) -> list[dict[str, Any]]:
+        return self._spool_weights
+
+class SaveSpoolWeightMessage(Message):
+    """Message for saving the empty spool weight of a maker and filament type. If overwrite is False an
+    existing value is kept. Responded to with a BackendResponse."""
+    def __init__(self, maker: str, type_code: str, empty_weight: int, overwrite: bool):
+        super().__init__()
+        self._maker = maker
+        self._type_code = type_code
+        self._empty_weight = empty_weight
+        self._overwrite = overwrite
+
+    @property
+    def maker(self) -> str:
+        return self._maker
+
+    @property
+    def type_code(self) -> str:
+        return self._type_code
+
+    @property
+    def empty_weight(self) -> int:
+        return self._empty_weight
+
+    @property
+    def overwrite(self) -> bool:
+        return self._overwrite
+
 class DeleteFilamentMessage(Message):
     """Message for deleting a filament from the tag database by its 'id'. Responded to with a BackendResponse."""
     def __init__(self, filament_id: int):

@@ -91,7 +91,13 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
                 del widget
                 logger.info(f"Editing filament {filament}")
                 tag_present = filament.get("uid", "") in self.present_tags
-                self.edit_dialog = FilamentEditDialog(self.client, parent=self, filament=filament, tag_present=tag_present)
+                spool_weights: list[dict[str, Any]] = []
+                response = self.client.exchange_message(messages.GetSpoolWeightsMessage())
+                if isinstance(response, messages.GetSpoolWeightsResponse):
+                    spool_weights = response.spool_weights
+                else:
+                    logger.error(f"Failed to get spool weights from backend: {response}")
+                self.edit_dialog = FilamentEditDialog(self.client, parent=self, filament=filament, tag_present=tag_present, spool_weights=spool_weights)
                 self.edit_dialog.show(self.app)
             return _onclick # pyright: ignore[reportUnknownVariableType]
 
@@ -334,6 +340,11 @@ class FilamentsDialog(SimpleSettings, SimpleSettingsParent):
             status = response.status if isinstance(response, messages.BackendResponse) else "no response"
             dialog.show_error(f"Failed to save filament ({status})")
             return False
+        spool_weight = dialog.spool_weight_to_save()
+        if spool_weight is not None:
+            maker, type_code, empty_weight, overwrite = spool_weight
+            logger.info(f"Saving empty spool weight {maker}/{type_code} = {empty_weight}g (overwrite: {overwrite})")
+            self.client.exchange_message(messages.SaveSpoolWeightMessage(maker, type_code, empty_weight, overwrite))
         # Update our local copy and redraw the table
         for i, f in enumerate(self.filaments):
             if f.get("id") == filament.get("id"):

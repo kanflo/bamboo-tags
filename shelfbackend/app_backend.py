@@ -3,6 +3,7 @@ The backend application for the filament self.
 """
 
 import argparse
+from typing import Any
 import sys
 import socket
 import select
@@ -14,6 +15,7 @@ import requests
 from datetime import datetime, timezone
 
 import peewee
+from playhouse.migrate import SqliteMigrator, migrate
 
 import config
 from datatypes.shelf import FilamentShelf
@@ -32,6 +34,10 @@ SHELF_SLOT_COUNT = 4
 db: peewee.SqliteDatabase = peewee.SqliteDatabase(sys.argv[-1])
 
 
+def utc_now() -> datetime:
+    """Current time in UTC. Used as a callable field default, so it is evaluated for each new row."""
+    return datetime.now().astimezone(timezone.utc)
+
 class Filament(peewee.Model):
     id = peewee.PrimaryKeyField()
     uid = peewee.CharField(unique=True)
@@ -42,11 +48,49 @@ class Filament(peewee.Model):
     maker = peewee.CharField()
     owner = peewee.CharField()
     owner_serial = peewee.CharField()
+    # Remaining filament in grams
     weight = peewee.IntegerField()
-    created_at = peewee.DateTimeField(default=datetime.now().astimezone(timezone.utc))
-    updated_at = peewee.DateTimeField(default=datetime.now().astimezone(timezone.utc))
+    # Weight of the empty spool in grams, None if unknown
+    empty_spool_weight = peewee.IntegerField(null=True)
+    # When the spool was last weighed
+    weighed_at = peewee.DateTimeField(null=True)
+    created_at = peewee.DateTimeField(default=utc_now)
+    updated_at = peewee.DateTimeField(default=utc_now)
     class Meta:
         database = db  # use the SQLite database
+
+class SpoolWeight(peewee.Model):
+    """Empty spool weight per maker and filament type. An empty type_code is the default for the maker."""
+    id = peewee.PrimaryKeyField()
+    maker = peewee.CharField()
+    type_code = peewee.CharField(default="")
+    empty_weight = peewee.IntegerField()
+    updated_at = peewee.DateTimeField()
+    class Meta:
+        database = db
+        indexes = ((("maker", "type_code"), True),)
+
+def migrate_database():
+    """Create missing tables and add columns introduced after the database was created."""
+    db.create_tables([Filament, SpoolWeight]) # pyright: ignore[reportUnknownMemberType]
+    columns = [c.name for c in db.get_columns("filament")]
+    migrator = SqliteMigrator(db)
+    operations = []
+    if "empty_spool_weight" not in columns:
+        operations.append(migrator.add_column("filament", "empty_spool_weight", Filament.empty_spool_weight))
+    if "weighed_at" not in columns:
+        operations.append(migrator.add_column("filament", "weighed_at", Filament.weighed_at))
+    if len(operations) > 0:
+        logging.info(f"Migrating database, adding {len(operations)} column(s)")
+        migrate(*operations)
+
+def lookup_empty_spool_weight(maker: str, type_code: str) -> int|None:
+    """Look up the empty spool weight for maker and type, falling back to the maker default."""
+    for tc in [type_code, ""]:
+        row = SpoolWeight.get_or_none((peewee.fn.lower(SpoolWeight.maker) == maker.strip().lower()) & (SpoolWeight.type_code == tc)) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if row is not None:
+            return int(row.empty_weight) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    return None
 
 def get_my_ip() -> str:
     """Get the IP address of the current machine."""
@@ -141,7 +185,8 @@ class FilamentBackend:
                             maker = tag.maker,
                             owner = tag.owner,
                             owner_serial = tag.owner_serial,
-                            weight = 0)  # TODO: Handle weight
+                            weight = 0,
+                            empty_spool_weight = lookup_empty_spool_weight(tag.maker, tag.type_code))
 
 
     def send_to(self, client_name: str, message: messages.Message):
@@ -337,6 +382,8 @@ class FilamentBackend:
                     "owner": r.owner, # pyright: ignore[reportUnknownMemberType]
                     "owner_serial": r.owner_serial, # pyright: ignore[reportUnknownMemberType]
                     "weight": r.weight, # pyright: ignore[reportUnknownMemberType]
+                    "empty_spool_weight": r.empty_spool_weight, # pyright: ignore[reportUnknownMemberType]
+                    "weighed_at": r.weighed_at, # pyright: ignore[reportUnknownMemberType]
                     "created_at": r.created_at, # pyright: ignore[reportUnknownMemberType]
                     "updated_at": r.updated_at, # pyright: ignore[reportUnknownMemberType]
                 }
@@ -347,7 +394,7 @@ class FilamentBackend:
             logger.info(f"🟠 Received update filament request: {msg.filament}")
             try:
                 filament = Filament.get_by_id(msg.filament["id"]) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "weight"]:
+                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "weight", "empty_spool_weight", "weighed_at"]:
                     if field in msg.filament:
                         setattr(filament, field, msg.filament[field]) # pyright: ignore[reportUnknownArgumentType]
                 filament.updated_at = datetime.now().astimezone(timezone.utc)
@@ -356,6 +403,24 @@ class FilamentBackend:
             except (KeyError, peewee.DoesNotExist):
                 logger.error(f"🔴 Filament {msg.filament.get('id')} not found")
                 self.send_message(sock, messages.BackendResponse("Filament not found"))
+        elif isinstance(msg, messages.GetSpoolWeightsMessage):
+            logger.info(f"🟠 Received get spool weights request")
+            spool_weights: list[dict[str, Any]] = [
+                {"maker": r.maker, "type_code": r.type_code, "empty_weight": r.empty_weight} # pyright: ignore[reportUnknownMemberType]
+                for r in SpoolWeight.select() # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            ]
+            self.send_message(sock, messages.GetSpoolWeightsResponse(spool_weights))
+        elif isinstance(msg, messages.SaveSpoolWeightMessage):
+            logger.info(f"🟠 Received save spool weight: {msg.maker}/{msg.type_code} = {msg.empty_weight}g (overwrite: {msg.overwrite})")
+            now = datetime.now().astimezone(timezone.utc)
+            row = SpoolWeight.get_or_none((peewee.fn.lower(SpoolWeight.maker) == msg.maker.strip().lower()) & (SpoolWeight.type_code == msg.type_code)) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            if row is None:
+                SpoolWeight.create(maker=msg.maker.strip(), type_code=msg.type_code, empty_weight=msg.empty_weight, updated_at=now) # pyright: ignore[reportUnknownMemberType]
+            elif msg.overwrite:
+                row.empty_weight = msg.empty_weight
+                row.updated_at = now
+                row.save() # pyright: ignore[reportUnknownMemberType]
+            self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.DeleteFilamentMessage):
             logger.info(f"🟠 Received delete filament request for id {msg.filament_id}")
             deleted: int = Filament.delete_by_id(msg.filament_id) # pyright: ignore[reportUnknownMemberType]
@@ -436,7 +501,7 @@ if __name__ == "__main__":
     level = logging.DEBUG if args.verbose else logging.INFO
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
     db.connect()
-    db.create_tables([Filament]) # pyright: ignore[reportUnknownMemberType]
+    migrate_database()
     # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)
     logging.info("🔵 Starting Filament Backend App")
     backend = FilamentBackend(reduce_chatter = args.reduce_chatter)
