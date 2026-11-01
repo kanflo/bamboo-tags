@@ -357,7 +357,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         """A function that is called by the REMI framework when the app is idle."""
         message: messages.Message|None = self.push_client.recv_message()
         if message:
-            logger.info(f"🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠 REMI Push Received {message}")
+            logger.debug(f"🟠 REMI Push Received {message}")
             if isinstance(message, messages.PrinterSettingsValidated):
                 logger.info(f"Printer settings validated: {message.success}")
                 assert self.settings_dialog
@@ -369,14 +369,14 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 
 
     def update(self):
-        logger.info("Updating REMI display")
+        logger.debug("Updating REMI display")
         if not self.has_ui:
             return
         shelf_state: messages.Message|None = self.client.exchange_message(messages.ShelfState())
         if shelf_state is not None and isinstance(shelf_state, messages.ShelfState):
             shelf: FilamentShelf|None = shelf_state.shelf
             self.current_shelf_state = shelf
-            logger.info(shelf)
+            logger.debug(shelf)
             if not shelf:
                 return
 
@@ -390,16 +390,16 @@ class FilamentShelfApp(App, SimpleSettingsParent):
                 printer_name += " (printing)" if shelf.is_printing else " (idle)"
             self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
             self.printer_name.css_font_size = f"{printer_name_font_size(printer_name)}px" # pyright: ignore[reportOptionalMemberAccess]
-            logger.info(f"Backend:")
+            logger.debug(f"Backend:")
             for i in range(SLOT_COUNT):
                 slot: Slot = shelf.slot(i)
-                #logger.info(f"[{i}] {slot}")
+                logger.debug(f"[{i}] {slot}")
                 ui_slot: SlotUI = self.slots[i]
                 ui_slot.tag = slot.tag # pyright: ignore[reportAttributeAccessIssue]
                 if not slot.tag_present():
                     ui_slot.set_state("notag")
                 else:
-                    logger.info("Tag present")
+                    logger.debug("Tag present")
                     if not slot.tag_valid():
                         ui_slot.set_state("newtag")
                     else:
@@ -412,7 +412,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
 #            self.lbl.set_text(f"Last AMS update:{shelf_backend.get_last_ams_update()}")
 #        else:
 #            shelf: shelfbackend.FilamentShelf = shelf_backend.get_shelf()
-#            logger.info(f" ⚪ REMI ⚪⚪⚪⚪⚪ {shelf._last_update}")
+#            logger.debug(f" ⚪ REMI ⚪⚪⚪⚪⚪ {shelf._last_update}")
 #            self.lbl.set_text(f"Last update:{shelf._last_update}")
 
     # listener function
@@ -435,10 +435,14 @@ configuration: dict[str, bool|int|str] = {
 
 def main():
     level = logging.DEBUG if "-v" in sys.argv else logging.INFO
-    if "--full-log" in sys.argv:
-        # Log with file, line number etc.
+
+    #import coloredlogs
+    #coloredlogs.install(level=level, logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
+
+    if "--short-log" in sys.argv:
         logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
     else:
+        # Log with file, line number etc.
         logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=level)
 
     if "-b" in sys.argv:

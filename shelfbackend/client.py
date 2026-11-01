@@ -73,7 +73,8 @@ class ShelfClient:
                 data = pickle.dumps(message)
                 self._socket.sendall(data)
                 if wait_for_response:
-                    logger.info(f"Waiting for response to message exchange attempt #{attempt}")
+                    if attempt > 0:
+                        logger.info(f"Retrying message exchange attempt #{attempt}")
                     return self.recv_message()
                 return None
             except BrokenPipeError as e:

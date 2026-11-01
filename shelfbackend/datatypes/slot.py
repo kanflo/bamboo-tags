@@ -106,7 +106,7 @@ class Slot:
 
     def ams_update(self, ams_data: AMSSlot):
         """Callback use when receiving printer updates for this slot"""
-        logger.info(f"Slot {self._slot_index} AMS: {ams_data}")
+        logger.debug(f"Slot {self._slot_index} AMS: {ams_data}")
         self._ams_data = ams_data
         self._is_syncing = True
         # TODO: Check sync state

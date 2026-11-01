@@ -49,9 +49,9 @@ class BambuPrinter:
 
     def _event_handler(self, event: str):
         if not self.bambu_client:
-            logger.info(f"🟠⚪ Got event {event} when not connected")
+            logger.error(f"Got event {event} when not connected")
             return
-        logger.info(f"🟠⚪ Got event {event} (connected: {self.bambu_client.connected})")
+        logger.debug(f"Got event {event} (connected: {self.bambu_client.connected})")
         d: Device = self.bambu_client.get_device()
         ams: AMSList = d.ams
         l: list[AMSInstance]|None = ams.data # pyright: ignore[reportAssignmentType]
@@ -60,7 +60,7 @@ class BambuPrinter:
             for tray_id in range(len(trays)):
                 t: AMSTray = trays[tray_id]
                 # TODO: Why is t.idx the type code (eg. GFL99) when it is defined as an int?
-                logger.info(f"🟢 {tray_id} : {t.empty} idx:{t.idx:2s} name:{t.name:10s} type:{t.type:10s} sub_brand:{t.sub_brands:10s} color:{t.color:10s}")
+                logger.debug(f"🟢 {tray_id} : {t.empty} idx:{t.idx:2s} name:{t.name:10s} type:{t.type:10s} sub_brand:{t.sub_brands:10s} color:{t.color:10s}")
                 data = AMSSlot(tray_id, not t.empty, str(t.idx), t.type, t.name, t.color)
                 if not self._client.exchange_message(messages.AMSUpdate(data)):
                     logger.error("🔴 Failed to send AMS update to backend")
@@ -219,24 +219,24 @@ class BambuPrinter:
             logger.info("Connecting to printer")
             await self.bambu_client.connect(self._event_handler) # pyright: ignore[reportUnknownMemberType]
             start_time = time.time()
-            logger.info(f"⚪🟠 Connecting")
+            logger.info(f"Connecting")
 
             while time.time() - start_time < 70:
                 if self.bambu_client.connected:
                     break
-                    #logger.info(f"⚪🟠 Connected")
+                    #logger.info(f"Connected")
                 else:
                     await asyncio.sleep(5)
-                    #logger.info(f"⚪🟠 Not connected")
+                    #logger.info(f"Not connected")
 
             if self.bambu_client.connected:
-                logger.info(f"⚪🟠 Connected")
+                logger.info(f"Connected")
             else:
-                logger.info(f"⚪🟠 Not connected")
+                logger.info(f"Not connected")
 
             # await self.bambu_client.disconnect()
             d: Device = self.bambu_client.get_device()
-            logger.info(f"⚪🟠 Nozzle diameter: {d.info.nozzle_diameter}")
+            logger.info(f"Nozzle diameter: {d.info.nozzle_diameter}")
             return self.bambu_client.connected
         else:
             if do_connect:
@@ -259,7 +259,9 @@ class BambuPrinter:
         while True:
             message: messages.Message|None = self._push_client.recv_message()
             if message:
-                logger.info(f"Got message {message}")
+                # Don't log shelf update messages
+                if not isinstance(message, messages.ShelfUpdated):
+                    logger.info(f"Got message {message}")
                 if isinstance(message, messages.TagFound):
                     if self.bambu_client and connection_status:
                         tag: Tag = message.tag
@@ -287,7 +289,7 @@ class BambuPrinter:
             # TODO: We do not seem to handle printer going offline very well
             if connection_status != self.bambu_client.connected:
                 connection_status = self.bambu_client.connected
-                logger.info(f"⚪ Printer online status changed to {'online' if connection_status else 'offline'}")
+                logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'}")
                 if self.bambu_client.connected:
                     # d.info.hw_ver='AP04'
                     # d.info.sw_ver='01.06.01.00'
@@ -306,16 +308,10 @@ class BambuPrinter:
                 status: str = self.bambu_client.get_device().print_job.gcode_state
                 if status != printjob_status or time.time() - printjob_status_sent > PRINTJOB_STATUS_INTERVAL:
                     if status != printjob_status:
-                        logger.info(f"⚪ Print job status changed to {status}")
+                        logger.info(f"Print job status changed to {status}")
                     if self._client.exchange_message(messages.PrintJobStatus(status)):
                         printjob_status = status
                         printjob_status_sent = time.time()
-            #if not connected:
-            #    if self.bambu_client.connected:
-            #        logger.info("⚪⚪⚪⚪⚪⚪ Connected ⚪⚪⚪⚪⚪⚪")
-            #        #self._client.exchange_message(messages.PrinterConnected())
-    #       #         #self.bambu_client.set_ams_filament()
-            #        connected = True
 
 # Use this for printing/not printing?
 # app_printer.py:80 INFO Stage: StageAction(_id=255, _print_type='idle', description='idle')

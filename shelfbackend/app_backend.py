@@ -387,10 +387,10 @@ class FilamentBackend:
             self.clients[sock].push_requested = msg.push_updates
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ShelfState):
-            logger.info(f"Received shelf state")
+            logger.debug(f"Received shelf state")
             self.send_message(sock, messages.ShelfState(self.shelf))
         elif isinstance(msg, messages.AMSUpdate):
-            logger.info(f"Received AMS update: {msg.ams_data}")
+            logger.debug(f"Received AMS update: {msg.ams_data}")
             self.shelf.printer_is_connected = True
             in_sync: bool = self.shelf.ams_update(msg.ams_data)
             self.send_message(sock, messages.BackendResponse())
@@ -655,7 +655,7 @@ class FilamentBackend:
                         continue
                     if data:
                         try:
-                            logger.info("🟠 Got message")
+                            logger.debug("🟠 Got message")
                             self.clients[sock].was_seen()
                             msg: messages.Message = pickle.loads(data)
                             self.handle_message(sock, msg, test_mode)
@@ -669,7 +669,7 @@ class FilamentBackend:
                             last_update = self.shelf.last_update
                             for s in self.clients:
                                 if self.clients[s].push_requested:
-                                    logger.info(f"Informing {self.clients[s].client_name} of shelf update")
+                                    logger.debug(f"Informing {self.clients[s].client_name} of shelf update")
                                     #s.sendall(pickle.dumps(messages.ShelfUpdated(self.shelf.last_update)))
                                     self.send_message(s, messages.ShelfUpdated(self.shelf.last_update))
 
@@ -679,7 +679,7 @@ class FilamentBackend:
                         self.sockets.remove(sock)
                         sock.close()
                         del self.clients[sock]
-                        logger.info(self.clients)
+                        logger.debug(self.clients)
 
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 

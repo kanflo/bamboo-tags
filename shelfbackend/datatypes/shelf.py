@@ -115,7 +115,7 @@ class FilamentShelf:
     def refresh(self):
         """Mark the shelf as refreshed."""
         self._last_update = time.time()
-        logger.info(f"⚪ Refreshing shelf: {self._last_update}")
+        logger.debug(f"⚪ Refreshing shelf: {self._last_update}")
 
     def set_slot_tag(self, slot_index: int, tag: Tag) -> bool:
         """Set the tag in the given slot.
@@ -144,22 +144,22 @@ class FilamentShelf:
 
         if ams_data is None and tag is not None:
             # Tag present but no AMS data
-            logger.info(f"Slot {slot_index} has no AMS data, syncing")
+            logger.debug(f"Slot {slot_index} has no AMS data, syncing")
             slot.is_syncing = True
             return False
         elif tag is None:
             # No tag present
-            logger.info(f"Slot {slot_index} has no tag, not syncing")
+            logger.debug(f"Slot {slot_index} has no tag, not syncing")
             slot.is_syncing = False
             return False
         elif ams_data is None:
             # Has not AMS data
-            logger.info(f"Slot {slot_index} has no AMS data, not syncing")
+            logger.debug(f"Slot {slot_index} has no AMS data, not syncing")
             slot.is_syncing = False
             return False
         # Tag and AMS data present, check if they match
         elif not tag.is_valid:
-            logger.info(f"Slot {slot_index} has no valid tag, not syncing")
+            logger.debug(f"Slot {slot_index} has no valid tag, not syncing")
             # Tag present but not valid
             slot.is_syncing = False
             return False
