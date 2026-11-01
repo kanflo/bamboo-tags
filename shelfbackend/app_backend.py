@@ -33,8 +33,14 @@ from pybambu.bambu_cloud import BambuCloud
 logger = logging.getLogger(__name__)
 
 SHELF_SLOT_COUNT = 4
+# How long to look for a started print job in Bambu Cloud, and how often
+PRINT_JOB_FETCH_TIMEOUT = 10 * 60
+PRINT_JOB_FETCH_INTERVAL = 30
+# A cloud print job started earlier than this before we saw the printer start printing is an older job
+PRINT_JOB_MAX_AGE = 15 * 60
 
-db: peewee.SqliteDatabase = peewee.SqliteDatabase(sys.argv[-1])
+# Enforce foreign keys, so that on_delete works for the PrintJobUsage references
+db: peewee.SqliteDatabase = peewee.SqliteDatabase(sys.argv[-1], pragmas={"foreign_keys": 1})
 
 
 def utc_now() -> datetime:
@@ -73,9 +79,61 @@ class SpoolWeight(peewee.Model):
         database = db
         indexes = ((("maker", "type_code"), True),)
 
+class PrintJob(peewee.Model):
+    """A print job fetched from Bambu Cloud whose filament usage has been subtracted from the filaments"""
+    id = peewee.PrimaryKeyField()
+    task_id = peewee.CharField(unique=True)
+    title = peewee.CharField(default="")
+    started_at = peewee.DateTimeField(null=True)
+    # Total filament used by the print job in grams, for all AMS trays and the external spool combined.
+    # Includes filament not subtracted from any tag. The usage per tray is in PrintJobUsage.
+    weight = peewee.FloatField(default=0)
+    created_at = peewee.DateTimeField(default=utc_now)
+    class Meta:
+        database = db
+
+class PrintJobUsage(peewee.Model):
+    """The filament a print job uses from one AMS tray, and what was subtracted from the tag synced with it"""
+    # Values of status
+    SUBTRACTED = "subtracted"          # Subtracted from the filament
+    NOT_SYNCED = "not_synced"          # No tag synced with the tray, or the external spool
+    UNKNOWN_TAG = "unknown_tag"        # The synced tag is not in the filament database
+    UNKNOWN_WEIGHT = "unknown_weight"  # The weight of the filament is not known
+
+    id = peewee.PrimaryKeyField()
+    print_job = peewee.ForeignKeyField(PrintJob, backref="usages", on_delete="CASCADE")
+    # Global AMS tray index (AMS index * 4 + tray), 254/255 is the external spool
+    tray = peewee.IntegerField()
+    # Filament used from the tray in grams
+    weight = peewee.FloatField()
+    # Filament as given by the print job in Bambu Cloud
+    filament_id = peewee.CharField(default="")  # Type code, eg. GFL99
+    filament_type = peewee.CharField(default="")  # Eg. PLA
+    color = peewee.CharField(default="")  # RRGGBBAA
+    # The tag synced with the tray when the print job started, kept if the filament is deleted
+    uid = peewee.CharField(null=True)
+    filament = peewee.ForeignKeyField(Filament, null=True, backref="print_usages", on_delete="SET NULL")
+    # Remaining filament in grams before and after subtracting, None unless subtracted
+    weight_before = peewee.IntegerField(null=True)
+    weight_after = peewee.IntegerField(null=True)
+    status = peewee.CharField()
+    created_at = peewee.DateTimeField(default=utc_now)
+    class Meta:
+        database = db
+
+def parse_cloud_time(value: Any) -> datetime|None:
+    """Parse a Bambu Cloud time like "2023-12-21T19:02:16Z", None if missing or malformed"""
+    if not isinstance(value, str) or len(value) == 0:
+        return None
+    try:
+        # fromisoformat does not accept "Z" before Python 3.11
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
 def migrate_database():
     """Create missing tables and add columns introduced after the database was created."""
-    db.create_tables([Filament, SpoolWeight]) # pyright: ignore[reportUnknownMemberType]
+    db.create_tables([Filament, SpoolWeight, PrintJob, PrintJobUsage]) # pyright: ignore[reportUnknownMemberType]
     columns = [c.name for c in db.get_columns("filament")]
     migrator = SqliteMigrator(db)
     operations = []
@@ -174,6 +232,87 @@ class FilamentBackend:
             logger.warning("🔴 Could not access Bambu Cloud with the saved token")
 
 
+    def start_print_job_fetch(self):
+        """The printer started printing. Fetch the print job from Bambu Cloud in the background and
+        subtract its filament usage from the tags in the slots that are synced with the AMS right now."""
+        synced_uids: dict[int, str] = {}
+        for i, slot in enumerate(self.shelf.slots):
+            if slot.tag is not None and slot.tag.is_valid and slot.ams_data is not None and not slot.is_syncing:
+                synced_uids[i] = slot.tag.uid
+        logger.info(f"🖨️  Print job started, slots synced with tags: {synced_uids}")
+        t = threading.Thread(target=self._print_job_thread, args=(synced_uids, utc_now()))
+        t.daemon = True
+        t.start()
+
+    def _print_job_thread(self, synced_uids: dict[int, str], detected_at: datetime):
+        token: str|None = self.settings.get(SettingType.BAMBU_API_KEY)
+        serial: str|None = self.settings.get(SettingType.PRINTER_SERIAL)
+        if not token or not serial:
+            logger.warning("Not logged in to Bambu Cloud or no printer serial number, cannot fetch the print job")
+            return
+        cloud = BambuCloud(BAMBU_REGION, "", "", token)
+        # The cloud may not know about the job right away, keep asking for a while
+        deadline: float = time.time() + PRINT_JOB_FETCH_TIMEOUT
+        while True:
+            task: dict[str, Any]|None = cloud.get_latest_task_for_printer(serial)
+            if task is not None and self._is_new_print_job(task, detected_at):
+                break
+            if time.time() > deadline:
+                logger.warning("🔴 Did not find the started print job in Bambu Cloud")
+                return
+            time.sleep(PRINT_JOB_FETCH_INTERVAL)
+        self.subtract_print_job(task, synced_uids)
+
+    def _is_new_print_job(self, task: dict[str, Any], detected_at: datetime) -> bool:
+        """If the cloud task is a job we have not handled and not an older job"""
+        if PrintJob.get_or_none(PrintJob.task_id == str(task.get("id"))) is not None: # pyright: ignore[reportUnknownMemberType]
+            return False
+        started_at = parse_cloud_time(task.get("startTime"))
+        if started_at is not None and (detected_at - started_at).total_seconds() > PRINT_JOB_MAX_AGE:
+            logger.info(f"Latest print job in Bambu Cloud started {started_at}, too long before the print started")
+            return False
+        return True
+
+    def subtract_print_job(self, task: dict[str, Any], synced_uids: dict[int, str]):
+        """Subtract the filament used by each AMS tray in the print job from the tag synced with that tray"""
+        task_id = str(task.get("id"))
+        logger.info(f"🖨️  Print job {task_id} '{task.get('title', '')}' uses {task.get('weight')} g: {task.get('amsDetailMapping')}")
+        with db.atomic():
+            try:
+                print_job = PrintJob.create(task_id=task_id, title=str(task.get("title", "")), started_at=parse_cloud_time(task.get("startTime")), weight=float(task.get("weight", 0) or 0)) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            except peewee.IntegrityError:
+                logger.info(f"Print job {task_id} has already been handled")
+                return
+            for mapping in task.get("amsDetailMapping", []):
+                # The global AMS tray index, the shelf slots are the trays of the first AMS
+                tray: int = int(mapping.get("ams", -1))
+                used: float = float(mapping.get("weight", 0) or 0)
+                uid: str|None = synced_uids.get(tray)
+                filament = Filament.get_or_none(Filament.uid == uid) if uid is not None else None # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+                weight_before: int|None = None
+                weight_after: int|None = None
+                if uid is None:
+                    status = PrintJobUsage.NOT_SYNCED
+                    logger.info(f"AMS tray {tray} is not synced with a tag, {used} g not subtracted")
+                elif filament is None:
+                    status = PrintJobUsage.UNKNOWN_TAG
+                    logger.warning(f"Tag {uid} in AMS tray {tray} is not in the database")
+                elif not filament.weight:
+                    status = PrintJobUsage.UNKNOWN_WEIGHT
+                    logger.info(f"Weight of tag {uid} is unknown, {used} g not subtracted")
+                else:
+                    status = PrintJobUsage.SUBTRACTED
+                    weight_before = int(filament.weight) # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+                    weight_after = max(0, round(weight_before - used))
+                    filament.weight = weight_after
+                    filament.updated_at = utc_now()
+                    filament.save() # pyright: ignore[reportUnknownMemberType]
+                    logger.info(f"🟢 Tag {uid} in AMS tray {tray}: {weight_before} g - {used} g = {weight_after} g")
+                PrintJobUsage.create(print_job=print_job, tray=tray, weight=used, # pyright: ignore[reportUnknownMemberType]
+                                     filament_id=str(mapping.get("filamentId", "")), filament_type=str(mapping.get("filamentType", "")),
+                                     color=str(mapping.get("sourceColor", "")), uid=uid, filament=filament,
+                                     weight_before=weight_before, weight_after=weight_after, status=status)
+
     def add_tag_to_db(self, tag: Tag):
         """Add a written tag to the database"""
         try:
@@ -269,7 +408,10 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.PrintJobStatus):
             logger.info(f"Received printer job status")
+            was_printing: bool|None = self.shelf.is_printing
             self.shelf.set_printjob_status(msg.status)
+            if self.shelf.is_printing and not was_printing:
+                self.start_print_job_fetch()
             self.shelf.printer_is_connected = True
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagFound):
