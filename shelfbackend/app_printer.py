@@ -28,6 +28,10 @@ logger = logging.getLogger(__name__)
 # TODO: Move to user config file
 
 
+# Seconds between resending an unchanged print job status to the backend
+PRINTJOB_STATUS_INTERVAL = 30
+
+
 class BambuPrinter:
     """An interface to the PyBambu library"""
     def __init__(self) -> None:
@@ -249,6 +253,9 @@ class BambuPrinter:
             logger.error("Could not connect to printer")
 
         connection_status: bool|None = None
+        # The last print job state sent to the backend and when
+        printjob_status: str|None = None
+        printjob_status_sent: float = 0
         while True:
             message: messages.Message|None = self._push_client.recv_message()
             if message:
@@ -292,6 +299,17 @@ class BambuPrinter:
                     self._client.exchange_message(messages.PrinterConnected(d.info.device_type))
                 else:
                     self._client.exchange_message(messages.PrinterDisconnected())
+                    printjob_status = None
+
+            if self.bambu_client.connected:
+                # Send the print job state when it changes, and every now and then in case the backend restarted
+                status: str = self.bambu_client.get_device().print_job.gcode_state
+                if status != printjob_status or time.time() - printjob_status_sent > PRINTJOB_STATUS_INTERVAL:
+                    if status != printjob_status:
+                        logger.info(f"⚪ Print job status changed to {status}")
+                    if self._client.exchange_message(messages.PrintJobStatus(status)):
+                        printjob_status = status
+                        printjob_status_sent = time.time()
             #if not connected:
             #    if self.bambu_client.connected:
             #        logger.info("⚪⚪⚪⚪⚪⚪ Connected ⚪⚪⚪⚪⚪⚪")

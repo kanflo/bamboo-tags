@@ -111,6 +111,7 @@ celerybeat.pid
 .venv
 env/
 venv/
+venv31/
 ENV/
 env.bak/
 venv.bak/

@@ -9,6 +9,9 @@ from datatypes.slot import Slot
 
 logger = logging.getLogger(__name__)
 
+# Print job (gcode) states of the printer that mean a print job is in progress
+PRINTING_STATES = ["prepare", "slicing", "running", "pause"]
+
 
 class FilamentShelf:
     """The entire filament shelf with multiple slots."""
@@ -77,9 +80,22 @@ class FilamentShelf:
     def printer_is_connected(self, connected: bool):
         self._printer_is_connected = connected
         if not self._printer_is_connected:
+            self._status = "unknown"
             for slot in self.slots:
                 slot.ams_data = None
         self.refresh()
+
+    @property
+    def printjob_status(self) -> str:
+        """The print job (gcode) state reported by the printer, eg. "idle" or "running"."""
+        return self._status
+
+    @property
+    def is_printing(self) -> bool|None:
+        """If the printer is printing, None if the print job state is unknown"""
+        if self._status.lower() == "unknown":
+            return None
+        return self._status.lower() in PRINTING_STATES
 
     def set_printjob_status(self, status: str):
         """Set print job status"""

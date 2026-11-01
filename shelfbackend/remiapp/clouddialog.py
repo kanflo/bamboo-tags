@@ -54,6 +54,7 @@ class CloudLoginDialog(SimpleSettings):
             self._state = self.STATE_LOGGED_IN
             self._inputs["email"].set_enabled(False) # pyright: ignore[reportUnknownMemberType]
             self.password_field.set_enabled(False) # pyright: ignore[reportUnknownMemberType]
+            self._inputs["save_credentials"].set_enabled(False) # pyright: ignore[reportUnknownMemberType]
             self._right_button.set_text("Log out") # pyright: ignore[reportUnknownMemberType]
             self.stop_spinner("Logged in to Bambu Cloud.")
 
@@ -112,6 +113,7 @@ class CloudLoginDialog(SimpleSettings):
         self._state = self.STATE_CREDENTIALS
         self._inputs["email"].set_enabled(True) # pyright: ignore[reportUnknownMemberType]
         self.password_field.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
+        self._inputs["save_credentials"].set_enabled(True) # pyright: ignore[reportUnknownMemberType]
         assert self._right_button is not None
         self._right_button.set_text("Login") # pyright: ignore[reportUnknownMemberType]
         self.stop_spinner("Logged out.")

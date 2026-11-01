@@ -33,6 +33,18 @@ def spinning_cursor():
             yield cursor
 
 
+# Width of the printer name label in pixels
+PRINTER_NAME_WIDTH = 340
+
+
+def printer_name_font_size(text: str) -> int:
+    """Font size that makes the printer name fit its label, between 12 and 24 pixels.
+    Assumes an average character width of 0.55 times the font size."""
+    if len(text) == 0:
+        return 24
+    return max(12, min(24, int(PRINTER_NAME_WIDTH / (0.55 * len(text)))))
+
+
 class FilamentShelfApp(App, SimpleSettingsParent):
     def __init__(self, *args, **kwargs):
         self.has_ui: bool = False
@@ -243,7 +255,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         top_label_box.css_order = "-1"
         top_label_box.css_position = "static"
         top_label_box.css_top = "20px"
-        top_label_box.css_width = "250px"
+        top_label_box.css_width = "350px"
         top_label_box.variable_name = "top_label_box"
         self.printer_name = Label()  # Name of 3D printer
         self.printer_name.attr_class = "Label"
@@ -253,7 +265,8 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         self.printer_name.css_order = "-1"
         self.printer_name.css_position = "static"
         self.printer_name.css_top = "20px"
-        self.printer_name.css_width = "200px"
+        self.printer_name.css_width = f"{PRINTER_NAME_WIDTH}px"
+        self.printer_name.style.update({"white-space": "nowrap", "overflow": "hidden", "text-overflow": "ellipsis"}) # pyright: ignore[reportUnknownMemberType]
         self.printer_name.text = "Printer Offline"
         self.printer_name.variable_name = "title"
         top_label_box.append(self.printer_name, "title") # pyright: ignore[reportUnknownMemberType]
@@ -373,7 +386,10 @@ class FilamentShelfApp(App, SimpleSettingsParent):
                 self.filament_dialog.update_shelf_state(shelf)
 
             printer_name: str = shelf.printer_name if shelf.printer_is_connected else "Printer Offline"
+            if shelf.printer_is_connected and shelf.is_printing is not None:
+                printer_name += " (printing)" if shelf.is_printing else " (idle)"
             self.printer_name.set_text(printer_name) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
+            self.printer_name.css_font_size = f"{printer_name_font_size(printer_name)}px" # pyright: ignore[reportOptionalMemberAccess]
             logger.info(f"Backend:")
             for i in range(SLOT_COUNT):
                 slot: Slot = shelf.slot(i)
