@@ -10,6 +10,9 @@ SETTINGS_FILE = pathlib.Path.home() / ".shelfbackend_settings.json"
 
 logger = logging.getLogger(__name__)
 
+# The Bambu Cloud region, anything but "China" uses the global servers
+BAMBU_REGION = "Global"
+
 # Enums for the various setting types. Keys with leading underscore are considered
 # sensitive and should not be logged or sent using the GetSettings message.
 class SettingType(Enum):
@@ -67,7 +70,8 @@ class BackendSettings:
         Returns:
             bool: True if the setting is sensitive, False otherwise.
         """
-        return str(key)[0] == "_"
+        # str() of an enum member is "SettingType.NAME", check the value
+        return str(key.value if isinstance(key, SettingType) else key).startswith("_")
 
     def defaults(self):
         """Set default values for settings if they are not already set."""

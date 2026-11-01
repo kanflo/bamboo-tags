@@ -34,7 +34,6 @@ class BambuPrinter:
         self._client = ShelfClient(client_name="Printer")
         self._push_client = ShelfClient(client_name="Printer Push")
         self.bambu_client: pybambu.BambuClient|None = None
-        self.bambu_cloud: pybambu.BambuCloud|None = None
         self.settings: BackendSettings = BackendSettings()
 
     def start(self):
@@ -82,34 +81,6 @@ class BambuPrinter:
                 logger.info(f"Print error: {d.print_error}")
         except AttributeError as e:
             logger.error("Failed to fetch data from response: ", exc_info=e)
-
-    def set_cloud_state(self, new_state: messages.BambuCloudState):
-        logger.debug(f"Changing cloud state to {new_state}")
-        self._client.exchange_message(messages.BambuSetCloudState(new_state))
-        # self.cloud_state = new_state
-
-    def update_cloud_state(self):
-        logger.info("☁️  Updating cloud status")
-        self.set_cloud_state(messages.BambuCloudState.UNKNOWN)
-
-        assert self.bambu_cloud
-        try:
-            devices: list[dict[str: str|int]] = self.bambu_cloud.get_device_list()
-        except ValueError as e:
-            # self.set_cloud_state(messages.BambuCloudState.LOGGED_OUT)
-            logger.error("🌩️  Not authenticated with Bambulab cloud")
-        else:
-            if devices is None:  # API is kinda undefined here...
-                # self.set_cloud_state(messages.BambuCloudState.LOGGED_OUT)
-                logger.error("🌩️  Not authenticated with Bambulab cloud")
-            else:
-                logger.info("⛅  Logged on to the Bambulab cloud")
-
-                # self.set_cloud_state(messages.BambuCloudState.LOGGED_IN)
-                logger.debug(f"Cloud Devices: {devices}")
-                if len(devices) > 0:
-                    name = f"{devices[0]['name']} is connected"
-
 
     def change_filament(self, tray_id: int, code: str, type: str, color: str, nozzle_temp_min: int, nozzle_temp_max: int, k: float = 0.02) -> bool:
         """Change filament in an AMS slot
@@ -260,9 +231,6 @@ class BambuPrinter:
                 logger.info(f"⚪🟠 Not connected")
 
             # await self.bambu_client.disconnect()
-            logger.info("Connected, starting cloud connection")
-            self.bambu_cloud = self.bambu_client.bambu_cloud
-            self.update_cloud_state()
             d: Device = self.bambu_client.get_device()
             logger.info(f"⚪🟠 Nozzle diameter: {d.info.nozzle_diameter}")
             return self.bambu_client.connected

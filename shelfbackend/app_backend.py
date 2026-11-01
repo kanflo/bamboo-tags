@@ -10,6 +10,7 @@ import select
 import pickle
 import time
 import logging
+import threading
 import messages
 import requests
 from datetime import datetime, timezone
@@ -23,9 +24,11 @@ from datatypes.tag import Tag
 from datatypes.client import Client
 
 from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
-from settings import BackendSettings, SettingType
+from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI
 from snitch import ShelfSnitch
+import compat  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
+from pybambu.bambu_cloud import BambuCloud
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +144,34 @@ class FilamentBackend:
         reader_address: str|None = self.settings.get(SettingType.SHELF_ADDRESS)
         if reader_address is not None:
             self.reader = ReaderAPI(reader_address)
+
+        self.cloud_state: messages.BambuCloudState = messages.BambuCloudState.UNKNOWN
+        self.start_cloud_check()
+
+    def start_cloud_check(self):
+        """Check in the background if the saved Bambu token can access Bambu Cloud"""
+        self.cloud_state = messages.BambuCloudState.UNKNOWN
+        t = threading.Thread(target=self._cloud_check_thread)
+        t.daemon = True
+        t.start()
+
+    def _cloud_check_thread(self):
+        token: str|None = self.settings.get(SettingType.BAMBU_API_KEY)
+        if not token:
+            logger.info("No Bambu token saved, not logged in to Bambu Cloud")
+            self.cloud_state = messages.BambuCloudState.LOGGED_OUT
+            return
+        cloud = BambuCloud(BAMBU_REGION, "", "", token)
+        # The device list is fetched with the token, it is None if that fails
+        logged_in = cloud.get_device_list() is not None
+        if token != self.settings.get(SettingType.BAMBU_API_KEY):
+            # The token changed while checking, a newer check is running
+            return
+        self.cloud_state = messages.BambuCloudState.LOGGED_IN if logged_in else messages.BambuCloudState.LOGGED_OUT
+        if logged_in:
+            logger.info("🟢 Logged in to Bambu Cloud")
+        else:
+            logger.warning("🔴 Could not access Bambu Cloud with the saved token")
 
 
     def add_tag_to_db(self, tag: Tag):
@@ -316,17 +347,23 @@ class FilamentBackend:
                 logger.error(f"🔴 Setting {msg.setting} not found")
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, None, "Setting not found"))
         elif isinstance(msg, messages.UpdateSetting):
-            logger.info(f"Received update setting request: {msg.setting} = {msg.value}")
+            # Don't log passwords and tokens
+            loggable: bool = not self.settings.is_sensitive(msg.setting) and msg.setting != SettingType.BAMBU_API_KEY
+            logger.info(f"Received update setting request: {msg.setting} = {msg.value if loggable else '***'}")
             try:
                 setting_type = SettingType(msg.setting)
                 self.settings.set(setting_type, msg.value)
                 self.settings.save()
                 if setting_type == SettingType.SHELF_ADDRESS:
                     self.reader = ReaderAPI(msg.value)
+                elif setting_type == SettingType.BAMBU_API_KEY:
+                    self.start_cloud_check()
                 self.send_message(sock, messages.UpdateSettingResponse(msg.setting, True))
             except ValueError:
                 logger.error(f"🔴 Received invalid setting key: {msg.setting}")
                 self.send_message(sock, messages.UpdateSettingResponse(msg.setting, False, "Invalid setting key"))
+        elif isinstance(msg, messages.BambuGetCloudState):
+            self.send_message(sock, messages.BambuGetCloudStateResponse(self.cloud_state))
         elif isinstance(msg, messages.OTAStart):
             logger.info(f"Received OTA start request")
             self.ota_in_progress = True

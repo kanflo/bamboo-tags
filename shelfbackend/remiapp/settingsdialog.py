@@ -10,6 +10,7 @@ from remi import App
 import remi
 
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
+from remiapp.clouddialog import CloudLoginDialog
 
 from client import ShelfClient
 from settings import BackendSettings, SettingType
@@ -67,8 +68,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_action_setting("Printer Settings", "printer_settings", "...")
         self.add_dotted_line()
         self.add_header("Bambu Cloud")
-        self.add_action_setting("Status", "cloud_status", "Not connected")
-        self.disable_action("cloud_status")  # TODO
+        self.add_action_setting("Status", "cloud_status", self.cloud_status())
         self.add_dotted_line()
 
     def set_printer_settings_valid(self, valid: bool):
@@ -90,6 +90,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         """A thread that tries to ping the tag reader and get the version information, and updates the UI when the information is received."""
         shelf_address: str|None = self.client.get_setting(SettingType.SHELF_ADDRESS)
         while shelf_address is None:
+            self.set_input_value("cloud_status", self.cloud_status())
             time.sleep(1)
             shelf_address = self.client.get_setting(SettingType.SHELF_ADDRESS)
             if shelf_address is not None:
@@ -129,6 +130,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             else:
                 last_seen_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_seen_time))
             self.set_input_value("last_seen", last_seen_str)
+            self.set_input_value("cloud_status", self.cloud_status())
             last_pinged = time.time()
 
         logger.info("Shelf thread stopped")
@@ -176,8 +178,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             case "printer_settings":
                 self.handle_printer_settings()
             case "cloud_status":
-                logger.info("User wants to change cloud status. This is not implemented yet.")
-                self.start_shelf_thread()
+                self.handle_cloud_login()
             case _:
                 logger.warning(f"No action defined for key {key}")
                 self.start_shelf_thread()
@@ -222,6 +223,22 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.second_settings_dialog.add_checkbox_setting("Local MQTT", "local_mqtt", local_mqtt is not None and local_mqtt.lower() == "true")
         self.second_settings_dialog.show(self.app)
 
+    def cloud_status(self) -> str:
+        """The Bambu Cloud status shown in the dialog, as checked by the backend"""
+        response = self.client.exchange_message(messages.BambuGetCloudState())
+        if not isinstance(response, messages.BambuGetCloudStateResponse):
+            return "Unknown"
+        if response.state == messages.BambuCloudState.LOGGED_IN:
+            return "Logged in"
+        if response.state == messages.BambuCloudState.LOGGED_OUT:
+            return "Not logged in"
+        return "Checking..."
+
+    def handle_cloud_login(self):
+        """Handle the Bambu Cloud action. Present a dialog for logging in to Bambu Cloud."""
+        self.second_settings_dialog = CloudLoginDialog(self.client, parent=self, width=SECOND_DIALOG_WIDTH)
+        self.second_settings_dialog.show(self.app)
+
     def handle_identify_shelf(self):
         """Handle the identify shelf action."""
         assert self.shelf_address is not None # We will never get here unless this is true
@@ -257,6 +274,10 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         """Callback for when the settings dialog is closed."""
         logger.info(f"Settings dialog closed: {dialog_key}, was_cancelled: {was_cancelled}") # pyright: ignore[reportUnknownParameterType]
         self.start_shelf_thread()
+        if dialog_key == "cloud_login":
+            # Also when cancelled, the user may have logged out before closing the dialog
+            self.set_input_value("cloud_status", self.cloud_status())
+            return
         if was_cancelled:
             logger.info("User cancelled the settings dialog, no changes will be made.")
             return
