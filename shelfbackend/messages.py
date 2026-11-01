@@ -68,6 +68,31 @@ class Hello(Message):
     def __repr__(self) -> str:
         return super().__repr__() + f"(client_name={self.client_name}, push_updates={self.push_updates})"
 
+class HelloResponse(BackendResponse):
+    """Response to Hello. debug_mode is the debug mode set with SetDebugMode, None if it has not been set."""
+    def __init__(self, debug_mode: bool|None):
+        super().__init__()
+        self._debug_mode = debug_mode
+
+    @property
+    def debug_mode(self) -> bool|None:
+        return self._debug_mode
+
+class SetDebugMode(Message):
+    """Message for enabling (log level DEBUG) or disabling (log level INFO) debug mode. Sent to the backend,
+    which forwards it to all clients requesting push updates and to clients connecting later in HelloResponse.
+    Responded to with a BackendResponse."""
+    def __init__(self, enabled: bool):
+        super().__init__()
+        self._enabled = enabled
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(enabled={self.enabled})"
+
 class Login(Message):
     """The Login message sent from client to server to authenticate."""
     def __init__(self, username: str, password: str):

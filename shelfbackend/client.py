@@ -15,6 +15,12 @@ logger = logging.getLogger(__name__)
 
 NUM_ATTEMPTS = 3
 
+
+def set_debug_mode(enabled: bool):
+    """Set the log level of this process to DEBUG or INFO"""
+    logging.getLogger().setLevel(logging.DEBUG if enabled else logging.INFO)
+    logger.info(f"Debug mode {'enabled' if enabled else 'disabled'}")
+
 class ShelfClient:
     """A class for communicating with the filament shelf backend server."""
     def __init__(self, client_name: str, backend_host: str|None = None, backend_port: int|None = None):
@@ -47,6 +53,10 @@ class ShelfClient:
             response_data = self._socket.recv(1024*1024)
             response_obj = pickle.loads(response_data)
             self._snitch.report(self.client_name, response_obj)
+            if isinstance(response_obj, messages.SetDebugMode):
+                # Pushed from the backend, handled here for all clients
+                set_debug_mode(response_obj.enabled)
+                return None
             return response_obj
         except TimeoutError:
             return None
@@ -104,6 +114,8 @@ class ShelfClient:
                 self._socket = None
                 return False
             logger.info(f"Connected to server, received response: {response}")
+            if isinstance(response, messages.HelloResponse) and response.debug_mode is not None:
+                set_debug_mode(response.debug_mode)
             return True
         except (ConnectionError, socket.timeout) as e:
             if log_errors:

@@ -7,7 +7,7 @@ import messages
 from collections.abc import Callable
 
 
-from client import ShelfClient
+from client import ShelfClient, set_debug_mode
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 
@@ -105,6 +105,16 @@ def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
     return False
 
 
+def cmd_debug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
+    if len(args) != 1 or args[0] not in ["on", "off"]:
+        print("Usage: debug on|off")
+        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off)")
+        return False
+    enabled: bool = args[0] == "on"
+    set_debug_mode(enabled)
+    return c.exchange_message(messages.SetDebugMode(enabled))
+
+
 def cmd_help(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     del c
     del args
@@ -128,6 +138,7 @@ commands: list[Command] = [
     BackendCommand(["t", "tag"], "Send tag update", cmd_tag_update),
     BackendCommand(["serverquit", "sq"], "Tell server to tell all clients to quit", cmd_server_quit),
     BackendCommand(["push", "p"], "Test push message to all clients", cmd_push),
+    BackendCommand(["debug", "d"], "Set debug mode on or off for backend and all clients", cmd_debug),
     Command(["q", "quit"], "Quit CLI", cmd_exit),
 ]
 

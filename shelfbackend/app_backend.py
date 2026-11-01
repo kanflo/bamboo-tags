@@ -27,6 +27,7 @@ from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI
 from snitch import ShelfSnitch
+from client import set_debug_mode
 import compat  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
 from pybambu.bambu_cloud import BambuCloud
 
@@ -205,6 +206,8 @@ class FilamentBackend:
 
         self.cloud_state: messages.BambuCloudState = messages.BambuCloudState.UNKNOWN
         self.start_cloud_check()
+        # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level
+        self.debug_mode: bool|None = None
 
     def start_cloud_check(self):
         """Check in the background if the saved Bambu token can access Bambu Cloud"""
@@ -385,7 +388,16 @@ class FilamentBackend:
             logger.info(f"Received hello from: {msg.client_name}{' (push updates)' if msg.push_updates else ''}")
             self.clients[sock].client_name = msg.client_name
             self.clients[sock].push_requested = msg.push_updates
+            self.send_message(sock, messages.HelloResponse(self.debug_mode))
+        elif isinstance(msg, messages.SetDebugMode):
+            logger.info(f"Received set debug mode: {msg.enabled}")
+            self.debug_mode = msg.enabled
+            set_debug_mode(msg.enabled)
             self.send_message(sock, messages.BackendResponse())
+            # Clients connecting later get the debug mode in HelloResponse
+            for s in self.clients:
+                if self.clients[s].push_requested:
+                    self.send_message(s, messages.SetDebugMode(msg.enabled))
         elif isinstance(msg, messages.ShelfState):
             logger.debug(f"Received shelf state")
             self.send_message(sock, messages.ShelfState(self.shelf))
