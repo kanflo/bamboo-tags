@@ -107,7 +107,7 @@ class PrintJobUsage(peewee.Model):
     # Filament used from the tray in grams
     weight = peewee.FloatField()
     # Filament as given by the print job in Bambu Cloud
-    filament_id = peewee.CharField(default="")  # Type code, eg. GFL99
+    type_code = peewee.CharField(default="")  # Eg. GFL99
     filament_type = peewee.CharField(default="")  # Eg. PLA
     color = peewee.CharField(default="")  # RRGGBBAA
     # The tag synced with the tray when the print job started, kept if the filament is deleted
@@ -309,7 +309,7 @@ class FilamentBackend:
                     filament.save() # pyright: ignore[reportUnknownMemberType]
                     logger.info(f"🟢 Tag {uid} in AMS tray {tray}: {weight_before} g - {used} g = {weight_after} g")
                 PrintJobUsage.create(print_job=print_job, tray=tray, weight=used, # pyright: ignore[reportUnknownMemberType]
-                                     filament_id=str(mapping.get("filamentId", "")), filament_type=str(mapping.get("filamentType", "")),
+                                     type_code=str(mapping.get("filamentId", "")), filament_type=str(mapping.get("filamentType", "")),
                                      color=str(mapping.get("sourceColor", "")), uid=uid, filament=filament,
                                      weight_before=weight_before, weight_after=weight_after, status=status)
 
