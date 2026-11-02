@@ -179,7 +179,7 @@ class FilamentShelf:
             logger.info(f"Slot {slot_index} has mismatch in type code {tag.type_code} vs {ams_data.filament_type_code}")
             slot.is_syncing = True
             return False
-        logger.info(f"🔵🔵🔵🔵🔵 Slot {slot_index} is in sync")
+        logger.debug(f"Slot {slot_index} is in sync")
         old_state = slot.is_syncing
         slot.is_syncing = False
         return old_state != slot.is_syncing

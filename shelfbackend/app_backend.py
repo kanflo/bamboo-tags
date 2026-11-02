@@ -407,7 +407,6 @@ class FilamentBackend:
             in_sync: bool = self.shelf.ams_update(msg.ams_data)
             self.send_message(sock, messages.BackendResponse())
             if in_sync and self.reader is not None:
-                logger.info("🔵 🔵 🔵 🔵 🔵 🔵 🔵 🔵")
                 self.reader.set_led(msg.ams_data.tray_id+1, "ams_synced")
         elif isinstance(msg, messages.PrinterConnected):
             logger.info(f"Received printer connected message")
@@ -419,7 +418,7 @@ class FilamentBackend:
             self.shelf.printer_is_connected = False
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.PrintJobStatus):
-            logger.info(f"Received printer job status")
+            logger.debug(f"Received printer job status")
             was_printing: bool|None = self.shelf.is_printing
             self.shelf.set_printjob_status(msg.status)
             if self.shelf.is_printing and not was_printing:
@@ -446,7 +445,7 @@ class FilamentBackend:
             self.shelf.clear_slot_tag(msg.slot_index)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderHeartbeat):
-            logger.info(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
+            logger.debug(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
             self.shelf.esp32_is_connected = msg.is_beating
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ListClients):
