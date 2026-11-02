@@ -221,6 +221,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.second_settings_dialog.add_string_setting("Access Code", "printer_access_code", settings.get(SettingType.PRINTER_ACCESS_CODE), editable=True)
         local_mqtt: str|None = settings.get(SettingType.PRINTER_LOCAL_MQTT)
         self.second_settings_dialog.add_checkbox_setting("Local MQTT", "local_mqtt", local_mqtt is not None and local_mqtt.lower() == "true")
+        prevent_runout: str|None = settings.get(SettingType.PREVENT_FILAMENT_RUNOUT)
+        self.second_settings_dialog.add_checkbox_setting("Prevent filament runout", "prevent_filament_runout", prevent_runout is not None and prevent_runout.lower() == "true")
         self.second_settings_dialog.show(self.app)
 
     def cloud_status(self) -> str:
@@ -519,6 +521,11 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         printer_host: str = self.second_settings_dialog.get_input_value("printer_host")
         printer_access_code: str = self.second_settings_dialog.get_input_value("printer_access_code")
         local_mqtt: bool = self.second_settings_dialog.get_input_value("local_mqtt")
+        # Not part of the printer connection, save it whether or not the printer accepts the settings
+        prevent_runout: bool = bool(self.second_settings_dialog.get_input_value("prevent_filament_runout"))
+        response = self.client.exchange_message(messages.UpdateSetting(SettingType.PREVENT_FILAMENT_RUNOUT, str(prevent_runout)))
+        if not isinstance(response, messages.UpdateSettingResponse) or not response.success:
+            logger.error("Failed to save the prevent filament runout setting in backend")
         logger.info(f"⚪⚪⚪⚪⚪⚪ Closing printer settings: {serial_number} {printer_host} {printer_access_code} {local_mqtt}")
         message: messages.UpdatePrinterSettings = messages.UpdatePrinterSettings(serial_number, printer_host, printer_access_code, local_mqtt)
 

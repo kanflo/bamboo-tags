@@ -11,6 +11,7 @@ import pickle
 import time
 import logging
 import threading
+import queue
 import messages
 import requests
 from datetime import datetime, timezone
@@ -122,6 +123,10 @@ class PrintJobUsage(peewee.Model):
     class Meta:
         database = db
 
+def same_color(a: str, b: str) -> bool:
+    """If two color codes like "#RRGGBB" or "RRGGBBAA" are the same color, the alpha channel is ignored"""
+    return a.lower().lstrip("#")[:6] == b.lower().lstrip("#")[:6]
+
 def parse_cloud_time(value: Any) -> datetime|None:
     """Parse a Bambu Cloud time like "2023-12-21T19:02:16Z", None if missing or malformed"""
     if not isinstance(value, str) or len(value) == 0:
@@ -206,6 +211,8 @@ class FilamentBackend:
 
         self.cloud_state: messages.BambuCloudState = messages.BambuCloudState.UNKNOWN
         self.start_cloud_check()
+        # Messages for a client name from other threads, sent by the main loop
+        self.pending_sends: queue.Queue[tuple[str, messages.Message]] = queue.Queue()
         # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level
         self.debug_mode: bool|None = None
 
@@ -286,6 +293,8 @@ class FilamentBackend:
             except peewee.IntegrityError:
                 logger.info(f"Print job {task_id} has already been handled")
                 return
+            # AMS tray -> (type code, color code) of the filaments that would run out
+            runout: dict[int, tuple[str, str]] = {}
             for mapping in task.get("amsDetailMapping", []):
                 # The global AMS tray index, the shelf slots are the trays of the first AMS
                 tray: int = int(mapping.get("ams", -1))
@@ -311,10 +320,48 @@ class FilamentBackend:
                     filament.updated_at = utc_now()
                     filament.save() # pyright: ignore[reportUnknownMemberType]
                     logger.info(f"🟢 Tag {uid} in AMS tray {tray}: {weight_before} g - {used} g = {weight_after} g")
+                    if used > weight_before:
+                        logger.warning(f"🟠 Tag {uid} in AMS tray {tray} has {weight_before} g left, the print job needs {used} g")
+                        runout[tray] = (str(filament.type_code), str(filament.color_code)) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
                 PrintJobUsage.create(print_job=print_job, tray=tray, weight=used, # pyright: ignore[reportUnknownMemberType]
                                      type_code=str(mapping.get("filamentId", "")), filament_type=str(mapping.get("filamentType", "")),
                                      color=str(mapping.get("sourceColor", "")), uid=uid, filament=filament,
                                      weight_before=weight_before, weight_after=weight_after, status=status)
+        self.check_filament_runout(runout)
+
+    def check_filament_runout(self, runout: dict[int, tuple[str, str]]):
+        """Mark the slots whose filament would run out in the started print job and clear the other
+        marks. A filament with a loaded backup of the same type code and color will not run out, the AMS
+        switches to the backup. Pause the print if a filament would run out and the user wants that."""
+        runout_slots: list[int] = []
+        for tray, (type_code, color_code) in runout.items():
+            backup = self.find_backup_slot(tray, type_code, color_code)
+            if backup is not None:
+                logger.info(f"AMS tray {tray} would run out, but slot {backup} has the same filament loaded")
+            else:
+                runout_slots.append(tray)
+        for i, slot in enumerate(self.shelf.slots):
+            slot.runout_warning = i in runout_slots
+        self.shelf.refresh()
+        if len(runout_slots) == 0:
+            return
+        slot_names = ", ".join(str(i+1) for i in runout_slots)
+        if str(self.settings.get(SettingType.PREVENT_FILAMENT_RUNOUT)).lower() == "true":
+            logger.warning(f"🔴 Filament in slot {slot_names} would run out, pausing the print")
+            # Sockets are written by the main loop
+            self.pending_sends.put(("Printer Push", messages.PausePrint(f"Filament in slot {slot_names} would run out")))
+        else:
+            logger.warning(f"🔴 Filament in slot {slot_names} would run out")
+
+    def find_backup_slot(self, tray: int, type_code: str, color_code: str) -> int|None:
+        """Index of another slot with the same filament type code and color loaded in the AMS, or None"""
+        for i, slot in enumerate(self.shelf.slots):
+            ams = slot.ams_data
+            if i == tray or ams is None or not ams.tray_loaded:
+                continue
+            if ams.filament_type_code == type_code and same_color(ams.filament_color, color_code):
+                return i
+        return None
 
     def tag_found(self, slot_index: int, tag: Tag) -> bool:
         """A written tag was found in a slot. Returns True if the slot now is synced with the AMS."""
@@ -693,7 +740,8 @@ class FilamentBackend:
         last_update: float = 0
 
         while True:
-            readable, _, _ = select.select(self.sockets, [], [])
+            # Wake up now and then to send messages queued by other threads
+            readable, _, _ = select.select(self.sockets, [], [], 1.0)
             for sock_iterator in readable:
                 if sock_iterator is self.server_sock:
                     sock, addr = self.server_sock.accept()
@@ -724,23 +772,25 @@ class FilamentBackend:
                             logger.error(f"🔴 Error unpickling data: {e}", exc_info=e)
                             #sock.sendall(pickle.dumps(messages.BackendResponse("Protocol error")))
                             self.send_message(sock, messages.BackendResponse("Protocol error"))
-
-                        # Check if we should inform clients about updated shelf state
-                        if not self.reduce_chatter and self.shelf.last_update > last_update:
-                            last_update = self.shelf.last_update
-                            for s in self.clients:
-                                if self.clients[s].push_requested:
-                                    logger.debug(f"Informing {self.clients[s].client_name} of shelf update")
-                                    #s.sendall(pickle.dumps(messages.ShelfUpdated(self.shelf.last_update)))
-                                    self.send_message(s, messages.ShelfUpdated(self.shelf.last_update))
-
-
                     else:
                         logger.info(f"Disconnected {self.clients[sock]}")
                         self.sockets.remove(sock)
                         sock.close()
                         del self.clients[sock]
                         logger.debug(self.clients)
+
+            while not self.pending_sends.empty():
+                client_name, message = self.pending_sends.get()
+                self.send_to(client_name, message)
+
+            # Check if we should inform clients about updated shelf state, also when changed by other threads
+            if not self.reduce_chatter and self.shelf.last_update > last_update:
+                last_update = self.shelf.last_update
+                for s in self.clients:
+                    if self.clients[s].push_requested:
+                        logger.debug(f"Informing {self.clients[s].client_name} of shelf update")
+                        #s.sendall(pickle.dumps(messages.ShelfUpdated(self.shelf.last_update)))
+                        self.send_message(s, messages.ShelfUpdated(self.shelf.last_update))
 
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 

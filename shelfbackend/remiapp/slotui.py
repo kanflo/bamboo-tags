@@ -69,6 +69,14 @@ class SlotUI():
         self.slot_maker_label.variable_name = "slot_maker_label"
         self.slot_box.append(self.slot_maker_label,"slot_maker_label") # pyright: ignore[reportUnknownMemberType]
 
+        # Shown when the filament would run out in the last print job
+        self.runout_label = Label("⚠ Will run out")
+        self.runout_label.css_height = "20px"
+        self.runout_label.css_text_align = "center"
+        self.runout_label.css_width = "120px"
+        self.runout_label.style.update({"color": "#d00", "font-weight": "bold", "visibility": "hidden"}) # pyright: ignore[reportUnknownMemberType]
+        self.slot_box.append(self.runout_label, "runout_label") # pyright: ignore[reportUnknownMemberType]
+
         self.bottom_box = HBox()
         self.bottom_box.css_height = "20px"
         self.spinner = gui.Spinner(size=16)
@@ -140,6 +148,10 @@ class SlotUI():
                 self.set_filament_type("New tag")
                 self.slot_maker_label.style.update({"visibility": "visible"})
                 self.enable_edit_button(True)
+
+    def set_runout_warning(self, warning: bool):
+        """Show or hide the warning that the filament would run out"""
+        self.runout_label.style.update({"visibility": "visible" if warning else "hidden"}) # pyright: ignore[reportUnknownMemberType]
 
     def enable_edit_button(self, enable: bool):
         if enable:

@@ -10,6 +10,7 @@ import asyncio
 from typing import Any
 
 import pybambu
+from pybambu.commands import PAUSE
 from pybambu.models import (
     Device,
     AMSInstance,
@@ -276,6 +277,12 @@ class BambuPrinter:
                     else:
                         logger.error("🔴🔴🔴🔴🔴🔴 Could not connect to printer")
                         self._client.exchange_message(messages.PrinterSettingsValidated(False))
+                elif isinstance(message, messages.PausePrint):
+                    if self.bambu_client and self.bambu_client.connected:
+                        logger.warning(f"⏸️  Pausing print: {message.reason}")
+                        self.bambu_client.publish(PAUSE)
+                    else:
+                        logger.error(f"Cannot pause print, not connected to printer ({message.reason})")
                 elif isinstance(message, messages.ShelfUpdated):
                     # TODO: Anything we feel we need to do here?
                     pass

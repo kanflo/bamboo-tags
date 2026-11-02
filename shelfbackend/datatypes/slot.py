@@ -29,6 +29,8 @@ class Slot:
         self._tag: Tag|None = None
         self._is_syncing: bool = False
         self._ams_data: AMSSlot|None = None
+        # The filament would run out in the last print job
+        self._runout_warning: bool = False
 
     def __repr__(self) -> str:
         r = ""
@@ -39,6 +41,9 @@ class Slot:
 
     def set_tag(self, tag: Tag):
         """Set the tag in this slot."""
+        if self._tag is None or self._tag.uid != tag.uid:
+            # Another spool, the runout warning was for the previous one
+            self._runout_warning = False
         self._tag = tag
         self._is_syncing = True
         logger.info(f"Slot {self._slot_index} set tag: {tag}")
@@ -47,7 +52,17 @@ class Slot:
         """Clear the tag in this slot."""
         self._tag = None
         self._is_syncing = False
+        self._runout_warning = False
         logger.info(f"Slot {self._slot_index} clear tag")
+
+    @property
+    def runout_warning(self) -> bool:
+        """If the filament in this slot would run out in the last print job"""
+        return getattr(self, "_runout_warning", False)
+
+    @runout_warning.setter
+    def runout_warning(self, runout_warning: bool):
+        self._runout_warning = runout_warning
 
     @property
     def tag(self) -> Tag|None:

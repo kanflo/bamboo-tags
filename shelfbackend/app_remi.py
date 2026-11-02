@@ -396,6 +396,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
                 logger.debug(f"[{i}] {slot}")
                 ui_slot: SlotUI = self.slots[i]
                 ui_slot.tag = slot.tag # pyright: ignore[reportAttributeAccessIssue]
+                ui_slot.set_runout_warning(slot.tag_present() and slot.runout_warning)
                 if not slot.tag_present():
                     ui_slot.set_state("notag")
                 else:

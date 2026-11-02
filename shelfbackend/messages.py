@@ -185,6 +185,19 @@ class TagFound(Message):
     def __repr__(self) -> str:
         return f"(slot_index={self.slot_index}, tag={self.tag})"
 
+class PausePrint(Message):
+    """Message from the backend to the printer app to pause the current print. No response."""
+    def __init__(self, reason: str):
+        super().__init__()
+        self._reason = reason
+
+    @property
+    def reason(self) -> str:
+        return self._reason
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(reason={self.reason})"
+
 class SyncShelfTags(Message):
     """Message asking the backend to query the tag reader for the tags in the shelf and update its state.
     Responded to with a BackendResponse before the tag reader is queried."""

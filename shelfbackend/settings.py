@@ -32,6 +32,8 @@ class SettingType(Enum):
     PRINTER_HOST = "_printer_host"
     PRINTER_USERNAME = "_printer_username"
     PRINTER_ACCESS_CODE = "_printer_access_code"
+    # "True" to pause a print that would make a filament run out
+    PREVENT_FILAMENT_RUNOUT = "prevent_filament_runout"
 
 
 
@@ -86,6 +88,7 @@ class BackendSettings:
         self.set(SettingType.PRINTER_HOST, "")
         self.set(SettingType.PRINTER_USERNAME, "")
         self.set(SettingType.PRINTER_ACCESS_CODE, "")
+        self.set(SettingType.PREVENT_FILAMENT_RUNOUT, "False")
 
     def load(self):
         """Load settings from a file or database."""
