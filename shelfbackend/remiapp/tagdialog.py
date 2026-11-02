@@ -142,46 +142,37 @@ class TagDialog(gui.GenericDialog):
         self.add_field_with_label("color_name_field", "Color", self.color_name_field)
         self.add_field_with_label("color_picker", "", self.color_picker)
 
-        # Weights. The spool weight follows the maker and filament type until the user edits it.
+        # Weights, only for unwritten tags. The weight of a written tag is edited in the filament editor.
+        # The spool weight follows the maker and filament type until the user edits it.
+        self._fresh_tag: bool = fresh_tag
         self._spool_weights: list[dict[str, Any]] = []
-        response = self._client.exchange_message(messages.GetSpoolWeightsMessage())
-        if isinstance(response, messages.GetSpoolWeightsResponse):
-            self._spool_weights = response.spool_weights
-        else:
-            logger.error(f"Failed to get spool weights from backend: {response}")
-        filament_weight: int|None = None
-        spool_weight: int|None = None
-        if not fresh_tag:
-            response = self._client.exchange_message(messages.GetFilamentsMessage())
-            if isinstance(response, messages.GetFilamentsResponse):
-                for filament in response.filaments:
-                    if filament.get("uid") == self._tag.uid:
-                        filament_weight = int(filament["weight"]) if filament.get("weight") else None
-                        spool_weight = int(filament["empty_spool_weight"]) if filament.get("empty_spool_weight") is not None else None
-        if spool_weight is None:
-            spool_weight = lookup_spool_weight(self._spool_weights, self._tag.maker, self._selected_type_code())
         self._spool_weight_edited: bool = False
         # The total weight is prefilled from filament and spool weight until the user edits it
         self._total_weight_edited: bool = False
-
         if fresh_tag:
+            response = self._client.exchange_message(messages.GetSpoolWeightsMessage())
+            if isinstance(response, messages.GetSpoolWeightsResponse):
+                self._spool_weights = response.spool_weights
+            else:
+                logger.error(f"Failed to get spool weights from backend: {response}")
+            spool_weight: int|None = lookup_spool_weight(self._spool_weights, self._tag.maker, self._selected_type_code())
+
             self.fresh_roll_checkbox: CheckBox = CheckBox(False)
             self.fresh_roll_checkbox.onchange.do(self._on_fresh_roll_changed) # pyright: ignore[reportUnknownMemberType]
             self.add_field_with_label("fresh_roll_checkbox", "Fresh roll", self.fresh_roll_checkbox)
-        if fresh_tag:
             # The scale reading of a fresh roll, the spool weight is this minus the filament weight
             self.total_weight_field: SpinBox = SpinBox("", 0, 100000, width=200, height=20)
             self.total_weight_field.set_enabled(False) # pyright: ignore[reportUnknownMemberType]
             self.total_weight_field.onchange.do(self._on_total_weight_changed) # pyright: ignore[reportUnknownMemberType]
             self.add_field_with_label("total_weight_field", "Total weight (g)", self.total_weight_field)
-        self.filament_weight_field: SpinBox = SpinBox("" if filament_weight is None else filament_weight, 0, 100000, width=200, height=20)
-        self.filament_weight_field.onchange.do(self._on_filament_weight_changed) # pyright: ignore[reportUnknownMemberType]
-        self.add_field_with_label("filament_weight_field", "Filament weight (g)", self.filament_weight_field)
-        self.spool_weight_field: SpinBox = SpinBox("" if spool_weight is None else spool_weight, 0, 10000, width=200, height=20)
-        self.spool_weight_field.onchange.do(self._on_spool_weight_changed) # pyright: ignore[reportUnknownMemberType]
-        self.maker_field.onchange.do(self._on_maker_or_type_changed) # pyright: ignore[reportUnknownMemberType]
-        self.filament_dropdown.onchange.do(self._on_maker_or_type_changed) # pyright: ignore[reportUnknownMemberType]
-        self.add_field_with_label("spool_weight_field", "Spool weight (g)", self.spool_weight_field)
+            self.filament_weight_field: SpinBox = SpinBox("", 0, 100000, width=200, height=20)
+            self.filament_weight_field.onchange.do(self._on_filament_weight_changed) # pyright: ignore[reportUnknownMemberType]
+            self.add_field_with_label("filament_weight_field", "Filament weight (g)", self.filament_weight_field)
+            self.spool_weight_field: SpinBox = SpinBox("" if spool_weight is None else spool_weight, 0, 10000, width=200, height=20)
+            self.spool_weight_field.onchange.do(self._on_spool_weight_changed) # pyright: ignore[reportUnknownMemberType]
+            self.maker_field.onchange.do(self._on_maker_or_type_changed) # pyright: ignore[reportUnknownMemberType]
+            self.filament_dropdown.onchange.do(self._on_maker_or_type_changed) # pyright: ignore[reportUnknownMemberType]
+            self.add_field_with_label("spool_weight_field", "Spool weight (g)", self.spool_weight_field)
 
         self.status_label = Label("")
         self.status_label.css_margin = "10px"  # Make the label align with the spinner
@@ -374,8 +365,8 @@ class TagDialog(gui.GenericDialog):
         self._tag.maker = str(self.maker_field.text)
         self._tag.owner = str(self.owner_field.text)
         self._tag.type_code = self._selected_type_code()
-        filament_weight = self._weight_value(self.filament_weight_field)
-        spool_weight = self._weight_value(self.spool_weight_field)
+        filament_weight: int|None = self._weight_value(self.filament_weight_field) if self._fresh_tag else None
+        spool_weight: int|None = self._weight_value(self.spool_weight_field) if self._fresh_tag else None
 
         logger.info(f"Writing tag {self._tag} in slot {self.slot_index}")
         error = write_tag(self._client, self.slot_index, self._tag)
