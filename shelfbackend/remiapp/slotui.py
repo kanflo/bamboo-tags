@@ -160,7 +160,7 @@ class SlotUI():
             self.edit_icon_button.hide()
 
     def set_color_code(self, color: str):
-        logger.info(f"Color code: {color}")
+        logger.debug(f"Setting slot color code: {color}")
         self.slot_color_circle.set_color(f"#{color}")
 
     def set_color_name(self, color_name: str):
