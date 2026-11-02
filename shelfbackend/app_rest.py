@@ -100,6 +100,9 @@ def send_shelf_init():
     api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address, rest_api_address)
     if api.init_reader():
         logger.info("Successfully initialized tag reader")
+        # Let the backend pick up the tags already in the shelf
+        if not shelf_client.exchange_message(messages.SyncShelfTags()):
+            logger.error("Failed to send SyncShelfTags message to backend")
     else:
         logger.error("Failed to initialize tag reader")
 

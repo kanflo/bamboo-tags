@@ -185,6 +185,12 @@ class TagFound(Message):
     def __repr__(self) -> str:
         return f"(slot_index={self.slot_index}, tag={self.tag})"
 
+class SyncShelfTags(Message):
+    """Message asking the backend to query the tag reader for the tags in the shelf and update its state.
+    Responded to with a BackendResponse before the tag reader is queried."""
+    def __init__(self):
+        super().__init__()
+
 class TagRemoved(Message):
     """Message indicating that a tag has been removed from a slot."""
     def __init__(self, slot_index: int):

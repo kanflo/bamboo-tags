@@ -253,6 +253,11 @@ static esp_err_t status_handler(httpd_req_t *req)
         status = httpd_resp_sendf(req, "      \"index\": %lu,\n", tag->index);
         status = httpd_resp_sendf(req, "      \"present\": %s,\n", tag_present(i) ? "true" : "false");
         status = httpd_resp_sendf(req, "      \"valid\": %s,\n", tag_valid(i) ? "true" : "false");
+        if (tag_present(i)) {
+            status = httpd_resp_sendf(req, "      \"uid\": \"%s\",\n", (char*) tag_get_uid(i));
+        } else {
+            status = httpd_resp_send_str(req, "      \"uid\": null,\n");
+        }
         if (tag_valid(i)) {
             status = httpd_resp_sendf(req, "      \"data\": \"%s\"\n", tag->tag_data);
         } else {

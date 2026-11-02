@@ -316,6 +316,55 @@ class FilamentBackend:
                                      color=str(mapping.get("sourceColor", "")), uid=uid, filament=filament,
                                      weight_before=weight_before, weight_after=weight_after, status=status)
 
+    def tag_found(self, slot_index: int, tag: Tag) -> bool:
+        """A written tag was found in a slot. Returns True if the slot now is synced with the AMS."""
+        in_sync: bool = self.shelf.set_slot_tag(slot_index, tag)
+        self.add_tag_to_db(tag)
+        if tag.is_valid:
+            # TODO: Resend after 8-10s if the slot does not become synced
+            self.send_to("Printer Push", messages.TagFound(slot_index, tag))
+        return in_sync
+
+    def sync_shelf_tags(self):
+        """Query the tag reader for the tags in the shelf and update the slots that differ.
+        A changed slot refreshes the shelf, which pushes a shelf update to the clients."""
+        if self.reader is None:
+            logger.warning("No tag reader address, cannot sync shelf tags")
+            return
+        status = self.reader.get_status()
+        tags = status.get("tags") if isinstance(status, dict) else None
+        if not isinstance(tags, list):
+            logger.warning("Could not get the tags from the tag reader")
+            return
+        for t in tags: # pyright: ignore[reportUnknownVariableType]
+            try:
+                slot_index = int(t["index"]) # pyright: ignore[reportUnknownArgumentType]
+            except (KeyError, TypeError, ValueError):
+                logger.warning(f"Tag reader status has a tag without index: {t}")
+                continue
+            if slot_index < 0 or slot_index >= self.shelf.slot_count:
+                continue
+            current: Tag|None = self.shelf.slot(slot_index).tag
+            if not t.get("present"): # pyright: ignore[reportUnknownMemberType]
+                if current is not None:
+                    logger.info(f"Sync: slot {slot_index} is empty")
+                    self.shelf.clear_slot_tag(slot_index)
+                continue
+            uid = t.get("uid") # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            if not uid:
+                logger.warning(f"Sync: tag reader does not report the uid of the tag in slot {slot_index}, firmware too old?")
+                continue
+            data = t.get("data") if t.get("valid") else None # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            if current is not None and current.uid == uid and (current.data if current.is_valid else None) == data:
+                continue
+            if data:
+                logger.info(f"Sync: tag {uid} in slot {slot_index}")
+                if self.tag_found(slot_index, Tag(str(uid), str(data))) and self.reader is not None:
+                    self.reader.set_led(slot_index+1, "ams_synced")
+            else:
+                logger.info(f"Sync: unformatted tag {uid} in slot {slot_index}")
+                self.shelf.set_slot_tag(slot_index, Tag(str(uid)))
+
     def add_tag_to_db(self, tag: Tag):
         """Add a written tag to the database"""
         try:
@@ -427,15 +476,16 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagFound):
             logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
-            in_sync: bool = self.shelf.set_slot_tag(msg.slot_index, msg.tag)
-            self.add_tag_to_db(msg.tag)
-            if msg.tag.is_valid:
-                # TODO: Resend after 8-10s if the slot does not become synced
-                self.send_to("Printer Push", msg)
+            in_sync: bool = self.tag_found(msg.slot_index, msg.tag)
             self.send_message(sock, messages.BackendResponse())
             if in_sync and self.reader is not None:
                 logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
                 self.reader.set_led(msg.slot_index+1, "ams_synced")
+        elif isinstance(msg, messages.SyncShelfTags):
+            logger.info(f"Received sync shelf tags request")
+            # Respond first, querying the tag reader may take a while
+            self.send_message(sock, messages.BackendResponse())
+            self.sync_shelf_tags()
         elif isinstance(msg, messages.UnformattedTagFound):
             logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
             self.shelf.set_slot_tag(msg.slot_index, Tag(msg.tag.uid))
@@ -709,5 +759,7 @@ if __name__ == "__main__":
     # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)
     logging.info("🔵 Starting Filament Backend App")
     backend = FilamentBackend(reduce_chatter = args.reduce_chatter)
+    # Pick up the tags already in the shelf, clients get them when they connect
+    backend.sync_shelf_tags()
     backend.run(args.test)
     db.close()
