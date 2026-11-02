@@ -223,7 +223,17 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.second_settings_dialog.add_checkbox_setting("Local MQTT", "local_mqtt", local_mqtt is not None and local_mqtt.lower() == "true")
         prevent_runout: str|None = settings.get(SettingType.PREVENT_FILAMENT_RUNOUT)
         self.second_settings_dialog.add_checkbox_setting("Prevent filament runout", "prevent_filament_runout", prevent_runout is not None and prevent_runout.lower() == "true")
+        # The printer is only connected to if any of these change
+        self.printer_connection_settings: tuple[str, str, str, bool] = self._printer_connection_settings()
         self.second_settings_dialog.show(self.app)
+
+    def _printer_connection_settings(self) -> tuple[str, str, str, bool]:
+        """The printer connection settings in the printer settings dialog"""
+        assert self.second_settings_dialog
+        return (str(self.second_settings_dialog.get_input_value("serial_number") or ""),
+                str(self.second_settings_dialog.get_input_value("printer_host") or ""),
+                str(self.second_settings_dialog.get_input_value("printer_access_code") or ""),
+                bool(self.second_settings_dialog.get_input_value("local_mqtt")))
 
     def cloud_status(self) -> str:
         """The Bambu Cloud status shown in the dialog, as checked by the backend"""
@@ -514,18 +524,27 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
         assert self.second_settings_dialog
         assert self.shelf_address
-        self.second_settings_dialog.start_spinner("Connecting to printer.")
         self.second_settings_dialog.disable_buttons()
 
-        serial_number: str = self.second_settings_dialog.get_input_value("serial_number")
-        printer_host: str = self.second_settings_dialog.get_input_value("printer_host")
-        printer_access_code: str = self.second_settings_dialog.get_input_value("printer_access_code")
-        local_mqtt: bool = self.second_settings_dialog.get_input_value("local_mqtt")
         # Not part of the printer connection, save it whether or not the printer accepts the settings
         prevent_runout: bool = bool(self.second_settings_dialog.get_input_value("prevent_filament_runout"))
         response = self.client.exchange_message(messages.UpdateSetting(SettingType.PREVENT_FILAMENT_RUNOUT, str(prevent_runout)))
         if not isinstance(response, messages.UpdateSettingResponse) or not response.success:
             logger.error("Failed to save the prevent filament runout setting in backend")
+            self.second_settings_dialog.stop_spinner("Failed to save settings.")
+            self.second_settings_dialog.enable_buttons()
+            return
+
+        if self._printer_connection_settings() == self.printer_connection_settings:
+            logger.info("Printer connection settings unchanged, not connecting to the printer")
+            self.second_settings_dialog.hide()
+            return
+
+        self.second_settings_dialog.start_spinner("Connecting to printer.")
+        serial_number: str = self.second_settings_dialog.get_input_value("serial_number")
+        printer_host: str = self.second_settings_dialog.get_input_value("printer_host")
+        printer_access_code: str = self.second_settings_dialog.get_input_value("printer_access_code")
+        local_mqtt: bool = self.second_settings_dialog.get_input_value("local_mqtt")
         logger.info(f"⚪⚪⚪⚪⚪⚪ Closing printer settings: {serial_number} {printer_host} {printer_access_code} {local_mqtt}")
         message: messages.UpdatePrinterSettings = messages.UpdatePrinterSettings(serial_number, printer_host, printer_access_code, local_mqtt)
 
