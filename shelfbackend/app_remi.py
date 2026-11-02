@@ -441,10 +441,10 @@ def main():
     #coloredlogs.install(level=level, logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
 
     if "--short-log" in sys.argv:
-        logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+        logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=level)
     else:
         # Log with file, line number etc.
-        logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=level)
+        logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
 
     if "-b" in sys.argv:
         configuration["config_start_browser"] = True

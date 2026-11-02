@@ -122,7 +122,7 @@ class BambuPrinter:
                         #"tray_uuid":"00000000000000000000000000000001",  #Not standard
                         }
                     }
-        logger.info("🟠 Changing filament")
+        logger.info("Changing filament")
         logger.debug(f"{ams_update}")
         self.bambu_client.publish(ams_update) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
 
@@ -272,10 +272,10 @@ class BambuPrinter:
                         logger.error("Not connected to printer")
                 elif isinstance(message, messages.UpdatePrinterSettings):
                     if await self.connect(settings_message=message):
-                        logger.info("🟠🟠🟠🟠🟠🟠 Connected to printer")
+                        logger.info("Connected to printer")
                         self._client.exchange_message(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
                     else:
-                        logger.error("🔴🔴🔴🔴🔴🔴 Could not connect to printer")
+                        logger.error("🔴 Could not connect to printer")
                         self._client.exchange_message(messages.PrinterSettingsValidated(False))
                 elif isinstance(message, messages.PausePrint):
                     if self.bambu_client and self.bambu_client.connected:

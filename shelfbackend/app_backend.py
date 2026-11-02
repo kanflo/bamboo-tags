@@ -638,10 +638,8 @@ class FilamentBackend:
             self.send_message(sock, messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success))
         elif isinstance(msg, messages.UpdatePrinterSettings):
             logger.info(f"🟠 Received get UpdatePrinterSettings from {self.clients[sock].client_name}")
-            logger.info("⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪")
             self.send_to("Printer Push", msg)
         elif isinstance(msg, messages.PrinterSettingsValidated):
-            logger.info("🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣")
             logger.info(f"🟠 Received get PrinterSettingsValidated")
             if msg.success:
                 logger.info("Printer settings validated, saving updated settings")
