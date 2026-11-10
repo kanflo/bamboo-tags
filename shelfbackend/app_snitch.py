@@ -6,6 +6,7 @@ import pickle
 import socket
 from snitch import SnitchMessage
 import bambooconfig
+import journallog
 from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
@@ -51,11 +52,8 @@ def main():
     parser.add_argument("--full-log", help="Log with file and line number", action="store_true")
     bambooconfig.add_argument(parser)
     args = parser.parse_args()
-    if False:  # args.full_log
-        # Log with file, line number etc.
-        logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
-    else:
-        logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.DEBUG)
+    # --full-log is accepted but, as before, the short format is always used for the console
+    journallog.setup("bambootags-snitch", logging.DEBUG, journallog.SHORT_FORMAT)
     logging.info("🔵 Started Snitch App")
     bambooconfig.load(args.config)
 

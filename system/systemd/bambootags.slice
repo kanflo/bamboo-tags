@@ -1,0 +1,7 @@
+[Unit]
+Description=Bamboo Tags microservices
+
+[Slice]
+# Optional: limits shared by all Bamboo Tags services
+#MemoryMax=1G
+#CPUQuota=200%

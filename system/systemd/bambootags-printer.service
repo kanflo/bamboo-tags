@@ -1,0 +1,22 @@
+[Unit]
+Description=Bamboo Tags - printer sync with the backend
+After=network-online.target bambootags-backend.service
+Wants=network-online.target
+PartOf=bambootags.target
+
+[Service]
+Type=simple
+Slice=bambootags.slice
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/venv311/bin/python @DIR@/app_printer.py --config @CONFIG@
+Restart=on-failure
+RestartSec=5
+
+# Tag stdout/stderr the same as JournalHandler, so -t bambootags-printer catches print() and tracebacks too
+SyslogIdentifier=bambootags-printer
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=bambootags.target

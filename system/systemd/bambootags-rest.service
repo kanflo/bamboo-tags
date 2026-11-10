@@ -1,0 +1,22 @@
+[Unit]
+Description=Bamboo Tags - REST API for the filament shelf and OTA firmware server
+After=network-online.target bambootags-backend.service
+Wants=network-online.target
+PartOf=bambootags.target
+
+[Service]
+Type=simple
+Slice=bambootags.slice
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/venv/bin/python @DIR@/app_rest.py --config @CONFIG@
+Restart=on-failure
+RestartSec=5
+
+# Tag stdout/stderr the same as JournalHandler, so -t bambootags-rest catches print() and tracebacks too
+SyslogIdentifier=bambootags-rest
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=bambootags.target

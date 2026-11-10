@@ -22,6 +22,7 @@ import messages
 from client import ShelfClient
 from settings import SettingType
 import bambooconfig
+import journallog
 from bambooconfig import cfg
 
 SLOT_COUNT = 4
@@ -446,14 +447,7 @@ def main():
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
 
-    #import coloredlogs
-    #coloredlogs.install(level=level, logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
-
-    if args.short_log:
-        logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=level)
-    else:
-        # Log with file, line number etc.
-        logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    journallog.setup("bambootags-remi", level, journallog.SHORT_FORMAT if args.short_log else journallog.LONG_FORMAT)
 
     bambooconfig.load(args.config)
     configuration["config_address"] = cfg.remi_address

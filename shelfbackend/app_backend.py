@@ -24,6 +24,7 @@ from datatypes.tag import Tag
 from datatypes.client import Client
 
 import bambooconfig
+import journallog
 from bambooconfig import cfg
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI
@@ -803,7 +804,7 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    journallog.setup("bambootags-backend", level)
     bambooconfig.load(args.config)
     if args.database is not None:
         cfg.database = args.database

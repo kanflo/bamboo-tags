@@ -25,6 +25,7 @@ from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 from settings import SettingType, BackendSettings
 import bambooconfig
+import journallog
 
 logger = logging.getLogger(__name__)
 
@@ -333,7 +334,7 @@ if __name__ == "__main__":
     bambooconfig.add_argument(parser)
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    journallog.setup("bambootags-printer", level)
     bambooconfig.load(args.config)
     logging.info("🔵 Started Printer App")
 

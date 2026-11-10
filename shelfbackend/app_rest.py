@@ -16,6 +16,7 @@ from datatypes.tag import Tag
 import messages
 import readerapi
 import bambooconfig
+import journallog
 from bambooconfig import cfg
 
 
@@ -266,7 +267,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
 
-    logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    journallog.setup("bambootags-rest", level)
     bambooconfig.load(args.config)
     logging.info("🔵 Starting Filament Shelf REST App")
 

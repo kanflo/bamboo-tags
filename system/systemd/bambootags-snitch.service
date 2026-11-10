@@ -1,0 +1,18 @@
+[Unit]
+Description=Bamboo Tags - message snitch, logs copies of all messages (debug, not started by bambootags.target)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Slice=bambootags.slice
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/venv/bin/python @DIR@/app_snitch.py --config @CONFIG@
+Restart=on-failure
+RestartSec=5
+
+# Tag stdout/stderr the same as JournalHandler, so -t bambootags-snitch catches print() and tracebacks too
+SyslogIdentifier=bambootags-snitch
+Environment=PYTHONUNBUFFERED=1
