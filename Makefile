@@ -41,24 +41,36 @@ venv: ## Create the Python venvs in shelfbackend/ (run as yourself, not root)
 	cd $(APP_DIR) && $(PYTHON) -m venv venv && venv/bin/pip install -r requirements.txt
 	cd $(APP_DIR) && $(PYTHON311) -m venv venv311 && venv311/bin/pip install -r requirements.txt
 
-install: ## Install config (if missing) and units, enable on boot and (re)start all services
+install: ## Install units and copy the sample config to /etc (never overwritten), does not start anything
 	@test -x $(APP_DIR)/venv/bin/python -a -x $(APP_DIR)/venv311/bin/python || \
 		{ echo "Python venvs missing, run 'make venv' first"; exit 1; }
-	$(SUDO) install -d -m 755 $(CONFIG_DIR)
-	@if [ -e $(CONFIG) ]; then echo "Keeping existing $(CONFIG)"; \
-		else echo "Installing sample config to $(CONFIG)"; $(SUDO) install -m 644 system/bambootags.conf $(CONFIG); fi
 	for f in $(UNITS); do \
 		sed -e 's|@DIR@|$(APP_DIR)|g' -e 's|@CONFIG@|$(CONFIG)|g' -e 's|@USER@|$(RUN_USER)|g' -e 's|@GROUP@|$(RUN_GROUP)|g' system/systemd/$$f \
 			| $(SUDO) tee $(UNIT_DIR)/$$f > /dev/null; \
 	done
 	$(SUDO) systemctl daemon-reload
-	$(SUDO) systemctl enable bambootags.target
-	$(SUDO) systemctl restart bambootags.target
+	$(SUDO) install -d -m 755 $(CONFIG_DIR)
+	@if [ -e $(CONFIG) ]; then \
+		echo; \
+		echo "$(CONFIG) already exists, skipped copying the sample config."; \
+		echo "Compare it with system/bambootags.conf for new options:"; \
+		echo "  diff $(CONFIG) system/bambootags.conf"; \
+		echo; \
+		echo "Then 'make start' (or 'make restart' if the services are already running)."; \
+	else \
+		$(SUDO) install -m 644 system/bambootags.conf $(CONFIG); \
+		echo; \
+		echo "Copied the sample config to $(CONFIG)."; \
+		echo "Edit it before starting the services:"; \
+		echo "  sudo $${EDITOR:-nano} $(CONFIG)"; \
+		echo; \
+		echo "Then 'make start'."; \
+	fi
 
-start: ## Start all services
-	$(SUDO) systemctl start bambootags.target
+start: ## Start all services and enable them on boot
+	$(SUDO) systemctl enable --now bambootags.target
 
-stop: ## Stop all services
+stop: ## Stop all services (they start again on boot, 'make uninstall' disables them)
 	$(SUDO) systemctl stop bambootags.target
 
 restart: ## Restart all services

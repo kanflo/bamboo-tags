@@ -35,14 +35,22 @@ the headers systemd-python needs) under ~/.local/share/uv. `make venv` picks it 
 automatically; a system python3.11 on the PATH is preferred if there is one. To use a
 specific interpreter: make venv PYTHON311=/path/to/python3.11
 
-Install the config and units, enable them on boot and start all services
-(run again after changing the unit files; after changing code `make restart` is enough):
+Install the units and copy the sample config system/bambootags.conf to
+/etc/bambootags/bambootags.conf. An existing config is never overwritten, make install
+says so and skips it. Nothing is started or enabled:
 
 make install
 
-Start / restart / stop all services:
+Configure by editing /etc/bambootags/bambootags.conf, then start all services and
+enable them on boot:
 
 make start
+
+Run `make install` again after changing the unit files, followed by `make restart` if
+the services are running. After changing code `make restart` is enough.
+
+Restart / stop all services (stopped services still start on boot):
+
 make restart
 make stop
 
