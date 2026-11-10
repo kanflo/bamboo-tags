@@ -25,8 +25,15 @@ pkg-config, libsystemd-dev, python3-dev, python3-venv), then create the Python v
 make deps
 make venv
 
-If python3.11 is not the system python, venv311 also needs its headers
-(e.g. python3.11-dev) for systemd-python to build.
+The printer service runs in venv311, which needs Python 3.11. If the system has no
+python3.11 (`make venv` says so), install one with uv before `make venv`:
+
+make python311
+
+This installs uv to ~/.local/bin if it is missing, then a prebuilt Python 3.11 (with
+the headers systemd-python needs) under ~/.local/share/uv. `make venv` picks it up
+automatically; a system python3.11 on the PATH is preferred if there is one. To use a
+specific interpreter: make venv PYTHON311=/path/to/python3.11
 
 Install the config and units, enable them on boot and start all services
 (run again after changing the unit files; after changing code `make restart` is enough):
