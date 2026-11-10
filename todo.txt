@@ -5,34 +5,18 @@ This is a todo for all parts of the system.
 
 REMI
 ----
-[-] Settings dialog
-    Bambu cloud remaining
-[-] Edit tag dialog
-    Mostly complete, any other requirements?
-[ ] Dialog for viewing filaments from the filament database. If should be possible to updated
-    the weight of the filament.
-[ ] Bambu cloud integration. REMI should be able to access the bambu cloud enabling us to monitor
-    print jobs and download filament usage. The REMI app is a suitable place to log onto the cloud,
-    sending the token to the backend that in turns sends it to the printer app.
 [ ] Display error message when the backend cannot be reached
 [ ] In the tag editor, print and bed temperatures are hard coded to 250/50 for new tags. Fetch temperatures form a database
 
 Printer
 -------
-[ ] Print job monitoring. Send print job status to the backend.
-[ ] Bambu cloud integration. Download filament usage for print jobs and send to the backend.
+
 
 Backend
 -------
-[ ] Save shelf name
-[ ] Implement a dynamic debug level command for each micro service.
 [ ] When starting, backend should tell ESP32 to push its state. Should the backend make this call
     or should the backend tell the REST API to make it on its behalf? That would probably require
     the REST API to have a push client.
-[ ] Tag/filament database. The backend should have a database of all tags allowing us to keep track of our filaments
-    including remaining weight. See `sqlitebrowser data/filaments.sql`
-[ ] Bambu cloud integration. When a print job starts, download filament usage from the cloud and send
-    to the backend.
 [ ] When a tag is updated using Remi, make sure the tag data is synced with the printer.
 [ ] Retries on AMS sync
 
@@ -78,6 +62,21 @@ ESP32
 
 DONE
 ----
+[x] Backend: Save shelf name
+[x] Backend: Implement a dynamic debug level command for each micro service.
+[x] Backend: Tag/filament database. The backend should have a database of all tags allowing us to keep track of our filaments
+    including remaining weight. See `sqlitebrowser data/filaments.sql`
+[x] Backend: Bambu cloud integration. When a print job starts, download filament usage from the cloud and send
+    to the backend.
+[x] Printer: Print job monitoring. Send print job status to the backend.
+[x] Printer: Bambu cloud integration. Download filament usage for print jobs and send to the backend.
+[x] REMI: Settings dialog. Bambu cloud remaining
+[x] REMI: Edit tag dialog. Mostly complete, any other requirements?
+[x] REMI: Dialog for viewing filaments from the filament database. If should be possible to updated
+    the weight of the filament.
+[x] REMI: Bambu cloud integration. REMI should be able to access the bambu cloud enabling us to monitor
+    print jobs and download filament usage. The REMI app is a suitable place to log onto the cloud,
+    sending the token to the backend that in turns sends it to the printer app.
 [x] ESP32: WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 [x] ESP32: When a new tag has been written, it is added to the backed database. When the tag is removed
     and then read again, it is added a second time (see the Coffee PLA). The first time the tag
