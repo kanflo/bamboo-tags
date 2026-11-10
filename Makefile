@@ -19,7 +19,7 @@ RUN_GROUP := $(shell stat -c %G $(CURDIR) 2>/dev/null)
 # Debian/Raspberry Pi OS packages needed to build systemd-python when pip installs it
 APT_DEPS := build-essential pkg-config libsystemd-dev python3-dev python3-venv
 
-.PHONY: help deps python311 venv install start stop restart status uninstall viewlog
+.PHONY: help deps python311 venv install start stop restart status uninstall cli viewlog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -83,6 +83,10 @@ uninstall: ## Stop, disable and remove the units (keeps the config in /etc/bambo
 	-$(SUDO) systemctl disable --now bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))
 	$(SUDO) rm -f $(addprefix $(UNIT_DIR)/,$(UNITS))
 	$(SUDO) systemctl daemon-reload
+
+cli: ## Run the interactive CLI against the running backend (extra arguments: CLI_ARGS=--full-log)
+	@test -x $(APP_DIR)/venv/bin/python || { echo "Python venv missing, run 'make venv' first"; exit 1; }
+	cd $(APP_DIR) && venv/bin/python app_cli.py $$([ -e $(CONFIG) ] && echo --config $(CONFIG)) $(CLI_ARGS)
 
 # APP=bambootags matches what the services log through JournalHandler (also when run from a
 # terminal), the slice matches everything systemd captures from the services' stdout/stderr,

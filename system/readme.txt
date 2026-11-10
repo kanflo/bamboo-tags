@@ -69,6 +69,12 @@ Status:
 
 make status
 
+To run the interactive CLI (app_cli.py) against the running backend, using
+/etc/bambootags/bambootags.conf if installed:
+
+make cli
+make cli CLI_ARGS=--full-log
+
 To view the combined log of all services, including tracebacks from crashes:
 
 make viewlog
