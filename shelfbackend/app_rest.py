@@ -1,4 +1,5 @@
 import argparse
+import functools
 import threading
 import logging
 import time
@@ -14,7 +15,8 @@ from client import ShelfClient
 from datatypes.tag import Tag
 import messages
 import readerapi
-import config
+import bambooconfig
+from bambooconfig import cfg
 
 
 logger = logging.getLogger(__name__)
@@ -28,14 +30,12 @@ shelf_client = ShelfClient(client_name="RestAPI")
 # and does not recover until /init endpoint is called again
 last_heartbeat: float = 0
 TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
-OTA_PORT = 4443
-FIRMWARE_DIR = os.path.join(os.getcwd(), "firmware")
 
 class NoDirectoryListingHandler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *args: Any, **kwargs: Any):
-        # Set the initial directory to "firmware"
+    def __init__(self, *args: Any, firmware_dir: str, **kwargs: Any):
+        # Serve files from the firmware directory
         self.logger = logging.getLogger("otaserver")
-        super().__init__(*args, directory=FIRMWARE_DIR, **kwargs)
+        super().__init__(*args, directory=firmware_dir, **kwargs)
 
     def list_directory(self, path: Any) -> None:
         """Return a 404 error instead of listing directory contents."""
@@ -52,25 +52,26 @@ class NoDirectoryListingHandler(http.server.SimpleHTTPRequestHandler):
         self.logger.info(format % args)
 
 
-def run_https_ota_server():
+def run_https_ota_server(ota_port: int, firmware_dir: str, cert_file: str, key_file: str):
     """Run an HTTPS server that serves the OTA update files for the ESP32 tag reader.
     Generate a self-signed certificate for the server if it does not exist. The certificate is valid for 365 days and is generated with the following command:
     openssl req -new -x509 -days 365 -nodes -out server.crt -keyout server.key
     """
     # Define the server address and port
-    SERVER_ADDRESS = ("", OTA_PORT)
+    SERVER_ADDRESS = ("", ota_port)
 
     # Create an HTTP server instance with the custom handler
-    httpd = http.server.HTTPServer(SERVER_ADDRESS, NoDirectoryListingHandler)
+    handler = functools.partial(NoDirectoryListingHandler, firmware_dir=os.path.abspath(firmware_dir))
+    httpd = http.server.HTTPServer(SERVER_ADDRESS, handler)
 
     # Create SSL context
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(certfile="server.crt", keyfile="server.key")
+    context.load_cert_chain(certfile=cert_file, keyfile=key_file)
 
     # Wrap the server socket with SSL
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
 
-    logger.info(f"Serving OTA updates on https://localhost:{OTA_PORT}")
+    logger.info(f"Serving OTA updates from {firmware_dir} on https://localhost:{ota_port}")
     httpd.serve_forever()
 
 
@@ -261,10 +262,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-d", "--debug", help="Run in debug mode, Flask will make the app restart if changed", action="store_true")
+    bambooconfig.add_argument(parser)
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
 
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    bambooconfig.load(args.config)
     logging.info("🔵 Starting Filament Shelf REST App")
 
     while not shelf_client.connect():
@@ -272,10 +275,11 @@ if __name__ == "__main__":
         time.sleep(5)
     logger.info("Connected to backend")
 
-    server_process = Process(target=run_https_ota_server, daemon=True)
+    server_process = Process(target=run_https_ota_server, daemon=True,
+                             args=(cfg.ota_port, cfg.firmware_dir, cfg.ota_cert_file, cfg.ota_key_file))
     server_process.start()
 
     heartbeat_thread = threading.Thread(target=heartbeat_check_thread, daemon=True)
     heartbeat_thread.start()
 
-    app.run(host = "0.0.0.0", port = config.FILAMENT_BACKEND_REST_PORT, debug = args.debug)
+    app.run(host = cfg.rest_address, port = cfg.rest_port, debug = args.debug)

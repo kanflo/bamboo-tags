@@ -3,10 +3,8 @@
 from enum import Enum
 import json
 import logging
-import pathlib
 
-# Store settings in a JSON file in the user's home directory
-SETTINGS_FILE = pathlib.Path.home() / ".shelfbackend_settings.json"
+from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +94,7 @@ class BackendSettings:
         self._settings = {}
 
         try:
-            with open(SETTINGS_FILE, "r") as f:
+            with open(cfg.settings_file, "r") as f:
                 settings = json.load(f)
         except FileNotFoundError:
             logger.info("Settings file not found, creating new empty one.")
@@ -119,5 +117,5 @@ class BackendSettings:
         settings: dict[str, str] = {}
         for key, value in self._settings.items():
             settings[key.value] = value
-        with open(SETTINGS_FILE, "w") as f:
+        with open(cfg.settings_file, "w") as f:
             json.dump(settings, f, indent=4)

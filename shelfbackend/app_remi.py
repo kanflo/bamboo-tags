@@ -3,6 +3,7 @@
 """The filament shelf frontend webb app."""
 
 
+import argparse
 import logging
 from remi.gui import *
 from remi import start, App, gui # pyright: ignore[reportUnknownVariableType]
@@ -20,6 +21,8 @@ from datatypes.slot import Slot
 import messages
 from client import ShelfClient
 from settings import SettingType
+import bambooconfig
+from bambooconfig import cfg
 
 SLOT_COUNT = 4
 
@@ -435,18 +438,27 @@ configuration: dict[str, bool|int|str] = {
 
 
 def main():
-    level = logging.DEBUG if "-v" in sys.argv else logging.INFO
+    parser = argparse.ArgumentParser(description="This is the BambooTag REMI app")
+    parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
+    parser.add_argument("--short-log", help="Log without file and line number", action="store_true")
+    parser.add_argument("-b", "--browser", help="Open the app in a browser", action="store_true")
+    bambooconfig.add_argument(parser)
+    args = parser.parse_args()
+    level = logging.DEBUG if args.verbose else logging.INFO
 
     #import coloredlogs
     #coloredlogs.install(level=level, logger=logger, fmt="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s")
 
-    if "--short-log" in sys.argv:
+    if args.short_log:
         logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=level)
     else:
         # Log with file, line number etc.
         logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
 
-    if "-b" in sys.argv:
+    bambooconfig.load(args.config)
+    configuration["config_address"] = cfg.remi_address
+    configuration["config_port"] = cfg.remi_port
+    if args.browser:
         configuration["config_start_browser"] = True
 
     logging.info("🔵 Started REMI App")

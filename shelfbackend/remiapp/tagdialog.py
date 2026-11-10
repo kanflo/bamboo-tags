@@ -15,12 +15,12 @@ import remiapp.widgets as remiwidgets
 from remiapp.filamenteditdialog import lookup_spool_weight
 from client import ShelfClient
 from config import config
+from bambooconfig import cfg
 from datatypes.tag import Tag as NFCTag  # Remi has a `Tag` class
 import messages
 import readerapi
 
 
-LAST_TAG_FILE = "data/last_tag.yaml"
 # Filament weight of a fresh roll in grams
 FRESH_ROLL_FILAMENT_WEIGHT = 1000
 
@@ -89,7 +89,7 @@ class TagDialog(gui.GenericDialog):
         # Load last tag if available int the variable old_tag
         old_tag: NFCTag|None = None
         try:
-            with open(LAST_TAG_FILE, "r") as f:
+            with open(cfg.last_tag_file, "r") as f:
                 last_tag_data = yaml.safe_load(f)
                 if last_tag_data is not None:
                     old_tag = NFCTag(last_tag_data.get("uid", "0"))
@@ -372,8 +372,8 @@ class TagDialog(gui.GenericDialog):
         error = write_tag(self._client, self.slot_index, self._tag)
         success: bool = error is None
         if success:
-            # Save tag content as YAML to "data/last_tag.yaml"
-            with open(LAST_TAG_FILE, "w") as f:
+            # Save tag content as YAML to the last tag file
+            with open(cfg.last_tag_file, "w") as f:
                 yaml.dump({
                     "uid": self._tag.uid,
                     "data": self._tag.data

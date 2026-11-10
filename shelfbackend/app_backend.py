@@ -19,12 +19,12 @@ from datetime import datetime, timezone
 import peewee
 from playhouse.migrate import SqliteMigrator, migrate
 
-import config
 from datatypes.shelf import FilamentShelf
 from datatypes.tag import Tag
 from datatypes.client import Client
 
-from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
+import bambooconfig
+from bambooconfig import cfg
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI
 from snitch import ShelfSnitch
@@ -42,7 +42,8 @@ PRINT_JOB_FETCH_INTERVAL = 30
 PRINT_JOB_MAX_AGE = 15 * 60
 
 # Enforce foreign keys, so that on_delete works for the PrintJobUsage references
-db: peewee.SqliteDatabase = peewee.SqliteDatabase(sys.argv[-1], pragmas={"foreign_keys": 1})
+# The database path is set with db.init() once the config has been loaded
+db: peewee.SqliteDatabase = peewee.SqliteDatabase(None, pragmas={"foreign_keys": 1})
 
 
 def utc_now() -> datetime:
@@ -185,17 +186,17 @@ class FilamentBackend:
         start_time: float = time.time()
         while time.time() - start_time < 5:
             try:
-                self.server_sock.bind((BACKEND_ADDRESS, BACKEND_PORT))
+                self.server_sock.bind((cfg.backend_host, cfg.backend_port))
                 break
             except OSError as e:
-                logger.warning(f"Port {BACKEND_PORT} is in use, retrying in 1 second...")
+                logger.warning(f"Port {cfg.backend_port} is in use, retrying in 1 second...")
                 time.sleep(1)
         else:
-            logger.error(f"Could not bind to port {BACKEND_PORT}, exiting")
+            logger.error(f"Could not bind to port {cfg.backend_port}, exiting")
             sys.exit(1)
         self.server_sock.listen()
         self.server_sock.setblocking(False)
-        logger.info(f"Server listening on {BACKEND_ADDRESS}:{BACKEND_PORT}")
+        logger.info(f"Server listening on {cfg.backend_host}:{cfg.backend_port}")
 
         self.sockets: list[socket.socket] = [self.server_sock]
         self.clients: dict[socket.socket, Client] = {}
@@ -560,7 +561,7 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfAddress):
             logger.info(f"Received get shelf address request")
-            self.send_message(sock, messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{get_my_ip()}:{config.FILAMENT_BACKEND_REST_PORT}"))
+            self.send_message(sock, messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{get_my_ip()}:{cfg.rest_port}"))
         elif isinstance(msg, messages.TestPush):
             if test_mode:
                 logger.info(f"Received Test push")
@@ -796,12 +797,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="This is the BambooTag Backend")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-t", "--test", help="Enable test mode", action="store_true")
-    parser.add_argument('database', type=str, help='Path to filament database')
+    parser.add_argument('database', type=str, nargs='?', help='Path to filament database, overrides the config file')
     parser.add_argument("-c", "--reduce-chatter", help="Reduce number of messages sent, for message debugging", action="store_true")
+    bambooconfig.add_argument(parser)
 
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    bambooconfig.load(args.config)
+    if args.database is not None:
+        cfg.database = args.database
+    logging.info(f"Using database {cfg.database}")
+    db.init(cfg.database, pragmas={"foreign_keys": 1})
     db.connect()
     migrate_database()
     # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)

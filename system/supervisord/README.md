@@ -9,7 +9,7 @@ One config per microservice in `shelfbackend/`:
 | `bambootags-printer.conf` | `app_printer.py` – printer sync (uses `venv311`) | yes |
 | `bambootags-remi.conf` | `app_remi.py` – REMI web UI | yes |
 | `bambootags-snitch.conf` | `app_snitch.py` – message debug log | no |
-| `bambootags.conf` | group `bambootags` containing all of the above | |
+| `bambootags-group.conf` | group `bambootags` containing all of the above | |
 
 `app_cli.py` is interactive and is not run under supervisord.
 
@@ -18,16 +18,21 @@ One config per microservice in `shelfbackend/`:
 - Repo checked out at `/opt/bamboo-tags`, venvs created with `shelfbackend/mkvenv.sh`
 - Services run as user `bambootags`, which must own `shelfbackend/data`
 - Logs go to `/var/log/supervisor/`
+- The system config is at `/etc/bambootags/bambootags.conf`, passed to every service with
+  `--config`. Start from the sample in [`../bambootags.conf`](../bambootags.conf); it sets the
+  database location, ports, firmware directory etc.
 
 To use a different path/user:
 
 ```
-sed -i 's|/opt/bamboo-tags|/home/pi/bamboo-tags|; s|user=bambootags|user=pi|' *.conf
+sed -i 's|/opt/bamboo-tags|/home/pi/bamboo-tags|; s|user=bambootags|user=pi|; s|/etc/bambootags/|/home/pi/.config/|' *.conf
 ```
 
 ## Install
 
 ```
+sudo mkdir -p /etc/bambootags
+sudo cp ../bambootags.conf /etc/bambootags/
 sudo cp *.conf /etc/supervisor/conf.d/
 sudo supervisorctl reread
 sudo supervisorctl update

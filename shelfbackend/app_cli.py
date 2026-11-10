@@ -1,3 +1,4 @@
+import argparse
 import select
 import sys
 import time
@@ -8,6 +9,7 @@ from collections.abc import Callable
 
 
 from client import ShelfClient, set_debug_mode
+import bambooconfig
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 
@@ -147,12 +149,17 @@ def prompt():
     sys.stdout.flush()
 
 def main():
-    if "--full-log" in sys.argv:
+    parser = argparse.ArgumentParser(description="This is the BambooTag CLI")
+    parser.add_argument("--full-log", help="Log with file and line number", action="store_true")
+    bambooconfig.add_argument(parser)
+    args = parser.parse_args()
+    if args.full_log:
         # Log with file, line number etc.
         logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
     else:
         logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.DEBUG)
     logging.info("🔵 Started CLI App")
+    bambooconfig.load(args.config)
 
     first_attempt = True
     spinner = spinning_cursor()

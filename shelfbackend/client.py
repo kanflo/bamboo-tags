@@ -6,7 +6,7 @@ import pickle
 import logging
 
 import messages
-from hostconfig import BACKEND_ADDRESS, BACKEND_PORT
+from bambooconfig import cfg
 from datatypes.shelf import FilamentShelf
 from settings import SettingType
 from snitch import ShelfSnitch
@@ -24,12 +24,11 @@ def set_debug_mode(enabled: bool):
 class ShelfClient:
     """A class for communicating with the filament shelf backend server."""
     def __init__(self, client_name: str, backend_host: str|None = None, backend_port: int|None = None):
-        if backend_host is None or backend_port is None:
-            backend_host = BACKEND_ADDRESS
-            backend_port = BACKEND_PORT
+        # None means use the config file values, looked up at connect time as the
+        # client may be created before the config file has been loaded
         self._client_name: str = client_name
-        self._backend_host: str = backend_host
-        self._backend_port: int = backend_port
+        self._backend_host: str|None = backend_host
+        self._backend_port: int|None = backend_port
         self._socket: socket.socket|None = None
         self._request_push: bool = False
         self._timeout = 2.0
@@ -107,7 +106,9 @@ class ShelfClient:
             self._timeout = timeout
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.settimeout(timeout)  # Set timeout in seconds
-            self._socket.connect((self._backend_host, self._backend_port))
+            host = self._backend_host if self._backend_host is not None else cfg.backend_host
+            port = self._backend_port if self._backend_port is not None else cfg.backend_port
+            self._socket.connect((host, port))
             response = self._exchange(messages.Hello(self.client_name, push_updates=request_push))
             if response is None:
                 logger.error("🔴 No response from server after sending Hello")

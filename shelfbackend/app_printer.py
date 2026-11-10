@@ -3,6 +3,7 @@ The printer application for the filament shelf, listening to MQTT and sending up
 Additionally it will receive AMS slot update jobs from the backend when a new tag has been read.
 """
 
+import argparse
 import sys
 import time
 import logging
@@ -23,6 +24,7 @@ import messages
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 from settings import SettingType, BackendSettings
+import bambooconfig
 
 logger = logging.getLogger(__name__)
 
@@ -325,8 +327,14 @@ class BambuPrinter:
 
 
 if __name__ == "__main__":
-    level = logging.DEBUG if "-v" in sys.argv else logging.INFO
+    parser = argparse.ArgumentParser(description="This is the BambooTag printer app")
+    parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
+    parser.add_argument("-t", "--test", help="Accepted for compatibility, has no effect", action="store_true")
+    bambooconfig.add_argument(parser)
+    args = parser.parse_args()
+    level = logging.DEBUG if args.verbose else logging.INFO
     logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=level)
+    bambooconfig.load(args.config)
     logging.info("🔵 Started Printer App")
 
     printer = BambuPrinter()

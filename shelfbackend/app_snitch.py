@@ -1,9 +1,12 @@
 """A snitch app that receives copies of all messages sent"""
+import argparse
 import sys
 import logging
 import pickle
 import socket
 from snitch import SnitchMessage
+import bambooconfig
+from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
 
@@ -44,16 +47,20 @@ class ColorCache():
 
 
 def main():
-    if False:  #"--full-log" in sys.argv:
+    parser = argparse.ArgumentParser(description="This is the BambooTag message snitch")
+    parser.add_argument("--full-log", help="Log with file and line number", action="store_true")
+    bambooconfig.add_argument(parser)
+    args = parser.parse_args()
+    if False:  # args.full_log
         # Log with file, line number etc.
         logging.basicConfig(format="%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s", level=logging.DEBUG)
     else:
         logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.DEBUG)
     logging.info("🔵 Started Snitch App")
+    bambooconfig.load(args.config)
 
-
-    HOST = "127.0.0.1"
-    PORT = 9999
+    HOST = cfg.snitch_host
+    PORT = cfg.snitch_port
     colors: ColorCache = ColorCache()
 
     # Make sure colors are deterministic

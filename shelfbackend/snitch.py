@@ -6,8 +6,7 @@ import logging
 import messages
 import socket
 
-SERVER_HOST = "127.0.0.1"
-SERVER_PORT = 9999
+from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +38,7 @@ class ShelfSnitch:
         try:
             #logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪ {message}")
             data = pickle.dumps(SnitchMessage(reporter, message))
-            self._sock.sendto(data, (SERVER_HOST, SERVER_PORT))
+            self._sock.sendto(data, (cfg.snitch_host, cfg.snitch_port))
         except Exception as e:
             logger.warning(f"Failed to snitch {message}: {str(e)}")
 
@@ -48,7 +47,7 @@ class ShelfSnitch:
         The destination is always "backend" unless it is the backend that is sending the message"""
         try:
             data = pickle.dumps(SnitchMessage(source, destination, message))
-            self._sock.sendto(data, (SERVER_HOST, SERVER_PORT))
+            self._sock.sendto(data, (cfg.snitch_host, cfg.snitch_port))
         except Exception as e:
             logger.warning(f"Failed to snitch {message}: {str(e)}")
 
