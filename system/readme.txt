@@ -69,10 +69,14 @@ Status:
 
 make status
 
-To view the combined log of all services:
+To view the combined log of all services, including tracebacks from crashes:
 
 make viewlog
 
-To view a single service:
+To view a single service (also includes its tracebacks):
 
 journalctl -t bambootags-backend -f
+
+To see why a service is not running, e.g. one that crashed at startup:
+
+journalctl -u bambootags-backend -n 50 --no-pager
