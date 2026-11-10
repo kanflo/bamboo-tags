@@ -13,14 +13,22 @@ SUDO ?= sudo
 RUN_USER := $(shell stat -c %U $(CURDIR) 2>/dev/null)
 RUN_GROUP := $(shell stat -c %G $(CURDIR) 2>/dev/null)
 
-.PHONY: help venv install start stop restart status uninstall viewlog
+# Debian/Raspberry Pi OS packages needed to build systemd-python when pip installs it
+APT_DEPS := build-essential pkg-config libsystemd-dev python3-dev python3-venv
+
+.PHONY: help deps venv install start stop restart status uninstall viewlog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
+deps: ## Install the system packages needed by 'make venv' (Debian/Raspberry Pi OS)
+	$(SUDO) apt-get install -y $(APT_DEPS)
+
 venv: ## Create the Python venvs in shelfbackend/ (run as yourself, not root)
+	@if [ "$$(uname -s)" = Linux ] && ! pkg-config --exists libsystemd 2>/dev/null; then \
+		echo "pkg-config or libsystemd-dev missing, needed to build systemd-python. Run 'make deps' first"; exit 1; fi
 	cd $(APP_DIR) && $(PYTHON) -m venv venv && venv/bin/pip install -r requirements.txt
 	cd $(APP_DIR) && $(PYTHON311) -m venv venv311 && venv311/bin/pip install -r requirements.txt
 

@@ -19,9 +19,14 @@ SYSLOG_IDENTIFIER=bambootags-<service>.
 
 All make targets are run from the top of the repo.
 
-Create the Python venvs (systemd-python needs `sudo apt install libsystemd-dev pkg-config`):
+Install the system packages needed to build systemd-python (build-essential,
+pkg-config, libsystemd-dev, python3-dev, python3-venv), then create the Python venvs:
 
+make deps
 make venv
+
+If python3.11 is not the system python, venv311 also needs its headers
+(e.g. python3.11-dev) for systemd-python to build.
 
 Install the config and units, enable them on boot and start all services
 (run again after changing the unit files; after changing code `make restart` is enough):
