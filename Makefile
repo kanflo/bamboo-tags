@@ -84,5 +84,8 @@ uninstall: ## Stop, disable and remove the units (keeps the config in /etc/bambo
 	$(SUDO) rm -f $(addprefix $(UNIT_DIR)/,$(UNITS))
 	$(SUDO) systemctl daemon-reload
 
-viewlog: ## Follow the combined log of all services
-	journalctl APP=bambootags -f
+# APP=bambootags matches what the services log through JournalHandler (also when run from a
+# terminal), the slice matches everything systemd captures from the services' stdout/stderr,
+# such as tracebacks from crashes and import errors. '+' means OR.
+viewlog: ## Follow the combined log of all services, including crashes
+	journalctl APP=bambootags + _SYSTEMD_SLICE=bambootags.slice -f
