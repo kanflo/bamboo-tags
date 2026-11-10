@@ -1,4 +1,6 @@
 SERVICES := backend rest printer remi snitch
+# The services in bambootags.target and 'make viewlog', i.e. all but the snitch
+TARGET_SERVICES := $(filter-out snitch,$(SERVICES))
 UNITS := bambootags.slice bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))
 UNIT_DIR := /etc/systemd/system
 # The services run in place from this checkout, using the venvs in shelfbackend/
@@ -19,12 +21,12 @@ RUN_GROUP := $(shell stat -c %G $(CURDIR) 2>/dev/null)
 # Debian/Raspberry Pi OS packages needed to build systemd-python when pip installs it
 APT_DEPS := build-essential pkg-config libsystemd-dev python3-dev python3-venv
 
-.PHONY: help deps python311 venv install start stop restart status uninstall cli viewlog
+.PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog snitchlog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
 	@grep -E '^[a-z0-9]+:.*## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+		awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 deps: ## Install the system packages needed by 'make venv' (Debian/Raspberry Pi OS)
 	$(SUDO) apt-get install -y $(APT_DEPS)
@@ -88,8 +90,18 @@ cli: ## Run the interactive CLI against the running backend (extra arguments: CL
 	@test -x $(APP_DIR)/venv/bin/python || { echo "Python venv missing, run 'make venv' first"; exit 1; }
 	cd $(APP_DIR) && venv/bin/python app_cli.py $$([ -e $(CONFIG) ] && echo --config $(CONFIG)) $(CLI_ARGS)
 
+startsnitch: ## Start the snitch, which logs copies of all messages (not started by 'make start')
+	$(SUDO) systemctl start bambootags-snitch
+
+stopsnitch: ## Stop the snitch
+	$(SUDO) systemctl stop bambootags-snitch
+
 # APP=bambootags matches what the services log through JournalHandler (also when run from a
-# terminal), the slice matches everything systemd captures from the services' stdout/stderr,
-# such as tracebacks from crashes and import errors. '+' means OR.
-viewlog: ## Follow the combined log of all services, including crashes
-	journalctl APP=bambootags + _SYSTEMD_SLICE=bambootags.slice -f
+# terminal), the units match everything systemd captures from the services' stdout/stderr,
+# such as tracebacks from crashes and import errors. '+' means OR, matches on the same field
+# are ORed too. The snitch is left out: it logs with APP=bambootags-snitch, see snitchlog.
+viewlog: ## Follow the combined log of all services, including crashes (not the snitch)
+	journalctl APP=bambootags + $(foreach s,$(TARGET_SERVICES),_SYSTEMD_UNIT=bambootags-$(s).service) -f
+
+snitchlog: ## Follow the snitch log, including crashes
+	journalctl -t bambootags-snitch -f

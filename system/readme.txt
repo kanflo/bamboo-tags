@@ -63,7 +63,12 @@ Start / restart / stop a single service:
 sudo systemctl start bambootags-rest
 sudo systemctl restart bambootags-rest
 sudo systemctl stop bambootags-rest
-sudo systemctl start bambootags-snitch
+
+The snitch logs copies of all messages between the services. It is not started by
+`make start` and not stopped by `make stop`, start and stop it with:
+
+make startsnitch
+make stopsnitch
 
 Status:
 
@@ -75,9 +80,14 @@ To run the interactive CLI (app_cli.py) against the running backend, using
 make cli
 make cli CLI_ARGS=--full-log
 
-To view the combined log of all services, including tracebacks from crashes:
+To view the combined log of all services, including tracebacks from crashes
+(the snitch is left out to keep it readable):
 
 make viewlog
+
+To view the snitch log:
+
+make snitchlog
 
 To view a single service (also includes its tracebacks):
 

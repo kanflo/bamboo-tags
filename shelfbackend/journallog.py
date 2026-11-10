@@ -22,13 +22,14 @@ LONG_FORMAT = "%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(mess
 SHORT_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 
 
-def setup(identifier: str, level: int = logging.INFO, fmt: str = LONG_FORMAT):
+def setup(identifier: str, level: int = logging.INFO, fmt: str = LONG_FORMAT, app: str = APP):
     """Set up logging for a service, call once first thing in main.
 
     Args:
         identifier: The SYSLOG_IDENTIFIER, e.g. "bambootags-backend". Match SyslogIdentifier= in the unit file.
         level: Root log level.
         fmt: Format for the stderr handler when not running under systemd.
+        app: The APP journal field. Services use the default; the snitch uses its own to stay out of `make viewlog`.
     """
     root = logging.getLogger()
     root.setLevel(level)
@@ -36,7 +37,7 @@ def setup(identifier: str, level: int = logging.INFO, fmt: str = LONG_FORMAT):
     journal_handler: logging.Handler | None = None
     try:
         from systemd.journal import JournalHandler  # pyright: ignore[reportMissingImports]
-        journal_handler = JournalHandler(SYSLOG_IDENTIFIER=identifier, APP=APP)
+        journal_handler = JournalHandler(SYSLOG_IDENTIFIER=identifier, APP=app)
         journal_handler.setFormatter(logging.Formatter("%(message)s"))
         root.addHandler(journal_handler)
     except ImportError:

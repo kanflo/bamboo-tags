@@ -53,7 +53,8 @@ def main():
     bambooconfig.add_argument(parser)
     args = parser.parse_args()
     # --full-log is accepted but, as before, the short format is always used for the console
-    journallog.setup("bambootags-snitch", logging.DEBUG, journallog.SHORT_FORMAT)
+    # Own APP field so the snitch's chatter stays out of `make viewlog`, see `make snitchlog`
+    journallog.setup("bambootags-snitch", logging.DEBUG, journallog.SHORT_FORMAT, app="bambootags-snitch")
     logging.info("🔵 Started Snitch App")
     bambooconfig.load(args.config)
 
