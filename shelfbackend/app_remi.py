@@ -49,7 +49,7 @@ def printer_name_font_size(text: str) -> int:
     return max(12, min(24, int(PRINTER_NAME_WIDTH / (0.55 * len(text)))))
 
 
-class FilamentShelfApp(App, SimpleSettingsParent):
+class BambooTags(App, SimpleSettingsParent):
     def __init__(self, *args, **kwargs):
         self.has_ui: bool = False
         self.last_shelf_update: float = 0
@@ -70,7 +70,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
         self.update()
 
         if not "editing_mode" in kwargs.keys():
-            super(FilamentShelfApp, self).__init__(*args, static_file_path={"my_res":"./res/"}) # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+            super(BambooTags, self).__init__(*args, static_file_path={"my_res":"./res/"}) # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
 
 
     def connect_clients(self):
@@ -217,7 +217,7 @@ class FilamentShelfApp(App, SimpleSettingsParent):
             </style>
             """
         self.page.children["head"].add_child("mycss", my_css_head) # pyright: ignore[reportUnknownMemberType]
-        return FilamentShelfApp.construct_ui(self)
+        return BambooTags.construct_ui(self)
 
     #@staticmethod
     def construct_ui(self):
@@ -458,7 +458,7 @@ def main():
     logging.info("🔵 Started REMI App")
 
     logger.info(f"App on http://127.0.0.1:{configuration['config_port']}")
-    start(FilamentShelfApp, address=configuration["config_address"], port=configuration["config_port"],
+    start(BambooTags, address=configuration["config_address"], port=configuration["config_port"],
                         multiple_instance=configuration["config_multiple_instance"],
                         enable_file_cache=configuration["config_enable_file_cache"],
                         start_browser=configuration["config_start_browser"])
