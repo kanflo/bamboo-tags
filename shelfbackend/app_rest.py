@@ -109,6 +109,20 @@ def send_shelf_init():
         logger.error("Failed to initialize tag reader")
 
 
+class HeartbeatRequestFilter(logging.Filter):
+    """Demote werkzeug's access log line for the tag reader's /heartbeat requests to DEBUG,
+    they arrive every 30s. Other requests are logged at INFO as before."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        if '"GET /heartbeat ' in record.getMessage() and record.levelno == logging.INFO:
+            record.levelno = logging.DEBUG
+            record.levelname = logging.getLevelName(logging.DEBUG)
+            # The level check was done before filtering, so redo it for the new level against the
+            # root logger: werkzeug pins its own logger to INFO, the root level is what -v and the
+            # backend's debug mode set. Checked per record as debug mode can change at runtime.
+            return logging.getLogger().isEnabledFor(logging.DEBUG)
+        return True
+
+
 def heartbeat_check_thread():
     """A thread that checks if the heartbeat from the tag reader has been received recently.
     If not, it calls the /init endpoint again to reinitialize the connection."""
@@ -117,7 +131,7 @@ def heartbeat_check_thread():
     send_shelf_init()
     while True:
         time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
-        logger.info(f"Time since last sleep: {int(time.time() - last_heartbeat)}s")
+        logger.debug(f"Time since last heartbeat: {int(time.time() - last_heartbeat)}s")
         if time.time() - last_heartbeat > TAG_READER_HEARTBEAT_INTERVAL_S:
             logger.warning("🔴 No heartbeat received from tag reader")
             try:
@@ -268,6 +282,7 @@ if __name__ == "__main__":
     level = logging.DEBUG if args.verbose else logging.INFO
 
     journallog.setup("bambootags-rest", level)
+    logging.getLogger("werkzeug").addFilter(HeartbeatRequestFilter())
     bambooconfig.load(args.config)
     logging.info("🔵 Starting Filament Shelf REST App")
 
