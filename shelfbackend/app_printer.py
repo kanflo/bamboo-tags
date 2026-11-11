@@ -36,6 +36,33 @@ logger = logging.getLogger(__name__)
 PRINTJOB_STATUS_INTERVAL = 30
 
 
+class ConnectAttemptFilter(logging.Filter):
+    """Demote pybambu's repeated "Connect: Attempting Connection" to DEBUG while the printer is unreachable.
+
+    pybambu retries every 5 seconds and logs each attempt at INFO. Only the first attempt
+    is kept at INFO, the following ones are logged at DEBUG. The filter re-arms once a
+    connection has been made ("Starting listen loop" is logged right after a successful
+    connect), so if the printer goes offline later the next attempt is at INFO again.
+    """
+    def __init__(self):
+        super().__init__()
+        self._log_next_attempt = True
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if message.startswith("Connect: Attempting Connection"):
+            if not self._log_next_attempt:
+                record.levelno = logging.DEBUG
+                record.levelname = logging.getLevelName(logging.DEBUG)
+                # The level check was done before filtering, so redo it for the new level.
+                # Checked per record as the backend can switch debug mode at runtime.
+                return logging.getLogger(record.name).isEnabledFor(logging.DEBUG)
+            self._log_next_attempt = False
+        elif message.startswith("Starting listen loop"):
+            self._log_next_attempt = True
+        return True
+
+
 class BambuPrinter:
     """An interface to the PyBambu library"""
     def __init__(self) -> None:
@@ -335,6 +362,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
     journallog.setup("bambootags-printer", level)
+    # pybambu logs to the "pybambu" logger, see pybambu/const.py
+    logging.getLogger("pybambu").addFilter(ConnectAttemptFilter())
     bambooconfig.load(args.config)
     logging.info("🔵 Started Printer App")
 
