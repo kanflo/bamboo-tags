@@ -270,7 +270,7 @@ tag_status_t tag_read(uint32_t index)
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
         return tag_error;
     }
-    status = tag_read(index);
+    status = tag_read_internal(index);
     xSemaphoreGive(tag->rc522_mutex);
     return status;
 }
