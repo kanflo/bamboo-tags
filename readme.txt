@@ -6,4 +6,7 @@ WiFi Provisioning
 Download "ESP SoftAP Prov" and scan docs/wifi-prov-bambootags-cc6220.png
 It has the following content:
 
-{"ver":"v1","name":"bambootags-cc6220","pop":"","transport":"softap","password":”"}
+{"ver":"v1","name":"bambootags-cc6220","pop":"","transport":"softap","password":""}
+
+{"ver":"v1","name":"bambootags-caa5cc","pop":"","transport":"softap","password":""}
+
