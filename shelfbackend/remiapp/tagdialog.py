@@ -369,7 +369,11 @@ class TagDialog(gui.GenericDialog):
         spool_weight: int|None = self._weight_value(self.spool_weight_field) if self._fresh_tag else None
 
         logger.info(f"Writing tag {self._tag} in slot {self.slot_index}")
-        error = write_tag(self._client, self.slot_index, self._tag)
+        try:
+            error = write_tag(self._client, self.slot_index, self._tag)
+        except Exception as e:
+            logger.error("Error writing tag", exc_info=e)
+            error = "Failed to write tag"
         success: bool = error is None
         if success:
             # Save tag content as YAML to the last tag file
@@ -394,6 +398,7 @@ class TagDialog(gui.GenericDialog):
                 logger.info(f"Saved spool weight {self._tag.maker}/{self._tag.type_code} = {spool_weight}g: {response}")
             self.hide()
         else:
+            self.spinner.stop()
             self.status_label.set_text(error) # pyright: ignore[reportUnknownMemberType]
             self.save_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
 
