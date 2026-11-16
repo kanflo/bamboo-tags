@@ -144,6 +144,8 @@ class ReaderAPI:
     *    Set led (slot:1..4, state:[ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
     *  /writetag?slot=<slot>&tag=<data>
     *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
+    *  /erasetag?slot=<slot>
+    *    Erase tag (slot:1..4) so that it reads as unformatted, returns "OK" or an HTTP error
     *  /status
     *    Return reader status, including present tags
     *  /reboot
@@ -158,6 +160,16 @@ class ReaderAPI:
             return True
         except requests.RequestException as e:
             logging.error(f"Error writing tag: {e}")
+            return False
+
+    def erase_tag(self, slot_number: int) -> bool:
+        """Erases the tag in a slot (1-4) so that it reads as unformatted. Returns True if successful, False otherwise."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/erasetag?slot={slot_number}", timeout=10)
+            response.raise_for_status()
+            return True
+        except requests.RequestException as e:
+            logging.error(f"Error erasing tag: {e}")
             return False
 
 

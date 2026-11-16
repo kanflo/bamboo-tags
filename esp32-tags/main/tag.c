@@ -374,6 +374,55 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
     return tag_status;
 }
 
+// Bytes written in addition to the parsed tag data: "FLMNT/", "/<crc16>/END/" and the null terminator
+#define TAG_WRITE_OVERHEAD (strlen(TAG_START_MARKER "/") + strlen("/0000/" TAG_END_MARKER "/") + 1)
+// Bytes to erase when the length of the written data is unknown, covers the start marker
+#define TAG_MIN_ERASE_LENGTH (2 * RC522_NXP_PAGE_SIZE)
+
+/**
+ * @brief Erase the tag data by overwriting it with zeros, the tag will read as unformatted.
+ *        For a valid tag all written data is erased. Otherwise the length of the data is
+ *        unknown and only the start marker is erased, writing past the end of the tag's
+ *        memory would make the tag stop responding.
+ *
+ * @param index Slot index
+ * @return tag_status_t Outcome of erase operation
+ */
+tag_status_t tag_erase(uint32_t index)
+{
+    assert(index < CONFIG_READER_COUNT);
+    tag_t *tag = &tags[index];
+    if (!tag_present(index)) {
+        ESP_LOGE(TAG, "No tag to erase in slot %lu", index);
+        return tag_error;
+    }
+    int16_t remaining_size = tag_valid(index) ? tag->tag_data_length + TAG_WRITE_OVERHEAD : TAG_MIN_ERASE_LENGTH;
+    ESP_LOGI(TAG, "Erasing %d bytes of tag in slot %lu", remaining_size, index);
+    uint8_t zeros[RC522_NXP_PAGE_SIZE] = {0};
+    uint8_t address = RC522_NXP_USER_PAGE_START;
+    tag_status_t tag_status = tag_status_ok;
+    if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        return tag_error;
+    }
+    do {
+        esp_err_t err = rc522_nxp_write(tag->scanner, tag->picc, address, zeros);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Erase result: %d on page %d", err, address);
+            tag_status = tag_error;
+            break;
+        }
+        remaining_size -= RC522_NXP_PAGE_SIZE;
+        address++;
+    } while(remaining_size > 0);
+    if (tag_status == tag_status_ok) {
+        // The cached data is gone from the tag too
+        tag_clear_data(index);
+    }
+    xSemaphoreGive(tag->rc522_mutex);
+    return tag_status;
+}
+
 /**
  * @brief Return if a tag is present (it might be invalid though)
  *

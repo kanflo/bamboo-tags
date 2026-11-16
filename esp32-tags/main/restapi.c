@@ -46,6 +46,7 @@ static esp_err_t ping_handler(httpd_req_t *req);
 static esp_err_t identify_handler(httpd_req_t *req);
 static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
+static esp_err_t erasetag_handler(httpd_req_t *req);
 static esp_err_t version_handler(httpd_req_t *req);
 static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
@@ -78,6 +79,12 @@ static const httpd_uri_t writetag_endpoint = {
     .uri       = "/writetag",
     .method    = HTTP_GET,
     .handler   = writetag_handler,
+};
+
+static const httpd_uri_t erasetag_endpoint = {
+    .uri       = "/erasetag",
+    .method    = HTTP_GET,
+    .handler   = erasetag_handler,
 };
 
 static const httpd_uri_t status_endpoint = {
@@ -181,6 +188,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &identify_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &init_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &writetag_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &erasetag_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &status_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &led_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &version_endpoint) == ESP_OK);
@@ -504,6 +512,44 @@ static esp_err_t writetag_handler(httpd_req_t *req)
 
     ESP_LOGI(TAG, "Write tag API call ended");
     return status;
+}
+
+/* The erase tag handler, erases the tag in a slot so that it reads as unformatted.
+ * Query: slot=1..CONFIG_READER_COUNT. Responds "OK" when erased.
+ */
+static esp_err_t erasetag_handler(httpd_req_t *req)
+{
+    char query[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+    char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+    uint32_t slot_number = 0;
+
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "slot", param, sizeof(param)) != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot parameter");
+        return ESP_OK;
+    }
+    slot_number = atoi(param);
+    ESP_LOGI(TAG, "Erase tag, slot=%" PRIu32, slot_number);
+    if (slot_number < 1 || slot_number > CONFIG_READER_COUNT) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Slot number error");
+        return ESP_OK;
+    }
+    if (!tag_present(slot_number - 1)) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "No tag in slot");
+        return ESP_OK;
+    }
+    if (tag_erase(slot_number - 1) != tag_status_ok) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Error erasing tag");
+        return ESP_FAIL;
+    }
+    httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
+
+    // Same as when an unformatted tag is placed in the slot
+    led_set(slot_number - 1, led_state_unformatted_tag);
+    if (!backend_unformatted_tag_found(slot_number)) {
+        led_set(slot_number - 1, led_state_ams_error);
+    }
+    return ESP_OK;
 }
 
 /* The LED handler */

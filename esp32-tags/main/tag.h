@@ -79,6 +79,7 @@ void tag_clear_data(uint32_t index);
 tag_status_t tag_read(uint32_t index);
 tag_status_t tag_read_internal(uint32_t index);
 tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length);
+tag_status_t tag_erase(uint32_t index);
 uint16_t crc16(char *data, uint16_t length);
 bool tag_present(uint32_t index);
 bool tag_valid(uint32_t index);
