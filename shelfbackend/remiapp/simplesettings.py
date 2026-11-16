@@ -74,7 +74,6 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
             button_mode (ButtonMode): Button mode defines the number and type of buttons at the bottom of the dialog
             kwargs: See Container.__init__()
         """
-        logger.info(f"⚪⚪⚪⚪⚪⚪⚪ SimpleSettings constructor with parent {parent}")
         self._client = client
         self._title: str = title
         self._button_mode: ButtonMode = button_mode
