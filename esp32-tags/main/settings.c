@@ -73,7 +73,7 @@ void settings_set_uint32(settings_item_id_t item_id, uint32_t value)
 /* Get a string value for a setting. The parameter value is expected to be a buffer of size max_len */
 bool settings_get_string(settings_item_id_t item_id, char* value, size_t max_len)
 {
-    ESP_LOGI(TAG, "Settings get string(%"PRIu32")", (uint32_t) item_id);
+    ESP_LOGD(TAG, "Settings get string(%"PRIu32")", (uint32_t) item_id);
     nvs_handle_t nvs_h;
     esp_err_t err = nvs_open(SETTINGS_NAMESPACE, NVS_READONLY, &nvs_h);
     if (err != ESP_OK) {
@@ -84,11 +84,11 @@ bool settings_get_string(settings_item_id_t item_id, char* value, size_t max_len
     err = nvs_get_blob(nvs_h, prefs_tag(item_id), value, &max_len);
     switch (err) {
         case ESP_OK:
-            ESP_LOGI(TAG, "Retrieved value: %s\n", is_secret(item_id) ? "***" : value);
+            ESP_LOGD(TAG, "Retrieved value: %s\n", is_secret(item_id) ? "***" : value);
             result = true;
             break;
         case ESP_ERR_NVS_NOT_FOUND:
-            ESP_LOGI(TAG, "The value is not found\n");
+            ESP_LOGW(TAG, "The value is not found\n");
             break;
         default:
             ESP_LOGE(TAG, "Error reading from NVS\n");

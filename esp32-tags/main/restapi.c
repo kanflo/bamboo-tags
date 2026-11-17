@@ -256,7 +256,7 @@ static esp_err_t status_handler(httpd_req_t *req)
         }
         /* Copy null terminated value string into buffer */
         if (httpd_req_get_hdr_value_str(req, "Host", buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found header => Host: %s", buf);
+            ESP_LOGD(TAG, "Found header => Host: %s", buf);
         }
         free(buf);
     }

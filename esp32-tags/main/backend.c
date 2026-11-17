@@ -380,7 +380,7 @@ bool backend_reboot(void)
  */
 bool backend_heartbeat(void)
 {
-    ESP_LOGI(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
+    ESP_LOGD(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
 
     if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
