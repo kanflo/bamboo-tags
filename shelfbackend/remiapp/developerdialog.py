@@ -29,6 +29,14 @@ BUTTON_ICONS: dict[str, tuple[str, str, str]] = {
     "restart": ("fa-refresh", "#06c", "Restart"),
 }
 
+# Services that only get some of the buttons, the others get all
+SERVICE_VERBS: dict[str, list[str]] = {
+    # Only Restart: there would be no UI left to start it again, and it is always running when seen
+    "remi": ["restart"],
+    # Only Restart, REMI hangs while the backend is stopped
+    "backend": ["restart"],
+}
+
 STATUS_COLORS: dict[str, str] = {"active": "#080", "failed": "#d00", "activating": "#c80", "deactivating": "#c80"}
 
 
@@ -93,8 +101,7 @@ class DeveloperDialog(SimpleSettings):
         container.append(name, key="lbl" + service) # pyright: ignore[reportUnknownMemberType]
         container.append(status, key="status" + service) # pyright: ignore[reportUnknownMemberType]
         for verb in ["start", "stop", "restart"]:
-            if service == "remi" and verb == "stop":
-                # There would be no UI left to start it again
+            if verb not in SERVICE_VERBS.get(service, BUTTON_ICONS):
                 continue
             icon, color, tooltip = BUTTON_ICONS[verb]
             button = remiwidgets.IconButton(0, icon=icon)
