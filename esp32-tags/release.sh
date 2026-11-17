@@ -25,6 +25,6 @@ cp "$src" "$dest"
 
 echo "Copied $src to $dest"
 
-scp "$dest" hellman:data/bambootags/firmware/
+scp "$dest" hellman:data/bambootags/firmware/esp32-tags-${version}.bin
 
 echo "Copied $src to Hellman"
