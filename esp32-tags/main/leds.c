@@ -259,9 +259,10 @@ void led_set(uint32_t slot_index, led_state_t state)
 
 void led_global_set(led_global_state_t state)
 {
-    ESP_LOGI(TAG, "Global LED state change: %d", state);
-
-    led_global_state = state;
+    if (led_global_state != state) {
+        ESP_LOGI(TAG, "Global LED state change: %d", state);
+        led_global_state = state;
+    }
 }
 
 /* Show a progress bar on the red LEDs, lighting the first leds_lit of them. Overrides all
