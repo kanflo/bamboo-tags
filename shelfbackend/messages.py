@@ -81,7 +81,7 @@ class HelloResponse(BackendResponse):
 class SetDebugMode(Message):
     """Message for enabling (log level DEBUG) or disabling (log level INFO) debug mode. Sent to the backend,
     which forwards it to all clients requesting push updates and to clients connecting later in HelloResponse.
-    The backend also makes the tag reader send its debug log lines (or only warnings and errors).
+    The backend also makes the tag reader send its debug log lines (or only info lines and more severe).
     Responded to with a BackendResponse."""
     def __init__(self, enabled: bool):
         super().__init__()

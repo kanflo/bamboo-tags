@@ -8,7 +8,7 @@
 #define UDPLOG_PORT  (5555)
 
 // Lines below this level are only written to the UART, see udplog_set_level()
-#define UDPLOG_DEFAULT_LEVEL  (ESP_LOG_WARN)
+#define UDPLOG_DEFAULT_LEVEL  (ESP_LOG_INFO)
 
 void udplog_init(void);
 void udplog_set_target(const char *host, uint16_t port);

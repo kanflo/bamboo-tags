@@ -10,7 +10,7 @@
  * that is made from an interrupt or by udplog itself (eg. lwIP logging during a send) is only
  * written to the UART. Data is sent as written, the listener splits it into lines.
  *
- * Only lines at UDPLOG_DEFAULT_LEVEL (warnings) or more severe are sent, udplog_set_level() changes
+ * Only lines at UDPLOG_DEFAULT_LEVEL (info) or more severe are sent, udplog_set_level() changes
  * that, eg. to ESP_LOG_DEBUG for verbose logging. The level of a line is read from its ESP-IDF
  * prefix ("W (1234) tag: ..."), lines without one count as info.
  *

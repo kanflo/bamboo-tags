@@ -1,6 +1,7 @@
 """This file defines the client module for the filament shelf backend."""
 
 import socket
+import threading
 import time
 import pickle
 import logging
@@ -33,6 +34,11 @@ class ShelfClient:
         self._request_push: bool = False
         self._timeout = 2.0
         self._snitch: ShelfSnitch = ShelfSnitch()
+        # Held while a message is sent and its response received. The client may be used from
+        # several threads (eg. REMI dialogs and their worker threads), without it one thread
+        # could receive the response meant for another. Reentrant: _exchange() may reconnect,
+        # which exchanges a Hello.
+        self._lock: threading.RLock = threading.RLock()
 
     @property
     def client_name(self) -> str:
@@ -69,6 +75,10 @@ class ShelfClient:
 
     def _exchange(self, message: messages.Message, timeout: float = 1.0, wait_for_response: bool = True) -> messages.Message|None:
         """Exchange a message with the backend and return the response."""
+        with self._lock:
+            return self._exchange_locked(message, timeout, wait_for_response)
+
+    def _exchange_locked(self, message: messages.Message, timeout: float, wait_for_response: bool) -> messages.Message|None:
         assert self._socket is not None
         #if self._socket is None:
         #    logger.warning("Not connected to server")

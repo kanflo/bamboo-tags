@@ -375,13 +375,13 @@ class FilamentBackend:
         return in_sync
 
     def set_reader_log_level(self):
-        """Make the tag reader send debug log lines in debug mode, otherwise only warnings and
-        errors. Done in a thread to not hold up the main loop if the tag reader is slow."""
+        """Make the tag reader send debug log lines in debug mode, otherwise info lines and more
+        severe. Done in a thread to not hold up the main loop if the tag reader is slow."""
         reader: ReaderAPI|None = self.reader
         if reader is None:
             logger.warning("No tag reader address, cannot set its log level")
             return
-        level: str = "debug" if self.debug_mode else "warn"
+        level: str = "debug" if self.debug_mode else "info"
         def set_level():
             if reader.set_log_level(level):
                 logger.info(f"Tag reader log level set to {level}")
@@ -549,7 +549,7 @@ class FilamentBackend:
         elif isinstance(msg, messages.TagReaderRebooted):
             logger.info("Tag reader rebooted")
             self.send_message(sock, messages.BackendResponse())
-            # The tag reader starts with only sending warnings and errors
+            # The tag reader starts with sending info lines and more severe
             if self.debug_mode:
                 self.set_reader_log_level()
         elif isinstance(msg, messages.SyncShelfTags):
