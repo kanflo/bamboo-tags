@@ -1,6 +1,7 @@
 """The Developer Tools dialog, shown from the Settings dialog when developer_mode is set in the config file"""
 
 import logging
+import os
 import subprocess
 import threading
 import time
@@ -17,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 # The services, as in SERVICES in the Makefile. The units are bambootags-<service>.service.
 SERVICES: list[str] = ["backend", "rest", "printer", "remi", "shelflog", "snitch"]
+# The git checkout REMI runs from, shelfbackend/ is in it
+GIT_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# How long to wait for git pull
+GIT_PULL_TIMEOUT = 120
 # How often the service status is refreshed while the dialog is shown, in seconds
 STATUS_INTERVAL = 2.0
 # How long to wait for systemctl
@@ -83,9 +88,92 @@ class DeveloperDialog(SimpleSettings):
         for service in SERVICES:
             self._add_service_row(service)
         self._update_buttons()
+        self._add_git_section()
         self._status_thread_running: bool = True
         t = threading.Thread(target=self._status_thread, daemon=True)
         t.start()
+
+    def _add_git_section(self):
+        """Add the current commit of the checkout REMI runs from, a git pull button and its output"""
+        self.add_dotted_line()
+        self.add_header("Code")
+        name = Label("Version")
+        name.css_margin = "0px 5px"
+        name.style["min-width"] = "22%"
+        self._git_label = Label(self._git_version())
+        self._git_label.style.update({"flex": "1 1 auto", "min-width": "0px"}) # pyright: ignore[reportUnknownMemberType]
+        self._pull_button = remiwidgets.IconButton(0, icon="fa-download")
+        self._pull_button.style.update({"color": "#06c", "padding": "4px 8px", "font-size": "18px"}) # pyright: ignore[reportUnknownMemberType]
+        self._pull_button.attributes["title"] = "git pull" # pyright: ignore[reportUnknownMemberType]
+        self._pull_button.onclick.do(self._on_pull_button) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+        container = HBox()
+        container.style.update({"justify-content": "space-between", "align-items": "center", "padding": "3px"}) # pyright: ignore[reportUnknownMemberType]
+        container.append(name, key="lblgit") # pyright: ignore[reportUnknownMemberType]
+        container.append(self._git_label, key="git") # pyright: ignore[reportUnknownMemberType]
+        container.append(self._pull_button, key="pull") # pyright: ignore[reportUnknownMemberType]
+        self._central_container.append(container, key="gitrow") # pyright: ignore[reportUnknownMemberType]
+        # The output of git pull
+        self._git_output = Label("")
+        self._git_output.style.update({"white-space": "pre-wrap", "font-family": "monospace", "font-size": "11px", # pyright: ignore[reportUnknownMemberType]
+                                       "max-height": "150px", "overflow": "auto", "margin": "3px 5px", "text-align": "left"})
+        self._central_container.append(self._git_output, key="gitoutput") # pyright: ignore[reportUnknownMemberType]
+
+    def _run_git(self, *args: str, timeout: float = 10) -> subprocess.CompletedProcess[str]:
+        """Run git in GIT_DIR, never asking for credentials (it would wait for ever)"""
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
+        return subprocess.run(["git", "-C", GIT_DIR, *args], capture_output=True, text=True, timeout=timeout, env=env)
+
+    def _git_version(self) -> str:
+        """The branch, commit and commit date of the checkout, eg. "master 54bf674 2026-11-17 14:32",
+        with "(modified)" if there are uncommitted changes"""
+        try:
+            branch = self._run_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+            commit = self._run_git("log", "-1", "--format=%h %cd", "--date=format:%Y-%m-%d %H:%M").stdout.strip()
+            modified = self._run_git("status", "--porcelain", "--untracked-files=no").stdout.strip() != ""
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.error(f"Cannot get the git version: {e}")
+            return "unknown"
+        if not commit:
+            return "unknown"
+        return f"{branch} {commit}{' (modified)' if modified else ''}"
+
+    def _on_pull_button(self, emitter: remiwidgets.IconButton):
+        del emitter
+        if self._busy:
+            return
+        self._busy = True
+        self._update_buttons()
+        self._pull_button.set_enabled(False) # pyright: ignore[reportUnknownMemberType]
+        self._git_output.set_text("") # pyright: ignore[reportUnknownMemberType]
+        self.start_spinner("Pulling.")
+        t = threading.Thread(target=self._pull_thread, daemon=True)
+        t.start()
+
+    def _pull_thread(self):
+        before = self._git_version()
+        logger.info(f"Running git pull in {GIT_DIR}")
+        try:
+            # --ff-only: never create a merge commit, fail instead if the branches have diverged
+            result = self._run_git("pull", "--ff-only", timeout=GIT_PULL_TIMEOUT)
+            output = (result.stdout + result.stderr).strip()
+            self._git_output.set_text(output) # pyright: ignore[reportUnknownMemberType]
+            if result.returncode == 0:
+                logger.info(f"git pull succeeded: {output}")
+                after = self._git_version()
+                if after != before:
+                    self.stop_spinner("Pulled, restart the services to run the new code.")
+                else:
+                    self.stop_spinner("Already up to date.")
+            else:
+                logger.error(f"git pull failed: {output}")
+                self.stop_spinner("git pull failed.")
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.error(f"git pull failed: {e}")
+            self.stop_spinner(f"git pull failed: {e}")
+        self._git_label.set_text(self._git_version()) # pyright: ignore[reportUnknownMemberType]
+        self._pull_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
+        self._busy = False
+        self._update_buttons()
 
     def _add_service_row(self, service: str):
         """Add a row with the service name, its status and Start, Stop and Restart buttons"""
