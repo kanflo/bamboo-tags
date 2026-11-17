@@ -141,11 +141,16 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
         logger.info("Shelf thread stopped")
 
-    def list_firmware(self) -> list[str]:
-        """List the firmware files in the firmware directory served by the OTA server (cfg.firmware_dir). This is used to populate the dropdown for selecting firmware for OTA."""
+    def list_firmware(self) -> tuple[list[str], str|None]:
+        """List the firmware files in the firmware directory served by the OTA server (cfg.firmware_dir). This is used to populate the dropdown for selecting firmware for OTA.
+        Returns the files, newest first, and an error message if the directory is missing or has no firmware files."""
+        firmware_dir: str = os.path.abspath(cfg.firmware_dir)
+        if not os.path.isdir(firmware_dir):
+            logger.error(f"Firmware directory {firmware_dir} not found")
+            return [], f"Firmware directory {firmware_dir} not found."
         try:
             firmware_files: list[str] = []
-            for fw in os.listdir(cfg.firmware_dir):
+            for fw in os.listdir(firmware_dir):
                 # Only include files that match the pattern "esp32-tags-YYYYMMDD-HHMMSS-<githash>.bin"
                 r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}(?:-dirty)?\.bin$", fw)
                 #r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}\.bin", fw)
@@ -153,10 +158,13 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                     logger.info(f"Found firmware file: {fw}")
                     firmware_files.append(fw)
             firmware_files.sort(reverse=True)  # Sort with newest first
-            return firmware_files
         except Exception as e:
-            logger.error(f"Error listing firmware files in {cfg.firmware_dir}: {e}")
-            return []
+            logger.error(f"Error listing firmware files in {firmware_dir}: {e}")
+            return [], f"Cannot read firmware directory {firmware_dir}: {e}"
+        if len(firmware_files) == 0:
+            logger.error(f"No firmware files in {firmware_dir}")
+            return [], f"No firmware files (esp32-tags-*.bin) in {firmware_dir}."
+        return firmware_files, None
 
     def get_shelf_info(self, address: str) -> dict[str, str|None]:
         """Get the shelf info from the shelf address. This includes the shelf name and firmware version. If the shelf cannot be reached, returns "Unknown" for both."""
@@ -282,7 +290,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         """Handle the shelf OTA action."""
         assert self.shelf_address is not None  # We will never get here unless this is true
         self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="shelf_ota", title="Shelf Firmware Upgrade", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
-        firmware_list: list[str] =self.list_firmware()
+        firmware_list, firmware_error = self.list_firmware()
         # Strip esp32-tags- and .bin from the firmware names for display in the dropdown
         firmware_list = [fw.replace("esp32-tags-", "").replace(".bin", "") for fw in firmware_list]
         selected_index: int|None = None
@@ -297,6 +305,11 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
         self.second_settings_dialog.add_dropdown_setting("Firmware Version", "firmware_list", firmware_list, 0 if selected_index is None else selected_index)
         self.second_settings_dialog.add_progress_bar("", "progress", 0, 100)
+        if firmware_error is not None:
+            # Nothing to upgrade to, only Cancel is usable
+            self.second_settings_dialog.stop_spinner(firmware_error)
+            if self.second_settings_dialog._right_button is not None: # pyright: ignore[reportPrivateUsage]
+                self.second_settings_dialog._right_button.set_enabled(False) # pyright: ignore[reportPrivateUsage, reportUnknownMemberType]
         self.second_settings_dialog.show(self.app)
 
     def settings_closed(self, dialog: SimpleSettings, dialog_key: str, was_cancelled: bool):

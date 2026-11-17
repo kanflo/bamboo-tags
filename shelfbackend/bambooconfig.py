@@ -39,7 +39,7 @@ class BambooConfig:
     remi_address: str = "0.0.0.0"
     remi_port: int = 8080
     last_tag_file: str = "data/last_tag.yaml"
-    # Shows the Developer section in the Settings dialog, where the developer tools in the UI,
+    # Shows the Developer section in the Settings dialog (on when no config file is loaded), where the developer tools in the UI,
     # eg. a button that erases a tag, are turned on and off
     developer_mode: bool = False
 
@@ -78,9 +78,13 @@ _OPTIONS: dict[tuple[str, str], str] = {
 
 
 def load(path: str | None) -> BambooConfig:
-    """Load the config file into `cfg`. With no path, the defaults are kept.
+    """Load the config file into `cfg`. With no path, the defaults are kept, except that developer
+    mode is on: running without a config file is a development setup, the services installed by
+    'make install' always get one.
     Raises FileNotFoundError or ValueError on a missing file or bad values."""
     if path is None:
+        cfg.developer_mode = True
+        logger.info("No config file, using the defaults with developer mode on")
         return cfg
     parser = configparser.ConfigParser()
     if not parser.read(path):
