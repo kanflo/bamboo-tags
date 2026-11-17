@@ -477,7 +477,11 @@ static esp_err_t writetag_handler(httpd_req_t *req)
                 }
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot/tag parameters");
+                break;
             }
+        } else {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+            break;
         }
         request_ok = true;
     } while(0);
@@ -664,7 +668,11 @@ static esp_err_t led_handler(httpd_req_t *req)
                 }
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+                break;
             }
+        } else {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+            break;
         }
         request_ok = true;
     } while(0);
@@ -728,7 +736,7 @@ static esp_err_t rename_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "name", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(name, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGI(TAG, "name=%s", name);
-                    if (true) {
+                    if (strlen(name) > 0) {
                         // @todo: Handler illegal names better, and enforce some kind of length limit
                     } else {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal name parameter");
@@ -740,7 +748,11 @@ static esp_err_t rename_handler(httpd_req_t *req)
                 }
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+                break;
             }
+        } else {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+            break;
         }
         request_ok = true;
     } while(0);
@@ -835,6 +847,9 @@ static esp_err_t ota_handler(httpd_req_t *req)
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
                 break;
             }
+        } else {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
+            break;
         }
         request_ok = true;
     } while(0);
