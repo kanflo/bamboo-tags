@@ -60,18 +60,22 @@ class Tag:
             self._color_code = parts[6]
             self._print_temperature = "250" if parts[7] == "" else parts[7]
             self._bed_temperature = "50" if parts[8] == "" else parts[8]
-            # TODO: Handle this elsewhere
-            filaments: dict[str, str] = self.read_filaments()
-            if self._type_code not in filaments:
-                self._filament_description = self._type_code
-                return
-            filament = filaments[self._type_code]
-            # If the filament is labeled as "Generic Something" but the user has entered the maker
-            # of the filament into the tag, display the maker name.
-            if "Generic" in filament and len(self._maker) > 0:
-                self._filament_description = f"{self._maker} {filament.replace('Generic ', '')}"
-            else:
-                self._filament_description = filament
+            self._update_filament_description()
+
+    def _update_filament_description(self):
+        """Set the filament description from the maker and type code"""
+        # TODO: Handle this elsewhere
+        filaments: dict[str, str] = self.read_filaments()
+        if self._type_code not in filaments:
+            self._filament_description = self._type_code
+            return
+        filament = filaments[self._type_code]
+        # If the filament is labeled as "Generic Something" but the user has entered the maker
+        # of the filament into the tag, display the maker name.
+        if "Generic" in filament and len(self._maker) > 0:
+            self._filament_description = f"{self._maker} {filament.replace('Generic ', '')}"
+        else:
+            self._filament_description = filament
 
     def _update(self):
         """Update filament data, See esp32-tags/main/tag.h for a description of the format
@@ -79,6 +83,8 @@ class Tag:
         # v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50
         tag_data: str = f"{self._version}/{self._owner}/{self._owner_serial}/{self._maker}/{self._type_code}/{self._color_name}/{self._color_code}/{self._print_temperature}/{self._bed_temperature}"
         self._data = tag_data
+        # The maker or type code may have changed
+        self._update_filament_description()
 
     @property
     def is_valid(self) -> bool:
