@@ -257,6 +257,12 @@ class BambooTags(App, SimpleSettingsParent):
             .IconButton:hover {
             background-color: white;
             }
+
+            /* Greyed out when disabled, overrides the color set on the button */
+            .IconButton:disabled {
+            color: #ccc !important;
+            cursor: default;
+            }
             </style>
             """
         self.page.children["head"].add_child("mycss", my_css_head) # pyright: ignore[reportUnknownMemberType]
