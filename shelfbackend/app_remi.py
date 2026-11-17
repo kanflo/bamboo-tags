@@ -39,6 +39,9 @@ def spinning_cursor():
             yield cursor
 
 
+# Seconds between attempts to reconnect to the backend
+RECONNECT_INTERVAL = 2.0
+
 # Width of the printer name label in pixels
 PRINTER_NAME_WIDTH = 340
 
@@ -61,9 +64,12 @@ class BambooTags(App, SimpleSettingsParent):
         self.current_shelf_state: FilamentShelf | None = None
 
         # This is the client used to interact with the backend
-        self.client = ShelfClient(client_name="REMI")
+        # REMI must not hang while the backend is down, idle() reconnects and shows the outage
+        self.client = ShelfClient(client_name="REMI", blocking_reconnect=False)
         # This is the client used for receiving push messages from the backend
-        self.push_client = ShelfClient(client_name="REMI Push")
+        self.push_client = ShelfClient(client_name="REMI Push", blocking_reconnect=False)
+        self.backend_banner: Label|None = None
+        self.last_reconnect_attempt: float = 0
 
         self.settings_dialog: SettingsDialog|None = None
         self.developer_mode: bool = cfg.developer_mode
@@ -258,6 +264,16 @@ class BambooTags(App, SimpleSettingsParent):
             background-color: white;
             }
 
+            /* REMI shows this overlay while the page has lost its connection to the REMI server */
+            #loading::after {
+            content: "Lost connection to REMI, reconnecting…";
+            display: block;
+            color: white;
+            font-size: 20px;
+            font-family: sans-serif;
+            text-align: center;
+            }
+
             /* Greyed out when disabled, overrides the color set on the button */
             .IconButton:disabled {
             color: #ccc !important;
@@ -401,15 +417,54 @@ class BambooTags(App, SimpleSettingsParent):
         bottom_box.variable_name = "bottom_box"
         main_box.append(bottom_box, "bottom_box") # pyright: ignore[reportUnknownMemberType]
 
+        # Shown by idle() while the backend cannot be reached
+        self.backend_banner = Label("⚠ Lost connection to the backend, reconnecting…")
+        self.backend_banner.style.update({"display": "none", "position": "fixed", "top": "0px", "left": "0px", "right": "0px", # pyright: ignore[reportUnknownMemberType]
+                                          "z-index": "5", "padding": "8px", "background-color": "#d00", "color": "white",
+                                          "font-weight": "bold", "text-align": "center"})
+        main_box.append(self.backend_banner, "backend_banner") # pyright: ignore[reportUnknownMemberType]
+        self.set_backend_connected(self.push_client.is_connected())
+
         self.main_box = main_box
         self.has_ui = True
         self.update()
         return self.main_box
 
 
+    def set_backend_connected(self, connected: bool):
+        """Show or hide the banner saying that the backend cannot be reached"""
+        if self.backend_banner is not None:
+            self.backend_banner.style["display"] = "none" if connected else "block"
+
+    def reconnect_backend(self):
+        """Called from idle() while the push client is disconnected. Tries to reconnect both
+        clients every RECONNECT_INTERVAL seconds, without blocking the UI for long."""
+        if time.time() - self.last_reconnect_attempt < RECONNECT_INTERVAL:
+            return
+        self.last_reconnect_attempt = time.time()
+        if not self.push_client.connect(timeout=0.05, request_push=True, log_errors=False):
+            return
+        logger.info("Reconnected to backend")
+        # Its connection is stale too, if not already found out
+        self.client.disconnect()
+        if not self.client.connect(timeout=2, log_errors=False):
+            logger.error("Push client reconnected but not the client, retrying")
+            self.push_client.disconnect()
+            return
+        self.set_backend_connected(True)
+        self.update()
+
     def idle(self):
         """A function that is called by the REMI framework when the app is idle."""
+        if not self.push_client.is_connected():
+            self.set_backend_connected(False)
+            self.reconnect_backend()
+            return
         message: messages.Message|None = self.push_client.recv_message()
+        if not self.push_client.is_connected():
+            # Lost the connection in recv_message()
+            self.set_backend_connected(False)
+            return
         if message:
             logger.debug(f"🟠 REMI Push Received {message}")
             if isinstance(message, messages.PrinterSettingsValidated):

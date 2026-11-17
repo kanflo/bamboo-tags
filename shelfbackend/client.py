@@ -24,9 +24,17 @@ def set_debug_mode(enabled: bool):
 
 class ShelfClient:
     """A class for communicating with the filament shelf backend server."""
-    def __init__(self, client_name: str, backend_host: str|None = None, backend_port: int|None = None):
+    def __init__(self, client_name: str, backend_host: str|None = None, backend_port: int|None = None, blocking_reconnect: bool = True):
+        """
+        Args:
+            blocking_reconnect: If the connection is lost, wait in recv_message() until reconnected.
+                If False, recv_message() returns None and the next message exchange tries to
+                reconnect once, is_connected() tells if the connection was lost. For apps that
+                must not hang while the backend is down, eg. REMI.
+        """
         # None means use the config file values, looked up at connect time as the
         # client may be created before the config file has been loaded
+        self._blocking_reconnect: bool = blocking_reconnect
         self._client_name: str = client_name
         self._backend_host: str|None = backend_host
         self._backend_port: int|None = backend_port
@@ -65,9 +73,13 @@ class ShelfClient:
             return response_obj
         except TimeoutError:
             return None
-        except EOFError:
-            logger.error("Client was disconnected from backend, reconnecting")
+        except (EOFError, OSError, pickle.UnpicklingError) as e:
+            # EOFError: the backend closed the connection, recv() returned no data
+            logger.error(f"Client {self.client_name} was disconnected from backend ({type(e).__name__})")
             self.disconnect()
+            if not self._blocking_reconnect:
+                return None
+            logger.error("Reconnecting")
             while not self.connect(self._timeout, self._request_push, False):
                 time.sleep(1)
             logger.error("Client reconnected to backend")
@@ -79,6 +91,10 @@ class ShelfClient:
             return self._exchange_locked(message, timeout, wait_for_response)
 
     def _exchange_locked(self, message: messages.Message, timeout: float, wait_for_response: bool) -> messages.Message|None:
+        if self._socket is None:
+            # Lost the connection without blocking reconnect, try once
+            if not self.connect(self._timeout, self._request_push, False):
+                return None
         assert self._socket is not None
         #if self._socket is None:
         #    logger.warning("Not connected to server")
@@ -96,7 +112,11 @@ class ShelfClient:
                         logger.info(f"Retrying message exchange attempt #{attempt}")
                     return self.recv_message()
                 return None
-            except BrokenPipeError as e:
+            except (BrokenPipeError, ConnectionError) as e:
+                if not self._blocking_reconnect:
+                    logger.error(f"Lost connection to backend during message exchange: {e}")
+                    self.disconnect()
+                    return None
                 logger.error(f"Broken pipe error during message exchange: {e}", exc_info=e)
                 time.sleep(2)
                 self.connect()
