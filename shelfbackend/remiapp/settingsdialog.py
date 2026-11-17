@@ -16,6 +16,7 @@ from client import ShelfClient
 from settings import BackendSettings, SettingType
 import messages
 import readerapi
+from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
 
@@ -136,10 +137,10 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         logger.info("Shelf thread stopped")
 
     def list_firmware(self) -> list[str]:
-        """List the firmware files in the firmware directory. This is used to populate the dropdown for selecting firmware for OTA."""
+        """List the firmware files in the firmware directory served by the OTA server (cfg.firmware_dir). This is used to populate the dropdown for selecting firmware for OTA."""
         try:
             firmware_files: list[str] = []
-            for fw in os.listdir("firmware"):
+            for fw in os.listdir(cfg.firmware_dir):
                 # Only include files that match the pattern "esp32-tags-YYYYMMDD-HHMMSS-<githash>.bin"
                 r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}(?:-dirty)?\.bin$", fw)
                 #r = re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}\.bin", fw)
@@ -149,7 +150,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             firmware_files.sort(reverse=True)  # Sort with newest first
             return firmware_files
         except Exception as e:
-            logger.error(f"Error listing firmware files: {e}")
+            logger.error(f"Error listing firmware files in {cfg.firmware_dir}: {e}")
             return []
 
     def get_shelf_info(self, address: str) -> dict[str, str|None]:
