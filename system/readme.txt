@@ -42,6 +42,12 @@ says so and skips it. Nothing is started or enabled:
 
 make install
 
+make install also installs a polkit rule (system/polkit/50-bambootags.rules) to
+/etc/polkit-1/rules.d/ that lets the user running the services start, stop and restart
+the bambootags units with systemctl, without sudo. It is used by Developer Tools in the
+REMI Settings dialog (shown with developer_mode = yes in [remi] in the config). It needs
+polkit 0.106 or later (Raspberry Pi OS / Debian bookworm or later).
+
 Configure by editing /etc/bambootags/bambootags.conf, then start all services and
 enable them on boot:
 

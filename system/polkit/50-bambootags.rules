@@ -1,0 +1,16 @@
+// Lets the user running the Bamboo Tags services start, stop and restart them with systemctl,
+// without sudo. Used by the Developer Tools dialog in REMI. Only the bambootags units and only
+// these three verbs are allowed.
+//
+// Installed to /etc/polkit-1/rules.d/ by 'make install', @USER@ is filled in. Needs polkit 0.106
+// or later (JavaScript rules) and systemd 226 or later (the unit and verb details).
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "@USER@") {
+        var unit = action.lookup("unit");
+        var verb = action.lookup("verb");
+        if (unit && /^bambootags(-[a-z0-9]+)?\.(service|target)$/.test(unit) &&
+            (verb == "start" || verb == "stop" || verb == "restart")) {
+            return polkit.Result.YES;
+        }
+    }
+});

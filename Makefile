@@ -7,6 +7,8 @@ UNIT_DIR := /etc/systemd/system
 APP_DIR := $(CURDIR)/shelfbackend
 CONFIG_DIR := /etc/bambootags
 CONFIG := $(CONFIG_DIR)/bambootags.conf
+# Lets the service user start/stop/restart the services, used by Developer Tools in REMI
+POLKIT_RULE := /etc/polkit-1/rules.d/50-bambootags.rules
 PYTHON ?= python3
 # uv, used to install Python 3.11 when the system has none (see 'make python311')
 UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
@@ -43,7 +45,7 @@ venv: ## Create the Python venvs in shelfbackend/ (run as yourself, not root)
 	cd $(APP_DIR) && $(PYTHON) -m venv venv && venv/bin/pip install -r requirements.txt
 	cd $(APP_DIR) && $(PYTHON311) -m venv venv311 && venv311/bin/pip install -r requirements.txt
 
-install: ## Install units and copy the sample config to /etc (never overwritten), does not start anything
+install: ## Install units, the polkit rule and copy the sample config to /etc (never overwritten), does not start anything
 	@test -x $(APP_DIR)/venv/bin/python -a -x $(APP_DIR)/venv311/bin/python || \
 		{ echo "Python venvs missing, run 'make venv' first"; exit 1; }
 	for f in $(UNITS); do \
@@ -51,6 +53,8 @@ install: ## Install units and copy the sample config to /etc (never overwritten)
 			| $(SUDO) tee $(UNIT_DIR)/$$f > /dev/null; \
 	done
 	$(SUDO) systemctl daemon-reload
+	$(SUDO) mkdir -p $(dir $(POLKIT_RULE))
+	sed -e 's|@USER@|$(RUN_USER)|g' system/polkit/50-bambootags.rules | $(SUDO) tee $(POLKIT_RULE) > /dev/null
 	$(SUDO) install -d -m 755 $(CONFIG_DIR)
 	@if [ -e $(CONFIG) ]; then \
 		echo; \
@@ -83,7 +87,7 @@ status: ## Show status of all services
 
 uninstall: ## Stop, disable and remove the units (keeps the config in /etc/bambootags)
 	-$(SUDO) systemctl disable --now bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))
-	$(SUDO) rm -f $(addprefix $(UNIT_DIR)/,$(UNITS))
+	$(SUDO) rm -f $(addprefix $(UNIT_DIR)/,$(UNITS)) $(POLKIT_RULE)
 	$(SUDO) systemctl daemon-reload
 
 cli: ## Run the interactive CLI against the running backend (extra arguments: CLI_ARGS=--full-log)

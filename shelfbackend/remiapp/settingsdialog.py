@@ -11,6 +11,7 @@ import remi
 
 from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsParent
 from remiapp.clouddialog import CloudLoginDialog
+from remiapp.developerdialog import DeveloperDialog
 
 from client import ShelfClient
 from settings import BackendSettings, SettingType
@@ -259,9 +260,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
 
     def handle_developer(self):
         """Handle the Developer Tools action. Present a dialog with developer tools."""
-        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="developer", title="Developer Tools", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
-        self.second_settings_dialog.add_checkbox_setting("Developer mode", "developer_mode", self.app.developer_mode) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownArgumentType]
-        self.second_settings_dialog.add_text("Shows developer tools, eg. a button that erases a tag.")
+        self.second_settings_dialog = DeveloperDialog(self.client, parent=self, developer_mode=self.app.developer_mode, width="600px") # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownArgumentType]
         self.second_settings_dialog.show(self.app)
 
     def handle_cloud_login(self):
