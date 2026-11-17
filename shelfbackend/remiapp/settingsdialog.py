@@ -13,7 +13,7 @@ from remiapp.simplesettings import SimpleSettings, ButtonMode, SimpleSettingsPar
 from remiapp.clouddialog import CloudLoginDialog
 from remiapp.developerdialog import DeveloperDialog
 
-from client import ShelfClient
+from client import ShelfClient, set_debug_mode
 from settings import BackendSettings, SettingType
 import messages
 import readerapi
@@ -369,6 +369,15 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 logger.error("Failed to save the developer mode setting in backend")
                 return False
             self.app.set_developer_mode(developer_mode) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+            assert isinstance(self.second_settings_dialog, DeveloperDialog)
+            verbose_logging: bool = bool(self.second_settings_dialog.get_input_value("verbose_logging"))
+            if verbose_logging != self.second_settings_dialog.verbose_logging:
+                # The backend sets the log level of all services and the shelf
+                set_debug_mode(verbose_logging)
+                if not isinstance(self.client.exchange_message(messages.SetDebugMode(verbose_logging)), messages.BackendResponse):
+                    logger.error("Failed to set debug mode in backend")
+                    self.second_settings_dialog.stop_spinner("Failed to set verbose logging.")
+                    return False
             self.set_input_value("developer", self.developer_status())
             return True
         else:

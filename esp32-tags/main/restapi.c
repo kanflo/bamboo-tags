@@ -28,6 +28,7 @@ static const char *TAG = "api";
 #include "shelfota.h"
 #include "delay.h"
 #include "config.h"
+#include "udplog.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
@@ -53,6 +54,7 @@ static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
 static esp_err_t restart_handler(httpd_req_t *req);
 static esp_err_t ota_handler(httpd_req_t *req);
+static esp_err_t loglevel_handler(httpd_req_t *req);
 
 // These are the available REST endpoints, and their handlers
 static const httpd_uri_t ping_endpoint = {
@@ -121,6 +123,12 @@ static const httpd_uri_t ota_endpoint = {
     .uri       = "/ota",
     .method    = HTTP_GET,
     .handler   = ota_handler,
+};
+
+static const httpd_uri_t loglevel_endpoint = {
+    .uri       = "/loglevel",
+    .method    = HTTP_GET,
+    .handler   = loglevel_handler,
 };
 
 // todo: implement stats endpoint that returns e.g. name, uptime, heap size, etc.
@@ -195,6 +203,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &rename_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &restart_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &ota_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &loglevel_endpoint) == ESP_OK);
 #if CONFIG_EXAMPLE_BASIC_AUTH
         httpd_register_basic_auth(g_server);
 #endif
@@ -549,6 +558,35 @@ static esp_err_t erasetag_handler(httpd_req_t *req)
     if (!backend_unformatted_tag_found(slot_number)) {
         led_set(slot_number - 1, led_state_ams_error);
     }
+    return ESP_OK;
+}
+
+// Log level names used by /loglevel, indexed by esp_log_level_t
+static const char *log_level_names[] = {"none", "error", "warn", "info", "debug", "verbose"};
+
+/* The log level handler: /loglevel?level=error|warn|info|debug sets the least severe level sent
+ * to the shelf log listener (see udplog.c), without level it is unchanged. Responds with the level. */
+static esp_err_t loglevel_handler(httpd_req_t *req)
+{
+    char query[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+    char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "level", param, sizeof(param)) == ESP_OK) {
+        int level = -1;
+        for (int i = ESP_LOG_ERROR; i <= ESP_LOG_DEBUG; i++) {
+            if (strcmp(param, log_level_names[i]) == 0) {
+                level = i;
+                break;
+            }
+        }
+        if (level < 0) {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Level must be error, warn, info or debug");
+            return ESP_OK;
+        }
+        udplog_set_level((esp_log_level_t) level);
+    }
+    httpd_resp_send(req, log_level_names[udplog_get_level()], HTTPD_RESP_USE_STRLEN);
     return ESP_OK;
 }
 

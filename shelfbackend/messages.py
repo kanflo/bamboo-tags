@@ -81,6 +81,7 @@ class HelloResponse(BackendResponse):
 class SetDebugMode(Message):
     """Message for enabling (log level DEBUG) or disabling (log level INFO) debug mode. Sent to the backend,
     which forwards it to all clients requesting push updates and to clients connecting later in HelloResponse.
+    The backend also makes the tag reader send its debug log lines (or only warnings and errors).
     Responded to with a BackendResponse."""
     def __init__(self, enabled: bool):
         super().__init__()
@@ -197,6 +198,12 @@ class PausePrint(Message):
 
     def __repr__(self) -> str:
         return super().__repr__() + f"(reason={self.reason})"
+
+class TagReaderRebooted(Message):
+    """Message indicating that the tag reader has rebooted, sent by the REST app.
+    Responded to with a BackendResponse."""
+    def __init__(self):
+        super().__init__()
 
 class SyncShelfTags(Message):
     """Message asking the backend to query the tag reader for the tags in the shelf and update its state.

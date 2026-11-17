@@ -10,6 +10,10 @@
  * that is made from an interrupt or by udplog itself (eg. lwIP logging during a send) is only
  * written to the UART. Data is sent as written, the listener splits it into lines.
  *
+ * Only lines at UDPLOG_DEFAULT_LEVEL (warnings) or more severe are sent, udplog_set_level() changes
+ * that, eg. to ESP_LOG_DEBUG for verbose logging. The level of a line is read from its ESP-IDF
+ * prefix ("W (1234) tag: ..."), lines without one count as info.
+ *
  * Not captured: the ROM and bootloader log, and ESP_EARLY_LOGx output written before app_main.
  */
 #include <stdio.h>
@@ -44,6 +48,9 @@ static size_t s_start;      // Index of the oldest byte in s_buffer
 static size_t s_length;     // Number of bytes in s_buffer
 static size_t s_dropped;    // Bytes dropped because s_buffer was full
 
+// Lines less severe than this are not sent (or buffered)
+static volatile esp_log_level_t s_level = UDPLOG_DEFAULT_LEVEL;
+
 static int s_socket = -1;
 static struct sockaddr_in s_target;
 
@@ -67,6 +74,32 @@ static void send_data(const char *data, size_t length)
     (void) sendto(s_socket, data, length, MSG_DONTWAIT, (struct sockaddr*) &s_target, sizeof(s_target));
 }
 
+/**
+ * @brief The level of a formatted log line, from its ESP-IDF prefix "W (1234) ...", which may
+ *        come after a color code ("\033[0;33mW (1234) ...")
+ */
+static esp_log_level_t line_level(const char *line)
+{
+    if (line[0] == '\033') {
+        const char *end = strchr(line, 'm');
+        if (end == NULL) {
+            return ESP_LOG_INFO;
+        }
+        line = end + 1;
+    }
+    if (line[0] == 0 || line[1] != ' ' || line[2] != '(') {
+        return ESP_LOG_INFO;
+    }
+    switch (line[0]) {
+        case 'E': return ESP_LOG_ERROR;
+        case 'W': return ESP_LOG_WARN;
+        case 'I': return ESP_LOG_INFO;
+        case 'D': return ESP_LOG_DEBUG;
+        case 'V': return ESP_LOG_VERBOSE;
+        default:  return ESP_LOG_INFO;
+    }
+}
+
 static int udplog_vprintf(const char *fmt, va_list args)
 {
     char line[UDPLOG_LINE_MAX];
@@ -81,6 +114,9 @@ static int udplog_vprintf(const char *fmt, va_list args)
     }
     if ((size_t) length >= sizeof(line)) {
         length = sizeof(line) - 1;
+    }
+    if (line_level(line) > s_level) {
+        return ret;
     }
     if (xSemaphoreGetMutexHolder(s_mutex) == xTaskGetCurrentTaskHandle()) {
         // Logged by udplog itself while holding the lock, eg. by lwIP
@@ -105,6 +141,25 @@ void udplog_init(void)
 {
     s_mutex = xSemaphoreCreateMutexStatic(&s_mutex_buffer);
     s_uart_vprintf = esp_log_set_vprintf(udplog_vprintf);
+}
+
+/**
+ * @brief Set the least severe level sent over UDP. The ESP-IDF log level of all tags is raised to
+ *        it if needed (but never lowered below CONFIG_LOG_DEFAULT_LEVEL), so that eg. debug lines
+ *        are written at all. The UART gets them too.
+ *
+ * @param level ESP_LOG_ERROR to ESP_LOG_DEBUG (ESP_LOG_VERBOSE is capped by CONFIG_LOG_MAXIMUM_LEVEL)
+ */
+void udplog_set_level(esp_log_level_t level)
+{
+    s_level = level;
+    esp_log_level_set("*", level > CONFIG_LOG_DEFAULT_LEVEL ? level : (esp_log_level_t) CONFIG_LOG_DEFAULT_LEVEL);
+    ESP_LOGI(TAG, "Network log level %d", (int) level);
+}
+
+esp_log_level_t udplog_get_level(void)
+{
+    return s_level;
 }
 
 /**

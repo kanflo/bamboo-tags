@@ -374,6 +374,21 @@ class FilamentBackend:
             self.send_to("Printer Push", messages.TagFound(slot_index, tag))
         return in_sync
 
+    def set_reader_log_level(self):
+        """Make the tag reader send debug log lines in debug mode, otherwise only warnings and
+        errors. Done in a thread to not hold up the main loop if the tag reader is slow."""
+        reader: ReaderAPI|None = self.reader
+        if reader is None:
+            logger.warning("No tag reader address, cannot set its log level")
+            return
+        level: str = "debug" if self.debug_mode else "warn"
+        def set_level():
+            if reader.set_log_level(level):
+                logger.info(f"Tag reader log level set to {level}")
+            else:
+                logger.error(f"Failed to set tag reader log level to {level}")
+        threading.Thread(target=set_level, daemon=True).start()
+
     def sync_shelf_tags(self):
         """Query the tag reader for the tags in the shelf and update the slots that differ.
         A changed slot refreshes the shelf, which pushes a shelf update to the clients."""
@@ -492,6 +507,7 @@ class FilamentBackend:
             self.debug_mode = msg.enabled
             set_debug_mode(msg.enabled)
             self.send_message(sock, messages.BackendResponse())
+            self.set_reader_log_level()
             # Clients connecting later get the debug mode in HelloResponse
             for s in self.clients:
                 if self.clients[s].push_requested:
@@ -530,6 +546,12 @@ class FilamentBackend:
             if in_sync and self.reader is not None:
                 logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
                 self.reader.set_led(msg.slot_index+1, "ams_synced")
+        elif isinstance(msg, messages.TagReaderRebooted):
+            logger.info("Tag reader rebooted")
+            self.send_message(sock, messages.BackendResponse())
+            # The tag reader starts with only sending warnings and errors
+            if self.debug_mode:
+                self.set_reader_log_level()
         elif isinstance(msg, messages.SyncShelfTags):
             logger.info(f"Received sync shelf tags request")
             # Respond first, querying the tag reader may take a while

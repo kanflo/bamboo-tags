@@ -158,7 +158,9 @@ def rest_heartbeat():
 @app.route("/reboot")
 def rest_reboot():
     """Called when the tag reader has rebooted."""
-    # TODO: Publish reboot to the backend
+    logger.info("Tag reader rebooted")
+    if not shelf_client.exchange_message(messages.TagReaderRebooted()):
+        logger.error("Failed to send TagReaderRebooted message to backend")
     return "OK"
 
 

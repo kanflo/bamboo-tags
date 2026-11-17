@@ -110,7 +110,8 @@ def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
 def cmd_debug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     if len(args) != 1 or args[0] not in ["on", "off"]:
         print("Usage: debug on|off")
-        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off)")
+        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off),")
+        print("and makes the shelf send debug log lines (on) or only warnings and errors (off) to the shelf log")
         return False
     enabled: bool = args[0] == "on"
     set_debug_mode(enabled)

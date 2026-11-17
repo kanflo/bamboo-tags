@@ -162,6 +162,17 @@ class ReaderAPI:
             logging.error(f"Error writing tag: {e}")
             return False
 
+    def set_log_level(self, level: str) -> bool:
+        """Sets the least severe level of the log lines the tag reader sends to the shelf log listener
+        (app_shelflog.py), one of "error", "warn", "info" or "debug". Returns True if successful."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/loglevel?level={level}", timeout=5)
+            response.raise_for_status()
+            return response.text.strip() == level
+        except requests.RequestException as e:
+            logging.error(f"Error setting tag reader log level: {e}")
+            return False
+
     def erase_tag(self, slot_number: int) -> bool:
         """Erases the tag in a slot (1-4) so that it reads as unformatted. Returns True if successful, False otherwise."""
         try:

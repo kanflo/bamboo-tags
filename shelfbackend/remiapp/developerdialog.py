@@ -71,12 +71,15 @@ class DeveloperDialog(SimpleSettings):
 
     The services are system units and REMI runs as a normal user, systemctl is allowed to start,
     stop and restart them by the polkit rule installed by 'make install' (system/polkit/).
-    Developer mode is saved by the parent in settings_ok() with dialog_key "developer"."""
+    Developer mode and verbose logging are saved by the parent in settings_ok() with dialog_key "developer"."""
 
     def __init__(self, client: ShelfClient, parent: SimpleSettingsParent, developer_mode: bool, width: str):
         SimpleSettings.__init__(self, client=client, parent=parent, dialog_key="developer", title="Developer Tools", button_mode=ButtonMode.CANCEL_OK, width=width) # pyright: ignore[reportUnknownMemberType]
         self.add_checkbox_setting("Developer mode", "developer_mode", developer_mode)
         self.add_text("Shows developer tools, eg. a button that erases a tag.")
+        self.verbose_logging: bool = logging.getLogger().getEffectiveLevel() <= logging.DEBUG
+        self.add_checkbox_setting("Verbose logging", "verbose_logging", self.verbose_logging)
+        self.add_text("Debug logging in all services, as 'debug on' in the CLI, and debug log lines from the shelf to the shelf log.")
         self.add_dotted_line()
         self.add_header("Services")
         self._status_labels: dict[str, Label] = {}
