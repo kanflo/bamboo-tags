@@ -475,6 +475,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 if response.success:
                     logger.info("OTA completed successfully")
                     ota_success = True
+                    self.second_settings_dialog.set_input_value("progress", 100)
+                    self.second_settings_dialog.set_input_enabled("progress", False)
                     self.second_settings_dialog.stop_spinner("Upgrade completed successfully.")
                     break
                 else:

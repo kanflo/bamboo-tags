@@ -353,6 +353,22 @@ class SimpleSettings(gui.GenericDialog, SimpleSettingsParent):
         container.append(self._inputs[key], key=key) # pyright: ignore[reportUnknownMemberType]
         self._central_container.append(container, key=key) # pyright: ignore[reportUnknownMemberType]
 
+    def set_input_enabled(self, key: str, enabled: bool):
+        """Enable or disable an input field by its key. Browsers do not grey out a disabled
+        progress bar, so it is dimmed as well.
+
+        Args:
+            key (str): The key of the input field
+            enabled (bool): True to enable, False to disable
+        """
+        widget = self._inputs.get(key)
+        if widget is None:
+            logger.error(f"No input found for key {key}")
+            return
+        widget.set_enabled(enabled) # pyright: ignore[reportUnknownMemberType]
+        if isinstance(widget, gui.Progress):
+            widget.style["opacity"] = "1" if enabled else "0.5"
+
     def disable_action(self, key: str):
         """Disable an action button by its key
 
