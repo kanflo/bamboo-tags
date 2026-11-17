@@ -8,6 +8,7 @@ import logging
 from remi.gui import *
 from remi import start, App, gui # pyright: ignore[reportUnknownVariableType]
 import sys
+import threading
 import time
 import json
 import remiapp.widgets as remiwidgets
@@ -19,6 +20,7 @@ from remiapp.filamentdialog import FilamentsDialog
 from datatypes.shelf import FilamentShelf
 from datatypes.slot import Slot
 import messages
+import readerapi
 from client import ShelfClient
 from settings import SettingType
 import bambooconfig
@@ -196,6 +198,28 @@ class BambooTags(App, SimpleSettingsParent):
         self.tag_dialog = TagDialog(self.client, widget.slot_index, ui_slot.tag, width="500px")
         self.tag_dialog.show(self)
 
+    def on_erase_button_pressed(self, widget: remiwidgets.IconButton):
+        """Developer mode erase button was pressed. Erase the tag so that it reads as unwritten.
+        The shelf reports the unwritten tag to the backend, which pushes the new state to us."""
+        slot_number = widget.slot_index + 1
+        shelf_address: str|None = self.client.get_setting(SettingType.SHELF_ADDRESS)
+        if shelf_address is None:
+            logger.error(f"Cannot erase tag in slot {slot_number}, the shelf address is not set")
+            return
+        logger.info(f"Erasing tag in slot {slot_number}")
+        ui_slot: SlotUI = self.slots[widget.slot_index]
+        ui_slot.spinner.set_size(32, 32)
+        ui_slot.spinner.start()
+
+        def erase():
+            if readerapi.ReaderAPI(shelf_address).erase_tag(slot_number):
+                logger.info(f"Erased tag in slot {slot_number}")
+            else:
+                logger.error(f"Failed to erase tag in slot {slot_number}")
+                with self.update_lock:
+                    ui_slot.spinner.set_size(0, 0)
+                    ui_slot.spinner.stop()
+        threading.Thread(target=erase, daemon=True).start()
 
     def main(self): # pyright: ignore[reportIncompatibleMethodOverride]
         my_css_head = """
@@ -330,10 +354,11 @@ class BambooTags(App, SimpleSettingsParent):
         filament_box.variable_name = "filament_box"
 
         for i in range(SLOT_COUNT):
-            ui_slot: SlotUI = SlotUI(i)
+            ui_slot: SlotUI = SlotUI(i, developer_mode=cfg.developer_mode)
             self.slots.append(ui_slot) # pyright: ignore[reportUnknownMemberType]
             filament_box.append(ui_slot.get_ui(), f"slot{i}_box") # pyright: ignore[reportUnknownMemberType]
             ui_slot.edit_icon_button.onclick.do(self.on_edit_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+            ui_slot.erase_icon_button.onclick.do(self.on_erase_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
 
         main_box.append(filament_box, "filament_box") # pyright: ignore[reportUnknownMemberType]
         bottom_box = HBox()

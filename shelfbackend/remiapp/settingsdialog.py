@@ -257,7 +257,7 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.set_input_value("identify_shelf", "Identifying...")
         api = readerapi.ReaderAPI(self.shelf_address)
         if api.identify():
-            self.set_input_value("identify_shelf", "Success")
+            self.set_input_value("identify_shelf", f"Success {time.strftime('%H:%M:%S')}")
         else:
             self.set_input_value("identify_shelf", "Failed to identify shelf")
 

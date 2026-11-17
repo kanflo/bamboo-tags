@@ -39,10 +39,16 @@ class BambooConfig:
     remi_address: str = "0.0.0.0"
     remi_port: int = 8080
     last_tag_file: str = "data/last_tag.yaml"
+    # Shows developer tools in the UI, eg. a button that erases a tag
+    developer_mode: bool = False
 
     # [snitch] UDP receiver of message copies, for debugging
     snitch_host: str = "127.0.0.1"
     snitch_port: int = 9999
+
+    # [shelflog] UDP receiver of the shelf's (ESP32) log
+    shelflog_address: str = "0.0.0.0"
+    shelflog_port: int = 5555
 
 
 cfg = BambooConfig()
@@ -62,8 +68,11 @@ _OPTIONS: dict[tuple[str, str], str] = {
     ("remi", "address"): "remi_address",
     ("remi", "port"): "remi_port",
     ("remi", "last_tag_file"): "last_tag_file",
+    ("remi", "developer_mode"): "developer_mode",
     ("snitch", "host"): "snitch_host",
     ("snitch", "port"): "snitch_port",
+    ("shelflog", "address"): "shelflog_address",
+    ("shelflog", "port"): "shelflog_port",
 }
 
 
@@ -86,7 +95,12 @@ def load(path: str | None) -> BambooConfig:
             if attr is None:
                 logger.warning(f"Unknown option '{option}' in [{section}] in {path}")
                 continue
-            if isinstance(getattr(cfg, attr), int):
+            if isinstance(getattr(cfg, attr), bool):
+                try:
+                    setattr(cfg, attr, parser.getboolean(section, option))
+                except ValueError:
+                    raise ValueError(f"[{section}] {option} must be a boolean (yes/no, true/false, on/off, 1/0), got '{value}'")
+            elif isinstance(getattr(cfg, attr), int):
                 try:
                     setattr(cfg, attr, int(value))
                 except ValueError:

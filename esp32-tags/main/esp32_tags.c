@@ -35,6 +35,7 @@
 #include "leds.h"
 #include "tag.h"
 #include "settings.h"
+#include "udplog.h"
 #include "wifi.h"
 
 
@@ -220,6 +221,8 @@ void gpio_init(void)
 
 void app_main(void)
 {
+    // First, so that the boot log is kept until it can be sent
+    udplog_init();
     settings_init();
     gpio_init();
     led_init();

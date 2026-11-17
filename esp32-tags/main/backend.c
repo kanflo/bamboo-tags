@@ -22,6 +22,7 @@
 #include "tag.h"
 #include "delay.h"
 #include "leds.h"
+#include "udplog.h"
 
 static const char *TAG = "backend";
 
@@ -68,6 +69,10 @@ void backend_init(char *backend_address, uint32_t backend_port)
     memset(g_backend_address, 0, sizeof(g_backend_address));
     strncpy(g_backend_address, backend_address, MAX_BACKEND_ADDRESS-1);
     g_backend_port = backend_port;
+    if (g_backend_address[0] != 0) {
+        // The shelf log listener runs on the backend host
+        udplog_set_target(g_backend_address, UDPLOG_PORT);
+    }
     if (!heartbeat_task_running) {
         ESP_LOGI(TAG, "Starting backend heartbeat task");
         heartbeat_task_running = true;

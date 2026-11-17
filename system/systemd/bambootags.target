@@ -1,6 +1,6 @@
 [Unit]
 Description=Bamboo Tags (all microservices)
-Wants=bambootags-backend.service bambootags-rest.service bambootags-printer.service bambootags-remi.service
+Wants=bambootags-backend.service bambootags-rest.service bambootags-printer.service bambootags-remi.service bambootags-shelflog.service
 
 [Install]
 WantedBy=multi-user.target

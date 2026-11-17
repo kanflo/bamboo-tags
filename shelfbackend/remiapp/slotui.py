@@ -10,8 +10,10 @@ from datatypes.tag import Tag as NCFTag  # Remi has a `Tag` class TODO: Rename T
 logger = logging.getLogger(__name__)
 
 class SlotUI():
-    def __init__(self, slot_index: int):
+    def __init__(self, slot_index: int, developer_mode: bool = False):
         self.slot_index = slot_index
+        self.developer_mode = developer_mode
+        self.tag_written = False
         self._tag: NCFTag|None = None
         self.slot_box = VBox()
         self.slot_box.attr_class = "VBox"
@@ -84,8 +86,14 @@ class SlotUI():
             del self.spinner.visible_style["margin"]
         self.edit_icon_button = remiwidgets.IconButton(slot_index)
         self.edit_icon_button.hide()
+        # Developer mode: erases the tag so that it reads as unwritten
+        self.erase_icon_button = remiwidgets.IconButton(slot_index, icon="fa-eraser")
+        self.erase_icon_button.attributes["title"] = "Erase tag" # pyright: ignore[reportUnknownMemberType]
+        self.erase_icon_button.hide()
 
         self.bottom_box.append(self.edit_icon_button, "edit_icon_button") # pyright: ignore[reportUnknownMemberType]
+        if developer_mode:
+            self.bottom_box.append(self.erase_icon_button, "erase_icon_button") # pyright: ignore[reportUnknownMemberType]
         self.bottom_box.append(self.spinner, "slot_spinner") # pyright: ignore[reportUnknownMemberType]
         self.slot_box.append(self.bottom_box, "bottom_box") # pyright: ignore[reportUnknownMemberType]
 
@@ -103,6 +111,7 @@ class SlotUI():
         """Set shelf state"""
         match state:
             case "notag":
+                self.tag_written = False
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
                 self.slot_color_circle.style.update({"visibility": "hidden"})
@@ -110,6 +119,7 @@ class SlotUI():
                 self.slot_color_name.style.update({"visibility": "hidden"})
                 self.enable_edit_button(False)
             case "init":
+                self.tag_written = False
                 self.spinner.set_size(32, 32)
                 self.spinner.start()
                 self.slot_color_circle.style.update({"visibility": "hidden"})
@@ -117,6 +127,7 @@ class SlotUI():
                 self.slot_color_name.style.update({"visibility": "hidden"})
                 self.enable_edit_button(False)
             case "syncing":
+                self.tag_written = True
                 self.spinner.set_size(32, 32)
                 self.spinner.start()
                 self.slot_color_circle.style.update({"visibility": "visible"})
@@ -124,6 +135,7 @@ class SlotUI():
                 self.slot_maker_label.style.update({"visibility": "visible"})
                 self.enable_edit_button(True)
             case "error":
+                self.tag_written = True
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
                 self.slot_color_circle.style.update({"visibility": "visible"})
@@ -133,6 +145,7 @@ class SlotUI():
                 self.set_filament_type("Error syncing")
                 self.enable_edit_button(True)
             case "synced":
+                self.tag_written = True
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
                 self.slot_color_circle.style.update({"visibility": "visible"})
@@ -140,6 +153,7 @@ class SlotUI():
                 self.slot_maker_label.style.update({"visibility": "visible"})
                 self.enable_edit_button(True)
             case "newtag":
+                self.tag_written = False
                 self.spinner.set_size(0, 0)
                 self.spinner.stop()
                 self.slot_color_circle.style.update({"visibility": "visible"})
@@ -158,6 +172,11 @@ class SlotUI():
             self.edit_icon_button.show()
         else:
             self.edit_icon_button.hide()
+        # The erase button is only usable for written tags
+        if enable and self.tag_written:
+            self.erase_icon_button.show()
+        else:
+            self.erase_icon_button.hide()
 
     def set_color_code(self, color: str):
         logger.debug(f"Setting slot color code: {color}")

@@ -1,0 +1,164 @@
+/*
+ * Sends the log over UDP to the shelf log listener (shelfbackend/app_shelflog.py).
+ *
+ * udplog_init() hooks the log first thing at boot. Until the listener address is known the
+ * log is kept in a ring buffer, the oldest data is dropped when it is full. udplog_set_target()
+ * sends the buffered log, the log from then on is sent as it is written. The log is always
+ * written to the UART too.
+ *
+ * Logging must never stall a task, so a log write that cannot get the buffer lock at once,
+ * that is made from an interrupt or by udplog itself (eg. lwIP logging during a send) is only
+ * written to the UART. Data is sent as written, the listener splits it into lines.
+ *
+ * Not captured: the ROM and bootloader log, and ESP_EARLY_LOGx output written before app_main.
+ */
+#include <stdio.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <string.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "esp_log.h"
+#include "lwip/sockets.h"
+#include "lwip/netdb.h"
+
+#include "udplog.h"
+
+static const char *TAG = "udplog";
+
+// Log kept until the listener address is known
+#define UDPLOG_BUFFER_SIZE (8*1024)
+// Longest log write sent, longer writes are truncated
+#define UDPLOG_LINE_MAX    (256)
+// Largest datagram when sending the buffered log
+#define UDPLOG_CHUNK_SIZE  (1024)
+
+static vprintf_like_t s_uart_vprintf;
+static SemaphoreHandle_t s_mutex;
+static StaticSemaphore_t s_mutex_buffer;
+
+static char s_buffer[UDPLOG_BUFFER_SIZE];
+static size_t s_start;      // Index of the oldest byte in s_buffer
+static size_t s_length;     // Number of bytes in s_buffer
+static size_t s_dropped;    // Bytes dropped because s_buffer was full
+
+static int s_socket = -1;
+static struct sockaddr_in s_target;
+
+static void buffer_append(const char *data, size_t length)
+{
+    for (size_t i = 0; i < length; i++) {
+        if (s_length == UDPLOG_BUFFER_SIZE) {
+            // Full, drop the oldest byte
+            s_start = (s_start + 1) % UDPLOG_BUFFER_SIZE;
+            s_length--;
+            s_dropped++;
+        }
+        s_buffer[(s_start + s_length) % UDPLOG_BUFFER_SIZE] = data[i];
+        s_length++;
+    }
+}
+
+static void send_data(const char *data, size_t length)
+{
+    // Never wait for the network, a lost log line is better than a stuck task
+    (void) sendto(s_socket, data, length, MSG_DONTWAIT, (struct sockaddr*) &s_target, sizeof(s_target));
+}
+
+static int udplog_vprintf(const char *fmt, va_list args)
+{
+    char line[UDPLOG_LINE_MAX];
+    va_list copy;
+    va_copy(copy, args);
+    int length = vsnprintf(line, sizeof(line), fmt, copy);
+    va_end(copy);
+    int ret = s_uart_vprintf(fmt, args);
+
+    if (length <= 0 || xPortInIsrContext()) {
+        return ret;
+    }
+    if ((size_t) length >= sizeof(line)) {
+        length = sizeof(line) - 1;
+    }
+    if (xSemaphoreGetMutexHolder(s_mutex) == xTaskGetCurrentTaskHandle()) {
+        // Logged by udplog itself while holding the lock, eg. by lwIP
+        return ret;
+    }
+    if (xSemaphoreTake(s_mutex, 0) != pdTRUE) {
+        return ret;
+    }
+    if (s_socket >= 0) {
+        send_data(line, length);
+    } else {
+        buffer_append(line, length);
+    }
+    xSemaphoreGive(s_mutex);
+    return ret;
+}
+
+/**
+ * @brief Hook the log, call first thing in app_main
+ */
+void udplog_init(void)
+{
+    s_mutex = xSemaphoreCreateMutexStatic(&s_mutex_buffer);
+    s_uart_vprintf = esp_log_set_vprintf(udplog_vprintf);
+}
+
+/**
+ * @brief Set where to send the log and send the log buffered until now. Call when the network
+ *        is up. Resolving the host may block.
+ *
+ * @param host Host name or IP address of the shelf log listener
+ * @param port UDP port of the shelf log listener
+ */
+void udplog_set_target(const char *host, uint16_t port)
+{
+    struct addrinfo hints = { .ai_family = AF_INET, .ai_socktype = SOCK_DGRAM };
+    struct addrinfo *result = NULL;
+    if (getaddrinfo(host, NULL, &hints, &result) != 0 || result == NULL) {
+        ESP_LOGE(TAG, "Failed to resolve log host %s", host);
+        return;
+    }
+    struct sockaddr_in target = *(struct sockaddr_in*) result->ai_addr;
+    freeaddrinfo(result);
+    target.sin_port = htons(port);
+
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_socket < 0) {
+        s_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
+    }
+    s_target = target;
+    if (s_socket >= 0) {
+        if (s_dropped > 0) {
+            char note[64];
+            int length = snprintf(note, sizeof(note), "\n[udplog] %u bytes of the boot log were lost\n", (unsigned) s_dropped);
+            send_data(note, length);
+        }
+        // Send the buffered log in chunks, pausing now and then to not run out of network buffers
+        char chunk[UDPLOG_CHUNK_SIZE];
+        uint32_t chunks = 0;
+        while (s_length > 0) {
+            size_t length = 0;
+            while (length < sizeof(chunk) && s_length > 0) {
+                chunk[length++] = s_buffer[s_start];
+                s_start = (s_start + 1) % UDPLOG_BUFFER_SIZE;
+                s_length--;
+            }
+            send_data(chunk, length);
+            if (++chunks % 4 == 0) {
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
+        }
+        s_start = 0;
+        s_dropped = 0;
+    }
+    xSemaphoreGive(s_mutex);
+    if (s_socket < 0) {
+        ESP_LOGE(TAG, "Failed to create log socket");
+    } else {
+        ESP_LOGI(TAG, "Sending log to %s:%u", host, port);
+    }
+}

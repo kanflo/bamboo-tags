@@ -40,14 +40,15 @@ class Circle(Widget):
         return f"<svg height=\"{2*self.radius}\" width=\"{2*self.radius}\" xmlns=\"http://www.w3.org/2000/svg\">\n<circle r=\"{self.radius}\" cx=\"{self.radius}\" cy=\"{self.radius}\" fill=\"{self.color}\"/>\n</svg>"
 
 class IconButton(Widget):
-    """A button that consists of a FontAwesome icon, currently hard coded to the pen icon.
+    """A button that consists of a FontAwesome icon, the pen icon by default.
     Currently depends on the css in main() below.
     Has to be used in conjunction with its event onclick.
     Use Widget.onclick.connect in order to register the listener.
     """
-    def __init__(self, slot_index: int, *args: dict[Any, Any], **kwargs: dict[Any, Any]):
+    def __init__(self, slot_index: int, *args: dict[Any, Any], icon: str = "fa-edit", **kwargs: dict[Any, Any]):
         """
         Args:
+            icon: FontAwesome 4 icon class, eg. "fa-eraser"
             kwargs: See Widget.__init__()
         """
         style: Any = {**kwargs.pop("style", {}), "box-shadow": "none", "border-style": "none",
@@ -61,10 +62,11 @@ class IconButton(Widget):
         self.type = "button"
         self.visible = True
         self.slot_index = slot_index
+        self.icon = icon
 
     def innerHTML(self, local_changed_widgets: Any):
         del local_changed_widgets
-        return "<i class=\"fa fa-edit\"></i>" if self.visible else ""
+        return f"<i class=\"fa {self.icon}\"></i>" if self.visible else ""
 
     def hide(self):
         self.visible = False

@@ -1,6 +1,6 @@
-SERVICES := backend rest printer remi snitch
-# The services in bambootags.target and 'make viewlog', i.e. all but the snitch
-TARGET_SERVICES := $(filter-out snitch,$(SERVICES))
+SERVICES := backend rest printer remi shelflog snitch
+# The services in 'make viewlog', i.e. all but the snitch and the shelf log, which have their own logs
+TARGET_SERVICES := $(filter-out snitch shelflog,$(SERVICES))
 UNITS := bambootags.slice bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))
 UNIT_DIR := /etc/systemd/system
 # The services run in place from this checkout, using the venvs in shelfbackend/
@@ -21,7 +21,7 @@ RUN_GROUP := $(shell stat -c %G $(CURDIR) 2>/dev/null)
 # Debian/Raspberry Pi OS packages needed to build systemd-python when pip installs it
 APT_DEPS := build-essential pkg-config libsystemd-dev python3-dev python3-venv
 
-.PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog snitchlog
+.PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog snitchlog shelflog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -99,9 +99,13 @@ stopsnitch: ## Stop the snitch
 # APP=bambootags matches what the services log through JournalHandler (also when run from a
 # terminal), the units match everything systemd captures from the services' stdout/stderr,
 # such as tracebacks from crashes and import errors. '+' means OR, matches on the same field
-# are ORed too. The snitch is left out: it logs with APP=bambootags-snitch, see snitchlog.
+# are ORed too. The snitch and the shelf log are left out: they log with APP=bambootags-snitch
+# and APP=bambootags-shelflog, see snitchlog and shelflog.
 viewlog: ## Follow the combined log of all services, including crashes (not the snitch)
 	journalctl APP=bambootags + $(foreach s,$(TARGET_SERVICES),_SYSTEMD_UNIT=bambootags-$(s).service) -f
 
 snitchlog: ## Follow the snitch log, including crashes
 	journalctl -t bambootags-snitch -f
+
+shelflog: ## Follow the log of the shelf (ESP32), including crashes of the listener
+	journalctl -t bambootags-shelflog -f

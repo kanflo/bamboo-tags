@@ -1,0 +1,22 @@
+[Unit]
+Description=Bamboo Tags - receives the log of the filament shelf (ESP32) over UDP
+After=network-online.target
+Wants=network-online.target
+PartOf=bambootags.target
+
+[Service]
+Type=simple
+Slice=bambootags.slice
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/venv/bin/python @DIR@/app_shelflog.py --config @CONFIG@
+Restart=on-failure
+RestartSec=5
+
+# Tag stdout/stderr the same as JournalHandler, so -t bambootags-shelflog catches print() and tracebacks too
+SyslogIdentifier=bambootags-shelflog
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=bambootags.target

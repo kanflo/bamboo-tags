@@ -11,6 +11,8 @@ gnome-terminal --tab --title="Remi" -- fish -c "cd shelfbackend && ./launch_remi
 sleep 0.5
 gnome-terminal --tab --title="Snitch" -- fish -c "cd shelfbackend && ./launch_snitch.sh ; exec fish" &
 sleep 0.5
+gnome-terminal --tab --title="Shelf Log" -- fish -c "cd shelfbackend && ./launch_shelflog.sh ; exec fish" &
+sleep 0.5
 gnome-terminal --tab --title="CLI" -- fish -c "cd shelfbackend && ./launch_cli.sh ; exec fish" &
 sleep 0.5
 gnome-terminal --tab --title="Printer" -- fish -c "cd shelfbackend && ./launch_printer.sh ; exec fish" &

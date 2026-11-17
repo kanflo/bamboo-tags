@@ -8,6 +8,7 @@ checkout, in the slice bambootags.slice and grouped by bambootags.target:
   bambootags-rest      app_rest.py, REST API for the shelf + OTA firmware server
   bambootags-printer   app_printer.py, printer sync (uses venv311)
   bambootags-remi      app_remi.py, the REMI web UI
+  bambootags-shelflog app_shelflog.py, receives the log of the shelf (ESP32) over UDP
   bambootags-snitch    app_snitch.py, message debug log, NOT started by the target
 
 Each service is started with --config /etc/bambootags/bambootags.conf. The sample
@@ -81,13 +82,19 @@ make cli
 make cli CLI_ARGS=--full-log
 
 To view the combined log of all services, including tracebacks from crashes
-(the snitch is left out to keep it readable):
+(the snitch and the shelf log are left out to keep it readable):
 
 make viewlog
 
 To view the snitch log:
 
 make snitchlog
+
+To view the log of the shelf (ESP32), including its boot log. The shelf sends its log to
+the host of the REST API on UDP port 5555 once it knows the address, the log written before
+that (from boot) is kept on the shelf and sent then:
+
+make shelflog
 
 To view a single service (also includes its tracebacks):
 
