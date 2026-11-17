@@ -117,6 +117,12 @@ class DeveloperDialog(SimpleSettings):
         self._git_output.style.update({"white-space": "pre-wrap", "font-family": "monospace", "font-size": "11px", # pyright: ignore[reportUnknownMemberType]
                                        "max-height": "150px", "overflow": "auto", "margin": "3px 5px", "text-align": "left"})
         self._central_container.append(self._git_output, key="gitoutput") # pyright: ignore[reportUnknownMemberType]
+        # Shown when a pull brought new code
+        self._restart_all_button = Button("Restart all services")
+        self._restart_all_button.set_size(180, 30) # pyright: ignore[reportUnknownMemberType]
+        self._restart_all_button.style.update({"margin": "3px 5px", "display": "none"}) # pyright: ignore[reportUnknownMemberType]
+        self._restart_all_button.onclick.do(self._on_restart_all_button) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+        self._central_container.append(self._restart_all_button, key="restartall") # pyright: ignore[reportUnknownMemberType]
 
     def _run_git(self, *args: str, timeout: float = 10) -> subprocess.CompletedProcess[str]:
         """Run git in GIT_DIR, never asking for credentials (it would wait for ever)"""
@@ -162,6 +168,7 @@ class DeveloperDialog(SimpleSettings):
                 after = self._git_version()
                 if after != before:
                     self.stop_spinner("Pulled, restart the services to run the new code.")
+                    self._restart_all_button.style["display"] = "block"
                 else:
                     self.stop_spinner("Already up to date.")
             else:
@@ -174,6 +181,43 @@ class DeveloperDialog(SimpleSettings):
         self._pull_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
         self._busy = False
         self._update_buttons()
+
+    def _on_restart_all_button(self, emitter: Button):
+        """Restart all running services by restarting bambootags.target. Its services are PartOf it,
+        systemd restarts the ones that are running (eg. not the snitch unless started), REMI too."""
+        del emitter
+        if self._busy:
+            return
+        self._busy = True
+        self._update_buttons()
+        self._pull_button.set_enabled(False) # pyright: ignore[reportUnknownMemberType]
+        self._restart_all_button.set_enabled(False) # pyright: ignore[reportUnknownMemberType]
+        self.start_spinner("Restarting all services, reload the page in a few seconds.")
+        t = threading.Thread(target=self._restart_all_thread, daemon=True)
+        t.start()
+
+    def _restart_all_thread(self):
+        logger.info("Restarting all services")
+        error: str|None = None
+        try:
+            # REMI is restarted too, so this process may not get to see the result
+            result = subprocess.run(["systemctl", "--no-ask-password", "restart", "bambootags.target"], capture_output=True, text=True, timeout=SYSTEMCTL_TIMEOUT)
+            if result.returncode != 0:
+                error = result.stderr.strip() or f"exit code {result.returncode}"
+                if "authentication" in error.lower() or "access denied" in error.lower():
+                    error = "Not allowed, is the polkit rule installed ('make install')?"
+        except (OSError, subprocess.SubprocessError) as e:
+            error = str(e)
+        if error is not None:
+            logger.error(f"Restarting all services failed: {error}")
+            self.stop_spinner(f"Restarting all services failed: {error}")
+        else:
+            self.stop_spinner(f"Restarted all services at {time.strftime('%H:%M:%S')}.")
+            self._restart_all_button.style["display"] = "none"
+        self._restart_all_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
+        self._pull_button.set_enabled(True) # pyright: ignore[reportUnknownMemberType]
+        self._busy = False
+        self._update_status()
 
     def _add_service_row(self, service: str):
         """Add a row with the service name, its status and Start, Stop and Restart buttons"""
