@@ -5,7 +5,7 @@
 set -euo pipefail
 
 src="build/esp32-tags.bin"
-dest_dir="../shelfbackend/firmware"
+dest_dir="."
 
 version="$(
     strings "$src" |
