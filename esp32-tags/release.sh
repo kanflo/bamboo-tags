@@ -5,7 +5,7 @@
 set -euo pipefail
 
 src="build/esp32-tags.bin"
-dest_dir="../shelfbackend/firmware/"
+dest_dir="../shelfbackend/firmware"
 
 version="$(
     strings "$src" |
@@ -27,4 +27,4 @@ echo "Copied $src to $dest"
 
 scp "$dest" hellman:data/bambootags/firmware/esp32-tags-${version}.bin
 
-echo "Copied $src to Hellman"
+echo "Copied esp32-tags-${version}.bin to Hellman"
