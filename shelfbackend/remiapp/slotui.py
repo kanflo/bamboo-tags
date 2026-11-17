@@ -85,6 +85,7 @@ class SlotUI():
         if "margin" in self.spinner.visible_style:
             del self.spinner.visible_style["margin"]
         self.edit_icon_button = remiwidgets.IconButton(slot_index)
+        self.edit_icon_button.attributes["title"] = "Edit tag" # pyright: ignore[reportUnknownMemberType]
         self.edit_icon_button.hide()
         # Developer mode: erases the tag so that it reads as unwritten
         self.erase_icon_button = remiwidgets.IconButton(slot_index, icon="fa-eraser")
