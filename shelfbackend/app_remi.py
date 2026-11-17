@@ -266,7 +266,7 @@ class BambooTags(App, SimpleSettingsParent):
 
             /* REMI shows this overlay while the page has lost its connection to the REMI server */
             #loading::after {
-            content: "Lost connection to REMI, reconnecting…";
+            content: "Lost connection to the BambooTags app, reconnecting…";
             display: block;
             color: white;
             font-size: 20px;
