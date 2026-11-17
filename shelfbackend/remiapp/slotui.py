@@ -87,14 +87,14 @@ class SlotUI():
         self.edit_icon_button = remiwidgets.IconButton(slot_index)
         self.edit_icon_button.attributes["title"] = "Edit tag" # pyright: ignore[reportUnknownMemberType]
         self.edit_icon_button.hide()
+        self.edit_enabled = False
         # Developer mode: erases the tag so that it reads as unwritten
         self.erase_icon_button = remiwidgets.IconButton(slot_index, icon="fa-eraser")
         self.erase_icon_button.attributes["title"] = "Erase tag" # pyright: ignore[reportUnknownMemberType]
         self.erase_icon_button.hide()
 
         self.bottom_box.append(self.edit_icon_button, "edit_icon_button") # pyright: ignore[reportUnknownMemberType]
-        if developer_mode:
-            self.bottom_box.append(self.erase_icon_button, "erase_icon_button") # pyright: ignore[reportUnknownMemberType]
+        self.bottom_box.append(self.erase_icon_button, "erase_icon_button") # pyright: ignore[reportUnknownMemberType]
         self.bottom_box.append(self.spinner, "slot_spinner") # pyright: ignore[reportUnknownMemberType]
         self.slot_box.append(self.bottom_box, "bottom_box") # pyright: ignore[reportUnknownMemberType]
 
@@ -168,13 +168,20 @@ class SlotUI():
         """Show or hide the warning that the filament would run out"""
         self.runout_label.style.update({"visibility": "visible" if warning else "hidden"}) # pyright: ignore[reportUnknownMemberType]
 
+    def set_developer_mode(self, developer_mode: bool):
+        """Show or hide the developer tools of the slot"""
+        if developer_mode != self.developer_mode:
+            self.developer_mode = developer_mode
+            self.enable_edit_button(self.edit_enabled)
+
     def enable_edit_button(self, enable: bool):
+        self.edit_enabled = enable
         if enable:
             self.edit_icon_button.show()
         else:
             self.edit_icon_button.hide()
         # The erase button is only usable for written tags
-        if enable and self.tag_written:
+        if enable and self.tag_written and self.developer_mode:
             self.erase_icon_button.show()
         else:
             self.erase_icon_button.hide()

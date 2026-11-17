@@ -71,6 +71,10 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         self.add_header("Bambu Cloud")
         self.add_action_setting("Status", "cloud_status", self.cloud_status())
         self.add_dotted_line()
+        if cfg.developer_mode:
+            self.add_header("Developer")
+            self.add_action_setting("Developer Tools", "developer", self.developer_status())
+            self.add_dotted_line()
 
     def set_printer_settings_valid(self, valid: bool):
         """Called by the app when the printer settings have been validated"""
@@ -180,6 +184,8 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
                 self.handle_printer_settings()
             case "cloud_status":
                 self.handle_cloud_login()
+            case "developer":
+                self.handle_developer()
             case _:
                 logger.warning(f"No action defined for key {key}")
                 self.start_shelf_thread()
@@ -246,6 +252,17 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
         if response.state == messages.BambuCloudState.LOGGED_OUT:
             return "Not logged in"
         return "Checking..."
+
+    def developer_status(self) -> str:
+        """Developer mode as shown in the dialog"""
+        return "Developer mode on" if self.app.developer_mode else "Developer mode off" # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+
+    def handle_developer(self):
+        """Handle the Developer Tools action. Present a dialog with developer tools."""
+        self.second_settings_dialog = SimpleSettings(self.client, parent=self, dialog_key="developer", title="Developer Tools", button_mode=ButtonMode.CANCEL_OK, width=SECOND_DIALOG_WIDTH)
+        self.second_settings_dialog.add_checkbox_setting("Developer mode", "developer_mode", self.app.developer_mode) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownArgumentType]
+        self.second_settings_dialog.add_text("Shows developer tools, eg. a button that erases a tag.")
+        self.second_settings_dialog.show(self.app)
 
     def handle_cloud_login(self):
         """Handle the Bambu Cloud action. Present a dialog for logging in to Bambu Cloud."""
@@ -333,6 +350,15 @@ class SettingsDialog(SimpleSettings, SimpleSettingsParent):
             t.daemon = True
             t.start()
             return False
+        elif dialog_key == "developer":
+            developer_mode: bool = bool(self.second_settings_dialog.get_input_value("developer_mode"))
+            response = self.client.exchange_message(messages.UpdateSetting(SettingType.DEVELOPER_MODE, str(developer_mode)))
+            if not isinstance(response, messages.UpdateSettingResponse) or not response.success:
+                logger.error("Failed to save the developer mode setting in backend")
+                return False
+            self.app.set_developer_mode(developer_mode) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+            self.set_input_value("developer", self.developer_status())
+            return True
         else:
             logger.error(f"Settings dialog OK:ed with key {dialog_key}, but no handling is implemented for this key.")
         return True

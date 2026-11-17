@@ -66,9 +66,11 @@ class BambooTags(App, SimpleSettingsParent):
         self.push_client = ShelfClient(client_name="REMI Push")
 
         self.settings_dialog: SettingsDialog|None = None
+        self.developer_mode: bool = cfg.developer_mode
         self.filament_dialog: FilamentsDialog|None = None
 
         self.connect_clients()
+        self.developer_mode = self.get_developer_mode()
         self.update()
 
         if not "editing_mode" in kwargs.keys():
@@ -197,6 +199,23 @@ class BambooTags(App, SimpleSettingsParent):
             return
         self.tag_dialog = TagDialog(self.client, widget.slot_index, ui_slot.tag, width="500px")
         self.tag_dialog.show(self)
+
+    def get_developer_mode(self) -> bool:
+        """Developer mode as set in the Settings dialog. Only with developer_mode in the config file,
+        which also shows the Developer section in the Settings dialog."""
+        if not cfg.developer_mode:
+            return False
+        value: str|None = self.client.get_setting(SettingType.DEVELOPER_MODE)
+        if value is None:
+            return cfg.developer_mode
+        return value.lower() == "true"
+
+    def set_developer_mode(self, developer_mode: bool):
+        """Show or hide the developer tools, called when changed in the Settings dialog"""
+        logger.info(f"Developer mode {'on' if developer_mode else 'off'}")
+        self.developer_mode = developer_mode
+        for ui_slot in self.slots:
+            ui_slot.set_developer_mode(developer_mode)
 
     def on_erase_button_pressed(self, widget: remiwidgets.IconButton):
         """Developer mode erase button was pressed. Erase the tag so that it reads as unwritten.
@@ -354,7 +373,7 @@ class BambooTags(App, SimpleSettingsParent):
         filament_box.variable_name = "filament_box"
 
         for i in range(SLOT_COUNT):
-            ui_slot: SlotUI = SlotUI(i, developer_mode=cfg.developer_mode)
+            ui_slot: SlotUI = SlotUI(i, developer_mode=self.developer_mode)
             self.slots.append(ui_slot) # pyright: ignore[reportUnknownMemberType]
             filament_box.append(ui_slot.get_ui(), f"slot{i}_box") # pyright: ignore[reportUnknownMemberType]
             ui_slot.edit_icon_button.onclick.do(self.on_edit_button_pressed) # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]

@@ -39,7 +39,8 @@ class BambooConfig:
     remi_address: str = "0.0.0.0"
     remi_port: int = 8080
     last_tag_file: str = "data/last_tag.yaml"
-    # Shows developer tools in the UI, eg. a button that erases a tag
+    # Shows the Developer section in the Settings dialog, where the developer tools in the UI,
+    # eg. a button that erases a tag, are turned on and off
     developer_mode: bool = False
 
     # [snitch] UDP receiver of message copies, for debugging
