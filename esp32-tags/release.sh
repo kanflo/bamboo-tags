@@ -5,7 +5,7 @@
 set -euo pipefail
 
 src="build/esp32-tags.bin"
-dest_dir="."
+dest_dir="../shelfbackend/firmware/"
 
 version="$(
     strings "$src" |
@@ -24,3 +24,7 @@ mkdir -p "$dest_dir"
 cp "$src" "$dest"
 
 echo "Copied $src to $dest"
+
+scp "$dest" hellman:hellman:data/bambootags/firmware/
+
+echo "Copied $src to Hellman"
