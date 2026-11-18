@@ -7,7 +7,8 @@ checkout, in the slice bambootags.slice and grouped by bambootags.target:
   bambootags-backend   app_backend.py, keeper of all state, the others connect to it
   bambootags-rest      app_rest.py, REST API for the shelf + OTA firmware server
   bambootags-printer   app_printer.py, printer sync (uses venv311)
-  bambootags-remi      app_remi.py, the REMI web UI
+  bambootags-remi      app_remi.py, the REMI web UI (port 8080), being replaced by bambootags-web
+  bambootags-web       app_web.py, the NiceGUI web UI (port 8081)
   bambootags-shelflog app_shelflog.py, receives the log of the shelf (ESP32) over UDP
   bambootags-snitch    app_snitch.py, message debug log, NOT started by the target
 

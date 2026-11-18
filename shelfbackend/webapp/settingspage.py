@@ -1,0 +1,383 @@
+"""The Settings page, ported from remiapp/settingsdialog.py"""
+
+import asyncio
+import logging
+import time
+
+from nicegui import background_tasks, run, ui
+
+from client import set_debug_mode
+from settings import BackendSettings, SettingType
+from bambooconfig import cfg
+import messages
+import readerapi
+from webapp.backendlink import link
+from webapp.common import cloud_status, get_shelf_info, list_firmware, update_setting
+from webapp.clouddialog import CloudLoginDialog
+from webapp.developerdialog import DeveloperDialog
+from webapp.widgets import FormDialog, content, frame, setting_item
+
+logger = logging.getLogger(__name__)
+
+# Seconds between pings of the shelf
+SHELF_POLL_INTERVAL = 5.0
+OTA_START_TIMEOUT = 15  # Seconds to wait for OTA to start
+OTA_UPDATE_TIMEOUT = 60  # Seconds to wait for OTA to complete
+OTA_RESYNC_TIMEOUT = 20  # Seconds to wait for the shelf to come back online after OTA
+
+
+async def countdown_close(d: FormDialog, seconds: int = 3):
+    for i in range(seconds, 0, -1):
+        d.done(f"Success 🎉 Closing in {i} second{'s' if i != 1 else ''}.")
+        await asyncio.sleep(1)
+    d.close()
+
+
+class SettingsPage:
+    def __init__(self):
+        self.shelf_address: str|None = None
+        self.shelf_name: str|None = None
+        self.firmware_version: str|None = None
+        self.last_seen: float|None = None
+        self.polling = False
+        self.version = -1
+
+        frame("Settings", back=True)
+        self.dialog_host = ui.element("div")
+        with content().classes("max-w-2xl", remove="max-w-5xl"):
+            with self.section("Shelf", "shelves"):
+                _, self.address_label = setting_item("Address", "...", self.edit_shelf_address)
+                self.name_item, self.name_label = setting_item("Shelf name", "...", self.edit_shelf_name)
+                self.identify_item, self.identify_label = setting_item("Identify", "Blink the shelf LEDs", self.identify)
+                _, self.last_seen_label = setting_item("Last seen", "...")
+                self.firmware_item, self.firmware_label = setting_item("Firmware version", "...", self.shelf_ota)
+            with self.section("Printer", "print"):
+                _, self.printer_label = setting_item("Printer settings", "...", self.edit_printer_settings)
+            with self.section("Bambu Cloud", "cloud"):
+                _, self.cloud_label = setting_item("Status", "...", self.cloud_login)
+            if cfg.developer_mode:
+                with self.section("Developer", "code"):
+                    _, self.developer_label = setting_item("Developer tools", self.developer_status(), self.developer_tools)
+        self.set_shelf_items_enabled(False)
+        self.update()
+        ui.timer(0.5, self.update)
+        ui.timer(SHELF_POLL_INTERVAL, self.poll_shelf, immediate=True)
+        ui.timer(1.0, self.update_last_seen)
+
+    @staticmethod
+    def section(title: str, icon: str) -> ui.card:
+        with ui.row().classes("items-center gap-2 mt-2 px-1"):
+            ui.icon(icon, size="sm", color="primary")
+            ui.label(title).classes("text-subtitle1 font-medium")
+        card = ui.card().classes("w-full p-0")
+        with card:
+            return ui.list().props("separator").classes("w-full")  # type: ignore[return-value]
+
+    def update(self):
+        if link.version == self.version:
+            return
+        self.version = link.version
+        shelf = link.shelf
+        self.printer_label.text = "Online" if shelf is not None and shelf.printer_is_connected else "Offline"
+        if cfg.developer_mode:
+            self.developer_label.text = self.developer_status()
+
+    def set_shelf_items_enabled(self, enabled: bool):
+        """The items that need the shelf to answer"""
+        for item in [self.name_item, self.identify_item, self.firmware_item]:
+            item.set_enabled(enabled)
+
+    async def poll_shelf(self):
+        """Ping the shelf for its name and version, and get the cloud status"""
+        if self.polling:
+            return
+        self.polling = True
+        try:
+            if self.shelf_address is None:
+                self.shelf_address = await run.io_bound(link.client.get_setting, SettingType.SHELF_ADDRESS)
+                self.address_label.text = self.shelf_address or "Not set"
+            self.cloud_label.text = await run.io_bound(cloud_status, link.client)
+            if self.shelf_address is None:
+                return
+            info = await run.io_bound(get_shelf_info, self.shelf_address)
+            self.shelf_name = info["name"]
+            self.firmware_version = info["version"]
+            if self.shelf_name is not None:
+                self.last_seen = time.time()
+            self.name_label.text = self.shelf_name or "..."
+            self.firmware_label.text = self.firmware_version or "..."
+            self.set_shelf_items_enabled(self.shelf_name is not None)
+            self.update_last_seen()
+        finally:
+            self.polling = False
+
+    def update_last_seen(self):
+        if self.last_seen is None:
+            text = "Let's see about that" if self.shelf_address else "..."
+        elif time.time() - self.last_seen < SHELF_POLL_INTERVAL + 2:
+            text = "Just now"
+        elif time.time() - self.last_seen < 60:
+            text = f"{int(time.time() - self.last_seen)} seconds ago"
+        else:
+            text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.last_seen))
+        self.last_seen_label.text = text
+
+    def developer_status(self) -> str:
+        return "On" if link.developer_mode else "Off"
+
+    # Shelf address
+
+    def edit_shelf_address(self):
+        d = FormDialog(self.dialog_host, "Change shelf address")
+        with d.body:
+            address = ui.input("Shelf address", value=self.shelf_address or "",
+                               placeholder="eg. bambootags.local or 192.168.1.10").classes("w-full")
+
+        async def ok():
+            value = str(address.value or "").strip()
+            if not value:
+                d.done("The shelf address cannot be empty.")
+                return
+            d.set_buttons_enabled(False)
+            d.busy("Looking for the shelf.")
+            if not await run.io_bound(readerapi.ReaderAPI(value).ping):
+                d.done("No shelf found at that address.")
+                d.set_buttons_enabled(True)
+                return
+            if not await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, value):
+                d.done("Failed to update the shelf address in the backend.")
+                d.set_buttons_enabled(True)
+                return
+            self.shelf_address = value
+            self.address_label.text = value
+            d.close()
+            await self.poll_shelf()
+
+        d.add_close_button()
+        d.add_button("OK", ok, primary=True)
+        d.open()
+
+    # Shelf name
+
+    def edit_shelf_name(self):
+        if self.shelf_address is None or self.shelf_name is None:
+            return
+        d = FormDialog(self.dialog_host, "Change shelf name")
+        with d.body:
+            name = ui.input("Shelf name", value=self.shelf_name).classes("w-full")
+            ui.label("The shelf restarts with its new name.").classes("text-caption opacity-70")
+
+        async def ok():
+            assert self.shelf_address is not None
+            value = str(name.value or "").strip()
+            if not value:
+                d.done("The shelf name cannot be empty.")
+                return
+            d.set_buttons_enabled(False)
+            d.busy("Updating the shelf name.")
+            api = readerapi.ReaderAPI(self.shelf_address)
+            if not await run.io_bound(api.rename_reader, value):
+                d.done("Failed to rename the shelf.")
+                d.set_buttons_enabled(True)
+                return
+            d.busy("Connecting to the shelf.")
+            start = time.time()
+            while not await run.io_bound(api.ping):
+                if time.time() - start > 30:
+                    d.done("The shelf did not come back after renaming.")
+                    d.set_buttons_enabled(True)
+                    return
+                await asyncio.sleep(5)
+            if ".local" in self.shelf_address:
+                address = f"{value}.local"
+                if not await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, address):
+                    d.done("Failed to update the shelf address in the backend.")
+                    d.set_buttons_enabled(True)
+                    return
+                self.shelf_address = address
+                self.address_label.text = address
+            d.close()
+            await self.poll_shelf()
+
+        d.add_close_button()
+        d.add_button("OK", ok, primary=True)
+        d.open()
+
+    # Identify
+
+    async def identify(self):
+        if self.shelf_address is None:
+            return
+        self.identify_label.text = "Identifying..."
+        if await run.io_bound(readerapi.ReaderAPI(self.shelf_address).identify):
+            self.identify_label.text = f"Success {time.strftime('%H:%M:%S')}"
+        else:
+            self.identify_label.text = "Failed to identify the shelf"
+
+    # Firmware upgrade
+
+    async def shelf_ota(self):
+        if self.shelf_address is None:
+            return
+        firmware, error = await run.io_bound(list_firmware)
+        # Strip esp32-tags- and .bin for display
+        names = [fw.replace("esp32-tags-", "").replace(".bin", "") for fw in firmware]
+        options = {n: f"{n} (current)" if n == self.firmware_version else n for n in names}
+
+        d = FormDialog(self.dialog_host, "Shelf firmware upgrade")
+        with d.body:
+            select = ui.select(options, label="Firmware version",
+                               value=self.firmware_version if self.firmware_version in options else (names[0] if names else None)).classes("w-full")
+            progress = ui.linear_progress(value=0, show_value=False).props("rounded size=10px").classes("mt-2")
+        d.add_close_button()
+
+        async def upgrade():
+            assert self.shelf_address is not None
+            api = readerapi.ReaderAPI(self.shelf_address)
+            d.set_buttons_enabled(False)
+            d.busy("Preparing upgrade.")
+            if not await run.io_bound(api.start_ota, f"esp32-tags-{select.value}.bin"):
+                d.done("Failed to start the upgrade.")
+                d.set_buttons_enabled(True)
+                return
+
+            start = time.time()
+            started = False
+            while time.time() - start < OTA_START_TIMEOUT:
+                state = await run.io_bound(link.client.exchange_message, messages.GetOTAState())
+                if isinstance(state, messages.GetOTAStateResponse) and state.in_progress:
+                    started = True
+                    break
+                await asyncio.sleep(0.5)
+            if not started:
+                d.done("Upgrade failed, it did not start.")
+                d.set_buttons_enabled(True)
+                return
+
+            success = False
+            while time.time() - start < OTA_UPDATE_TIMEOUT:
+                state = await run.io_bound(link.client.exchange_message, messages.GetOTAState())
+                if not isinstance(state, messages.GetOTAStateResponse):
+                    d.done("Failed to get the upgrade state from the backend.")
+                    d.set_buttons_enabled(True)
+                    return
+                if state.progress > 0:
+                    d.busy(f"Upgrading, {state.progress}%.")
+                if not state.in_progress:
+                    success = state.success
+                    break
+                progress.value = state.progress / 100
+                await asyncio.sleep(0.5)
+            else:
+                d.done("Upgrade timed out.")
+                d.set_buttons_enabled(True)
+                return
+            if not success:
+                d.done("Upgrade failed.")
+                d.set_buttons_enabled(True)
+                return
+
+            progress.value = 1
+            d.busy("Reconnecting to the upgraded shelf.")
+            await asyncio.sleep(2)  # Wait for the shelf to reboot
+            start = time.time()
+            while not await run.io_bound(api.ping):
+                if time.time() - start > OTA_RESYNC_TIMEOUT:
+                    d.done("Failed to reconnect to the shelf after the upgrade.")
+                    d.set_buttons_enabled(True)
+                    return
+                await asyncio.sleep(0.5)
+            await countdown_close(d)
+            await self.poll_shelf()
+
+        upgrade_button = d.add_button("Upgrade", upgrade, primary=True)
+        if error is not None:
+            d.done(error)
+            upgrade_button.disable()
+            select.disable()
+        d.open()
+
+    # Printer settings
+
+    async def edit_printer_settings(self):
+        settings = BackendSettings()
+        settings.load()
+        local_mqtt = (settings.get(SettingType.PRINTER_LOCAL_MQTT) or "").lower() == "true"
+        prevent_runout = (settings.get(SettingType.PREVENT_FILAMENT_RUNOUT) or "").lower() == "true"
+
+        d = FormDialog(self.dialog_host, "Printer settings")
+        with d.body:
+            serial = ui.input("Serial number", value=settings.get(SettingType.PRINTER_SERIAL) or "").classes("w-full")
+            host = ui.input("IP address", value=settings.get(SettingType.PRINTER_HOST) or "").classes("w-full")
+            access_code = ui.input("Access code", value=settings.get(SettingType.PRINTER_ACCESS_CODE) or "",
+                                   password=True, password_toggle_button=True).classes("w-full")
+            mqtt = ui.switch("Local MQTT", value=local_mqtt)
+            runout = ui.switch("Prevent filament runout", value=prevent_runout)
+            ui.label("Pauses a print that would make a filament run out.").classes("text-caption opacity-70 -mt-2 ml-12")
+
+        def connection() -> tuple[str, str, str, bool]:
+            return (str(serial.value or ""), str(host.value or ""), str(access_code.value or ""), bool(mqtt.value))
+        initial = connection()
+
+        async def ok():
+            d.set_buttons_enabled(False)
+            # Not part of the printer connection, saved whether or not the printer accepts the settings
+            if not await run.io_bound(update_setting, link.client, SettingType.PREVENT_FILAMENT_RUNOUT, str(bool(runout.value))):
+                d.done("Failed to save the settings.")
+                d.set_buttons_enabled(True)
+                return
+            if connection() == initial:
+                d.close()
+                return
+            d.busy("Connecting to the printer.")
+            link.printer_settings_valid = None
+            await run.io_bound(link.client.send_message, messages.UpdatePrinterSettings(*connection()))
+            start = time.time()
+            apologies = {15: "This sometimes takes a full minute.", 30: "Sorry about that, still trying.", 45: "So how was your day?"}
+            while time.time() - start < 75 and link.printer_settings_valid is None:
+                for after, message in list(apologies.items()):
+                    if time.time() - start > after:
+                        d.busy(message)
+                        del apologies[after]
+                await asyncio.sleep(0.5)
+            if link.printer_settings_valid is None:
+                d.done("Timeout connecting to the printer.")
+                d.set_buttons_enabled(True)
+            elif link.printer_settings_valid:
+                await countdown_close(d)
+            else:
+                d.done("Failed to connect to the printer with these settings.")
+                d.set_buttons_enabled(True)
+
+        d.add_close_button()
+        d.add_button("OK", ok, primary=True)
+        d.open()
+
+    # Bambu Cloud
+
+    async def cloud_login(self):
+        async def closed():
+            self.cloud_label.text = await run.io_bound(cloud_status, link.client)
+        dialog = CloudLoginDialog(self.dialog_host)
+        dialog.d.on_closed.append(lambda: background_tasks.create(closed()))
+        await dialog.open()
+
+    # Developer tools
+
+    async def developer_tools(self):
+        dialog = DeveloperDialog(self.dialog_host)
+        dialog.on_saved = self._developer_saved
+        await dialog.open()
+
+    async def _developer_saved(self, developer_mode: bool, verbose_logging: bool, verbose_changed: bool) -> str|None:
+        if not await run.io_bound(update_setting, link.client, SettingType.DEVELOPER_MODE, str(developer_mode)):
+            return "Failed to save developer mode in the backend."
+        link.set_developer_mode(developer_mode)
+        if verbose_changed:
+            # The backend sets the log level of all services and the shelf
+            set_debug_mode(verbose_logging)
+            response = await run.io_bound(link.client.exchange_message, messages.SetDebugMode(verbose_logging))
+            if not isinstance(response, messages.BackendResponse):
+                return "Failed to set verbose logging."
+        self.developer_label.text = self.developer_status()
+        return None

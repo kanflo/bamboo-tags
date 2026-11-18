@@ -1,0 +1,189 @@
+"""The Developer Tools dialog, shown in the Settings page with developer_mode in the config file.
+Ported from remiapp/developerdialog.py"""
+
+import logging
+import subprocess
+import time
+from typing import Any, Awaitable, Callable
+
+from nicegui import run, ui
+
+from webapp.backendlink import link
+from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, service_status, systemctl, unit_name
+from webapp.widgets import FormDialog
+
+logger = logging.getLogger(__name__)
+
+# How often the service status is refreshed while the dialog is shown, in seconds
+STATUS_INTERVAL = 2.0
+
+# Icon, color and tooltip of the service buttons, by verb
+BUTTONS: dict[str, tuple[str, str, str]] = {
+    "start": ("play_arrow", "positive", "Start"),
+    "stop": ("stop", "negative", "Stop"),
+    "restart": ("restart_alt", "primary", "Restart"),
+}
+STATUS_COLORS: dict[str, str] = {"active": "positive", "failed": "negative", "activating": "warning", "deactivating": "warning"}
+
+
+class DeveloperDialog:
+    """Developer mode and verbose logging, the status of the services with buttons for starting,
+    stopping and restarting them, and git pull of the checkout. on_saved(developer_mode,
+    verbose_logging, verbose_changed) is awaited on OK and returns an error message or None."""
+
+    def __init__(self, host: ui.element):
+        self.on_saved: Callable[[bool, bool, bool], Awaitable[str|None]]|None = None
+        self.verbose_logging: bool = logging.getLogger().getEffectiveLevel() <= logging.DEBUG
+        self.busy = False
+        self.active_states: dict[str, str|None] = {s: None for s in SERVICES}
+        self.status_labels: dict[str, ui.label] = {}
+        self.service_buttons: dict[str, dict[str, ui.button]] = {}
+
+        self.d = FormDialog(host, "Developer tools", width="38rem")
+        with self.d.body:
+            self.developer_mode = ui.switch("Developer mode", value=link.developer_mode)
+            ui.label("Shows developer tools, eg. a button that erases a tag.").classes("text-caption opacity-70 -mt-2 ml-12")
+            self.verbose = ui.switch("Verbose logging", value=self.verbose_logging)
+            ui.label("Debug logging in all services, as 'debug on' in the CLI, and debug log lines from the shelf to the shelf log.") \
+                .classes("text-caption opacity-70 -mt-2 ml-12")
+
+            ui.label("Services").classes("text-subtitle2 mt-3")
+            with ui.list().props("dense separator").classes("w-full"):
+                for service in SERVICES:
+                    self._service_row(service)
+
+            ui.label("Code").classes("text-subtitle2 mt-3")
+            with ui.row().classes("w-full items-center no-wrap gap-2"):
+                self.git_label = ui.label("...").classes("flex-1 font-mono text-sm")
+                self.pull_button = ui.button(icon="download", on_click=self.pull).props("flat round color=primary").tooltip("git pull")
+            self.git_output = ui.label("").classes("w-full whitespace-pre-wrap font-mono text-xs max-h-40 overflow-auto")
+            self.restart_all_button = ui.button("Restart all services", icon="restart_alt", on_click=self.restart_all).props("no-caps outline")
+            self.restart_all_button.visible = False
+        self.d.add_close_button()
+        self.d.add_button("OK", self.ok, primary=True)
+        with self.d.body:
+            self.timer = ui.timer(STATUS_INTERVAL, self.update_status)
+        self.d.on_closed.append(self.timer.cancel)
+
+    def _service_row(self, service: str):
+        self.service_buttons[service] = {}
+        with ui.item().classes("px-1"):
+            with ui.item_section():
+                ui.item_label(service)
+            with ui.item_section():
+                self.status_labels[service] = ui.label("...").classes("text-sm")
+            with ui.item_section().props("side").classes("w-28"):
+                with ui.row().classes("gap-0 no-wrap w-full justify-end"):
+                    for verb in SERVICE_VERBS.get(service, list(BUTTONS)):
+                        icon, color, tooltip = BUTTONS[verb]
+                        button = ui.button(icon=icon, on_click=lambda s=service, v=verb: self.run_systemctl(s, v)) \
+                            .props(f"flat round dense color={color}").tooltip(f"{tooltip} {service}")
+                        self.service_buttons[service][verb] = button
+
+    async def open(self):
+        self.d.open()
+        self.git_label.text = await run.io_bound(git_version)
+
+    def _update_buttons(self):
+        """Enable the buttons that make sense for the state of each service: no Start when it is
+        running, no Stop when it is stopped. All are disabled while a command runs."""
+        for service, buttons in self.service_buttons.items():
+            state = self.active_states[service]
+            enabled = {
+                "start": state in ("inactive", "failed"),
+                "stop": state in ("active", "activating", "reloading"),
+                "restart": state is not None and state != "not-found",
+            }
+            for verb, button in buttons.items():
+                button.set_enabled(enabled[verb] and not self.busy)
+
+    async def update_status(self):
+        if self.busy:
+            return
+        try:
+            status = await run.io_bound(service_status)
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.error(f"Cannot get the service status: {e}")
+            for label in self.status_labels.values():
+                label.text = "unavailable"
+            self.active_states = {s: None for s in SERVICES}
+            self._update_buttons()
+            self.d.done("systemctl is not available.")
+            self.timer.cancel()
+            return
+        for service, label in self.status_labels.items():
+            text = status.get(service, "?")
+            label.text = text
+            label.classes(replace=f"text-sm text-{STATUS_COLORS.get(text.split(' ')[0], 'grey')}")
+            self.active_states[service] = "not-found" if text == "not installed" else text.split(" ")[0]
+        self._update_buttons()
+
+    def _set_busy(self, busy: bool):
+        self.busy = busy
+        self.pull_button.set_enabled(not busy)
+        self.restart_all_button.set_enabled(not busy)
+        self._update_buttons()
+
+    async def run_systemctl(self, service: str, verb: str):
+        if self.busy:
+            return
+        self._set_busy(True)
+        if service == "web":
+            self.d.busy("Restarting the web app, the page reconnects in a few seconds.")
+        else:
+            self.d.busy(f"{verb.capitalize()}ing {service}.")
+        logger.info(f"Running systemctl {verb} {unit_name(service)}")
+        error = await run.io_bound(systemctl, verb, unit_name(service))
+        if error is None:
+            self.d.done(f"{service}: {verb} done at {time.strftime('%H:%M:%S')}.")
+        else:
+            logger.error(f"systemctl {verb} {unit_name(service)} failed: {error}")
+            self.d.done(f"{service}: {verb} failed: {error}")
+        self._set_busy(False)
+        await self.update_status()
+
+    async def pull(self):
+        if self.busy:
+            return
+        self._set_busy(True)
+        self.git_output.text = ""
+        self.d.busy("Pulling.")
+        before = await run.io_bound(git_version)
+        ok, output = await run.io_bound(git_pull)
+        self.git_output.text = output
+        after = await run.io_bound(git_version)
+        if not ok:
+            logger.error(f"git pull failed: {output}")
+            self.d.done("git pull failed.")
+        elif after != before:
+            self.d.done("Pulled, restart the services to run the new code.")
+            self.restart_all_button.visible = True
+        else:
+            self.d.done("Already up to date.")
+        self.git_label.text = after
+        self._set_busy(False)
+
+    async def restart_all(self):
+        """Restart all running services by restarting bambootags.target, its services are PartOf it"""
+        if self.busy:
+            return
+        self._set_busy(True)
+        self.d.busy("Restarting all services, the page reconnects in a few seconds.")
+        error = await run.io_bound(systemctl, "restart", "bambootags.target")
+        if error is not None:
+            self.d.done(f"Restarting all services failed: {error}")
+        else:
+            self.d.done(f"Restarted all services at {time.strftime('%H:%M:%S')}.")
+            self.restart_all_button.visible = False
+        self._set_busy(False)
+
+    async def ok(self):
+        if self.on_saved is not None:
+            self.d.set_buttons_enabled(False)
+            error = await self.on_saved(bool(self.developer_mode.value), bool(self.verbose.value),
+                                        bool(self.verbose.value) != self.verbose_logging)
+            self.d.set_buttons_enabled(True)
+            if error is not None:
+                self.d.done(error)
+                return
+        self.d.close()

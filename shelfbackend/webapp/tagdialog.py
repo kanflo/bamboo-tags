@@ -1,0 +1,217 @@
+"""The dialog for writing a tag in a slot, ported from remiapp/tagdialog.py"""
+
+import logging
+from typing import Any
+
+import yaml
+from nicegui import run, ui
+
+from bambooconfig import cfg
+from config import config
+from datatypes.tag import Tag
+import messages
+from webapp.backendlink import link
+from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_spool_weights, lookup_spool_weight, write_tag
+from webapp.widgets import FormDialog, Quiet
+
+logger = logging.getLogger(__name__)
+
+
+def _load_last_tag() -> Tag|None:
+    """The last written tag, offered when writing the next one"""
+    try:
+        with open(cfg.last_tag_file, "r") as f:
+            data = yaml.safe_load(f)
+    except FileNotFoundError:
+        return None
+    if data is None:
+        return None
+    tag = Tag(data.get("uid", "0"))
+    tag.data = data.get("data", "")
+    return tag
+
+
+def _save_last_tag(tag: Tag):
+    with open(cfg.last_tag_file, "w") as f:
+        yaml.dump({"uid": tag.uid, "data": tag.data}, f)
+
+
+def _int(value: Any) -> int|None:
+    """The value of a number input, None if empty"""
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return int(float(value))
+    except ValueError:
+        return None
+
+
+class TagDialog:
+    """Edit and write the tag in a slot. For a new (unwritten) tag, the weights can be entered too."""
+
+    def __init__(self, host: ui.element, slot_index: int, tag: Tag):
+        self.slot_index = slot_index
+        self.fresh_tag: bool = not tag.is_valid
+        self.tag = Tag("0")  # Illegal UID, set by copy()
+        self.tag.copy(tag)
+        self.quiet = Quiet()
+        self.spool_weights: list[dict[str, Any]] = []
+        self.spool_weight_edited = False
+        # The total weight is prefilled from filament and spool weight until the user edits it
+        self.total_weight_edited = False
+
+        self.filaments: dict[str, str] = Tag.read_filaments()
+        options = sorted(self.filaments.values())
+        if self.tag.type_code != "" and self.tag.type_code not in self.filaments:
+            # In case our filament list is out of sync
+            options.insert(0, f"Unknown ({self.tag.type_code})")
+
+        old_tag = _load_last_tag()
+        if self.fresh_tag and old_tag is not None:
+            # Start from the previously written tag
+            if old_tag.owner is not None:
+                self.tag.owner = old_tag.owner
+            self.tag.owner_serial = old_tag.owner_serial
+            self.tag.maker = old_tag.maker
+            self.tag.type_code = old_tag.type_code
+
+        color_code = self.tag.color_code or "000000"
+        color_code = f"#{color_code[:6]}"
+        if self.tag.type_code in self.filaments:
+            selected = self.filaments[self.tag.type_code]
+        elif self.tag.type_code != "":
+            selected = f"Unknown ({self.tag.type_code})"
+        else:
+            selected = "Generic PLA" if "Generic PLA" in options else options[0]
+
+        self.d = FormDialog(host, f"{'Write new' if self.fresh_tag else 'Edit'} filament in slot {slot_index+1}")
+        with self.d.body:
+            self.owner = ui.input("Owner", value=self.tag.owner or "").classes("w-full")
+            self.type = ui.select(options, label="Filament type", value=selected, with_input=True,
+                                  on_change=self._on_maker_or_type_changed).classes("w-full")
+            self.maker = ui.input("Maker", value=self.tag.maker, on_change=self._on_maker_or_type_changed).classes("w-full")
+            with ui.row().classes("w-full gap-3 no-wrap"):
+                self.color_name = ui.input("Color", value=self.tag.color_name).classes("flex-1")
+                self.color = ui.color_input("Color code", value=color_code, preview=True).classes("w-40")
+            if self.fresh_tag:
+                ui.separator().classes("my-2")
+                self.fresh_roll = ui.switch("Fresh roll", on_change=self._on_fresh_roll_changed)
+                with ui.element("div").classes("grid grid-cols-1 sm:grid-cols-3 gap-3 w-full"):
+                    self.total_weight = ui.number("Total weight (g)", min=0, precision=0,
+                                                  on_change=self._on_total_weight_changed)
+                    self.filament_weight = ui.number("Filament weight (g)", min=0, precision=0,
+                                                     on_change=lambda: self._update_weights())
+                    self.spool_weight = ui.number("Spool weight (g)", min=0, precision=0,
+                                                  on_change=self._on_spool_weight_changed)
+                self.total_weight.disable()
+                ui.label("For a fresh roll, weigh it to learn the weight of the empty spool.").classes("text-xs opacity-70")
+        self.d.add_close_button()
+        self.save_button = self.d.add_button("Write tag", self.save, primary=True)
+
+    async def open(self):
+        self.d.open()
+        if self.fresh_tag:
+            self.spool_weights = await run.io_bound(get_spool_weights, link.client)
+            self.quiet.set(self.spool_weight, lookup_spool_weight(self.spool_weights, self.tag.maker, self._selected_type_code()))
+
+    def _selected_type_code(self) -> str:
+        name = str(self.type.value)
+        for code, description in self.filaments.items():
+            if description == name:
+                return code
+        return self.tag.type_code
+
+    def _on_fresh_roll_changed(self):
+        self.total_weight.set_enabled(self.fresh_roll.value)
+        if self.fresh_roll.value:
+            self.quiet.set(self.filament_weight, FRESH_ROLL_FILAMENT_WEIGHT)
+            self._update_weights()
+
+    def _on_total_weight_changed(self):
+        if self.quiet.active:
+            return
+        self.total_weight_edited = True
+        self._update_weights()
+
+    def _on_spool_weight_changed(self):
+        if self.quiet.active:
+            return
+        self.spool_weight_edited = True
+        # The spool weight was entered by hand, derive the total weight from it
+        self.total_weight_edited = False
+        self._update_weights()
+
+    def _on_maker_or_type_changed(self):
+        """Follow the known spool weight for the maker and filament type unless the user has edited it"""
+        if not self.fresh_tag or self.spool_weight_edited:
+            return
+        self.quiet.set(self.spool_weight, lookup_spool_weight(self.spool_weights, str(self.maker.value), self._selected_type_code()))
+        self._update_weights()
+
+    def _update_weights(self):
+        """For a fresh roll, prefill the total weight from the filament and known spool weight, or once
+        the user has entered the total weight, compute the spool weight as total minus filament weight"""
+        if self.quiet.active or not self.fresh_tag or not self.fresh_roll.value:
+            return
+        filament = _int(self.filament_weight.value)
+        if filament is None:
+            return
+        if not self.total_weight_edited:
+            spool = _int(self.spool_weight.value)
+            if spool is not None:
+                self.quiet.set(self.total_weight, filament + spool)
+            return
+        total = _int(self.total_weight.value)
+        if total is None or total < filament:
+            return
+        self.quiet.set(self.spool_weight, total - filament)
+        # A measured spool weight, save it to the spool weight table
+        self.spool_weight_edited = True
+
+    async def save(self):
+        self.d.set_buttons_enabled(False)
+        self.d.busy("Writing filament tag...")
+
+        bumped_tag_serial = False
+        if self.tag.owner_serial == "":
+            bumped_tag_serial = True
+            self.tag.owner_serial = f"{config['current_serial']:04x}"
+        # The format of the color code is RRGGBBAA, the color input has no alpha
+        self.tag.color_code = str(self.color.value or "#000000").lower().replace("#", "")[:6] + "ff"
+        self.tag.color_name = str(self.color_name.value)
+        self.tag.maker = str(self.maker.value)
+        self.tag.owner = str(self.owner.value)
+        self.tag.type_code = self._selected_type_code()
+        filament_weight = _int(self.filament_weight.value) if self.fresh_tag else None
+        spool_weight = _int(self.spool_weight.value) if self.fresh_tag else None
+
+        logger.info(f"Writing tag {self.tag} in slot {self.slot_index+1}")
+        try:
+            error = await run.io_bound(write_tag, link.client, self.slot_index, self.tag)
+        except Exception as e:
+            logger.error("Error writing tag", exc_info=e)
+            error = "Failed to write tag"
+        if error is not None:
+            self.d.done(error)
+            self.d.set_buttons_enabled(True)
+            return
+
+        _save_last_tag(self.tag)
+        if bumped_tag_serial:
+            config["current_serial"] = int(config["current_serial"]) + 1
+        await run.io_bound(self._publish, filament_weight, spool_weight)
+        self.d.close()
+        ui.notify(f"Wrote the tag in slot {self.slot_index+1}", type="positive")
+
+    def _publish(self, filament_weight: int|None, spool_weight: int|None):
+        """Let the backend know about the new tag and save the weights"""
+        client = link.client
+        response = client.exchange_message(messages.TagFound(self.slot_index, self.tag))
+        logger.info(f"Published tag to backend: {response}")
+        if filament_weight is not None or spool_weight is not None:
+            response = client.exchange_message(messages.SetFilamentWeightMessage(self.tag.uid, filament_weight, spool_weight))
+            logger.info(f"Saved filament weight {filament_weight}g, spool weight {spool_weight}g: {response}")
+        known = lookup_spool_weight(self.spool_weights, self.tag.maker, self.tag.type_code)
+        if self.spool_weight_edited and spool_weight is not None and spool_weight != known and len(self.tag.maker.strip()) > 0:
+            response = client.exchange_message(messages.SaveSpoolWeightMessage(self.tag.maker, self.tag.type_code, spool_weight, True))
+            logger.info(f"Saved spool weight {self.tag.maker}/{self.tag.type_code} = {spool_weight}g: {response}")

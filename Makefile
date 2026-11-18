@@ -1,4 +1,4 @@
-SERVICES := backend rest printer remi shelflog snitch
+SERVICES := backend rest printer remi web shelflog snitch
 # The services in 'make viewlog', i.e. all but the snitch and the shelf log, which have their own logs
 TARGET_SERVICES := $(filter-out snitch shelflog,$(SERVICES))
 UNITS := bambootags.slice bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))

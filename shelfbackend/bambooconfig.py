@@ -43,6 +43,10 @@ class BambooConfig:
     # eg. a button that erases a tag, are turned on and off
     developer_mode: bool = False
 
+    # [web] The NiceGUI web UI, uses last_tag_file and developer_mode from [remi]
+    web_address: str = "0.0.0.0"
+    web_port: int = 8081
+
     # [snitch] UDP receiver of message copies, for debugging
     snitch_host: str = "127.0.0.1"
     snitch_port: int = 9999
@@ -70,6 +74,8 @@ _OPTIONS: dict[tuple[str, str], str] = {
     ("remi", "port"): "remi_port",
     ("remi", "last_tag_file"): "last_tag_file",
     ("remi", "developer_mode"): "developer_mode",
+    ("web", "address"): "web_address",
+    ("web", "port"): "web_port",
     ("snitch", "host"): "snitch_host",
     ("snitch", "port"): "snitch_port",
     ("shelflog", "address"): "shelflog_address",
