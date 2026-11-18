@@ -22,6 +22,12 @@ RUN_GROUP := $(shell stat -c %G $(CURDIR) 2>/dev/null)
 
 # Debian/Raspberry Pi OS packages needed to build systemd-python when pip installs it
 APT_DEPS := build-essential pkg-config libsystemd-dev python3-dev python3-venv
+# venv311 builds systemd-python too. A python3.11 from apt (eg. next to Python 3.10 on Ubuntu 22.04)
+# has its own headers package, python3-dev only has those of the default python3.
+# (A Python 3.11 installed by 'make python311' brings its headers.)
+ifneq ($(wildcard /usr/bin/python3.11),)
+APT_DEPS += python3.11-dev python3.11-venv
+endif
 
 .PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog snitchlog shelflog
 .DEFAULT_GOAL := help
