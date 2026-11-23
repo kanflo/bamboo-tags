@@ -675,7 +675,7 @@ class FilamentBackend:
             else:
                 logger.error("Printer settings failed validation")
             self.send_message(sock, messages.BackendResponse("OK"))
-            self.send_to("REMI Push", msg)
+            self.send_to("Web Push", msg)
         elif isinstance(msg, messages.GetFilamentsMessage):
             logger.info(f"🟠 Received get filaments request")
             rows = list(Filament.select()) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType, reportUnknownArgumentType]

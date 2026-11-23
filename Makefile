@@ -1,4 +1,8 @@
-SERVICES := backend rest printer remi web shelflog snitch
+SERVICES := backend rest printer web shelflog snitch
+# Services that were replaced, removed by 'make install' if still installed: remi was the web UI before
+# the NiceGUI app (web) replaced it
+OLD_SERVICES := remi
+OLD_UNITS := $(addprefix bambootags-,$(addsuffix .service,$(OLD_SERVICES)))
 # The services in 'make viewlog', i.e. all but the snitch and the shelf log, which have their own logs
 TARGET_SERVICES := $(filter-out snitch shelflog,$(SERVICES))
 UNITS := bambootags.slice bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))
@@ -7,7 +11,7 @@ UNIT_DIR := /etc/systemd/system
 APP_DIR := $(CURDIR)/shelfbackend
 CONFIG_DIR := /etc/bambootags
 CONFIG := $(CONFIG_DIR)/bambootags.conf
-# Lets the service user start/stop/restart the services, used by Developer Tools in REMI
+# Lets the service user start/stop/restart the services, used by Developer Tools in the web app
 POLKIT_RULE := /etc/polkit-1/rules.d/50-bambootags.rules
 PYTHON ?= python3
 # uv, used to install Python 3.11 when the system has none (see 'make python311')
@@ -54,6 +58,13 @@ venv: ## Create the Python venvs in shelfbackend/ (run as yourself, not root)
 install: ## Install units, the polkit rule and copy the sample config to /etc (never overwritten), does not start anything
 	@test -x $(APP_DIR)/venv/bin/python -a -x $(APP_DIR)/venv311/bin/python || \
 		{ echo "Python venvs missing, run 'make venv' first"; exit 1; }
+	@for f in $(OLD_UNITS); do \
+		if [ -e $(UNIT_DIR)/$$f ]; then \
+			echo "Removing $$f, it has been replaced"; \
+			$(SUDO) systemctl disable --now $$f; \
+			$(SUDO) rm -f $(UNIT_DIR)/$$f; \
+		fi; \
+	done
 	for f in $(UNITS); do \
 		sed -e 's|@DIR@|$(APP_DIR)|g' -e 's|@CONFIG@|$(CONFIG)|g' -e 's|@USER@|$(RUN_USER)|g' -e 's|@GROUP@|$(RUN_GROUP)|g' system/systemd/$$f \
 			| $(SUDO) tee $(UNIT_DIR)/$$f > /dev/null; \
@@ -93,7 +104,8 @@ status: ## Show status of all services
 
 uninstall: ## Stop, disable and remove the units (keeps the config in /etc/bambootags)
 	-$(SUDO) systemctl disable --now bambootags.target $(addprefix bambootags-,$(addsuffix .service,$(SERVICES)))
-	$(SUDO) rm -f $(addprefix $(UNIT_DIR)/,$(UNITS)) $(POLKIT_RULE)
+	-$(SUDO) systemctl disable --now $(OLD_UNITS) 2>/dev/null
+	$(SUDO) rm -f $(addprefix $(UNIT_DIR)/,$(UNITS) $(OLD_UNITS)) $(POLKIT_RULE)
 	$(SUDO) systemctl daemon-reload
 
 cli: ## Run the interactive CLI against the running backend (extra arguments: CLI_ARGS=--full-log)

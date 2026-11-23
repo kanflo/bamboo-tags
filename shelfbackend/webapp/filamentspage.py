@@ -1,5 +1,4 @@
-"""The Filaments page: the filament database, ported from remiapp/filamentdialog.py and
-remiapp/filamenteditdialog.py"""
+"""The Filaments page: the filament database"""
 
 import logging
 from datetime import datetime, timezone

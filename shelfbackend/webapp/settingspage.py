@@ -1,4 +1,4 @@
-"""The Settings page, ported from remiapp/settingsdialog.py"""
+"""The Settings page"""
 
 import asyncio
 import logging

@@ -32,7 +32,7 @@ class SettingType(Enum):
     PRINTER_ACCESS_CODE = "_printer_access_code"
     # "True" to pause a print that would make a filament run out
     PREVENT_FILAMENT_RUNOUT = "prevent_filament_runout"
-    # "True" to show the developer tools, only used with developer_mode in the [remi] section
+    # "True" to show the developer tools, only used with developer_mode in the [web] section
     # of the config file
     DEVELOPER_MODE = "developer_mode"
 

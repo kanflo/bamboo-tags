@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-"""The filament shelf web app, built with NiceGUI. Replaces the REMI app (app_remi.py)."""
+"""The filament shelf web app, built with NiceGUI."""
 
 import argparse
 import logging

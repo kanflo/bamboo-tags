@@ -65,8 +65,8 @@ def main():
     # Make sure colors are deterministic
     colors.lookup("Backend")
     colors.lookup("RestAPI")
-    colors.lookup("REMI")
-    colors.lookup("REMI Push")
+    colors.lookup("Web")
+    colors.lookup("Web Push")
     colors.lookup("Printer")
     colors.lookup("Printer Push")
     colors.lookup("CliClient")

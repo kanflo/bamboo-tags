@@ -30,7 +30,7 @@ class ShelfClient:
             blocking_reconnect: If the connection is lost, wait in recv_message() until reconnected.
                 If False, recv_message() returns None and the next message exchange tries to
                 reconnect once, is_connected() tells if the connection was lost. For apps that
-                must not hang while the backend is down, eg. REMI.
+                must not hang while the backend is down, eg. the web app.
         """
         # None means use the config file values, looked up at connect time as the
         # client may be created before the config file has been loaded
@@ -43,7 +43,7 @@ class ShelfClient:
         self._timeout = 2.0
         self._snitch: ShelfSnitch = ShelfSnitch()
         # Held while a message is sent and its response received. The client may be used from
-        # several threads (eg. REMI dialogs and their worker threads), without it one thread
+        # several threads (eg. the web app pages and their worker threads), without it one thread
         # could receive the response meant for another. Reentrant: _exchange() may reconnect,
         # which exchanges a Hello.
         self._lock: threading.RLock = threading.RLock()

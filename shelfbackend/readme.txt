@@ -2,8 +2,8 @@ The system is now updated in several pieces
 
 app_backend.py : keeps track of all the data (hence "backend")
 app_printer.py : syncs data from the printer to the backend
-app_rest.py : handles the REST api called by the filament shelf and the REMI app
-app_remi.py : the REMI app
+app_rest.py : handles the REST api called by the filament shelf and the web app
+app_web.py : the web app (NiceGUI)
 
 
 Running:

@@ -7,8 +7,7 @@ checkout, in the slice bambootags.slice and grouped by bambootags.target:
   bambootags-backend   app_backend.py, keeper of all state, the others connect to it
   bambootags-rest      app_rest.py, REST API for the shelf + OTA firmware server
   bambootags-printer   app_printer.py, printer sync (uses venv311)
-  bambootags-remi      app_remi.py, the REMI web UI (port 8080), being replaced by bambootags-web
-  bambootags-web       app_web.py, the NiceGUI web UI (port 8081)
+  bambootags-web       app_web.py, the web UI (NiceGUI, port 8080)
   bambootags-shelflog app_shelflog.py, receives the log of the shelf (ESP32) over UDP
   bambootags-snitch    app_snitch.py, message debug log, NOT started by the target
 
@@ -46,7 +45,7 @@ make install
 make install also installs a polkit rule (system/polkit/50-bambootags.rules) to
 /etc/polkit-1/rules.d/ that lets the user running the services start, stop and restart
 the bambootags units with systemctl, without sudo. It is used by Developer Tools in the
-REMI Settings dialog (shown with developer_mode = yes in [remi] in the config). It needs
+Settings page of the web app (shown with developer_mode = yes in [web] in the config). It needs
 polkit 0.106 or later (Raspberry Pi OS / Debian bookworm or later).
 
 Configure by editing /etc/bambootags/bambootags.conf, then start all services and
@@ -56,6 +55,11 @@ make start
 
 Run `make install` again after changing the unit files, followed by `make restart` if
 the services are running. After changing code `make restart` is enough.
+
+Upgrading from REMI: the web UI used to be bambootags-remi (app_remi.py). `make venv`
+(NiceGUI is a new requirement), then `make install` stops, disables and removes
+bambootags-remi and installs bambootags-web, then `make restart` starts it on port 8080.
+The [remi] section of an existing config is still read as [web], rename it at leisure.
 
 Restart / stop all services (stopped services still start on boot):
 

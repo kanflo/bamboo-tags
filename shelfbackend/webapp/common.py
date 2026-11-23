@@ -1,5 +1,5 @@
 """Helpers of the web app that do not depend on the UI. They block, call them with run.io_bound()
-from the UI. Most are ported from the REMI app (remiapp/), which cannot be imported without REMI."""
+from the UI."""
 
 import json
 import logging
@@ -25,7 +25,7 @@ FILAMENTS_PATH = Path(__file__).parent.parent.resolve() / "pybambu" / "filaments
 FRESH_ROLL_FILAMENT_WEIGHT = 1000
 
 # The services, as in SERVICES in the Makefile. The units are bambootags-<service>.service.
-SERVICES: list[str] = ["backend", "rest", "printer", "remi", "web", "shelflog", "snitch"]
+SERVICES: list[str] = ["backend", "rest", "printer", "web", "shelflog", "snitch"]
 # Services that only get some of the buttons, the others get start, stop and restart
 SERVICE_VERBS: dict[str, list[str]] = {
     # Only Restart: there would be no UI left to start it again

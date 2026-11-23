@@ -35,17 +35,13 @@ class BambooConfig:
     ota_cert_file: str = "server.crt"
     ota_key_file: str = "server.key"
 
-    # [remi] The REMI web UI
-    remi_address: str = "0.0.0.0"
-    remi_port: int = 8080
+    # [web] The web UI
+    web_address: str = "0.0.0.0"
+    web_port: int = 8080
     last_tag_file: str = "data/last_tag.yaml"
-    # Shows the Developer section in the Settings dialog (on when no config file is loaded), where the developer tools in the UI,
+    # Shows the Developer section in the Settings page (on when no config file is loaded), where the developer tools in the UI,
     # eg. a button that erases a tag, are turned on and off
     developer_mode: bool = False
-
-    # [web] The NiceGUI web UI, uses last_tag_file and developer_mode from [remi]
-    web_address: str = "0.0.0.0"
-    web_port: int = 8081
 
     # [snitch] UDP receiver of message copies, for debugging
     snitch_host: str = "127.0.0.1"
@@ -70,12 +66,10 @@ _OPTIONS: dict[tuple[str, str], str] = {
     ("rest", "firmware_dir"): "firmware_dir",
     ("rest", "ota_cert_file"): "ota_cert_file",
     ("rest", "ota_key_file"): "ota_key_file",
-    ("remi", "address"): "remi_address",
-    ("remi", "port"): "remi_port",
-    ("remi", "last_tag_file"): "last_tag_file",
-    ("remi", "developer_mode"): "developer_mode",
     ("web", "address"): "web_address",
     ("web", "port"): "web_port",
+    ("web", "last_tag_file"): "last_tag_file",
+    ("web", "developer_mode"): "developer_mode",
     ("snitch", "host"): "snitch_host",
     ("snitch", "port"): "snitch_port",
     ("shelflog", "address"): "shelflog_address",
@@ -97,30 +91,37 @@ def load(path: str | None) -> BambooConfig:
         raise FileNotFoundError(f"Config file {path} not found")
 
     known_sections = {section for section, _ in _OPTIONS}
-    for section in parser.sections():
+    for file_section in parser.sections():
+        section = _OLD_SECTIONS.get(file_section, file_section)
+        if section != file_section:
+            logger.warning(f"[{file_section}] in {path} is an old name, rename it to [{section}]")
         if section not in known_sections:
-            logger.warning(f"Unknown section [{section}] in {path}")
+            logger.warning(f"Unknown section [{file_section}] in {path}")
             continue
-        for option, value in parser.items(section):
+        for option, value in parser.items(file_section):
             attr = _OPTIONS.get((section, option))
             if attr is None:
-                logger.warning(f"Unknown option '{option}' in [{section}] in {path}")
+                logger.warning(f"Unknown option '{option}' in [{file_section}] in {path}")
                 continue
             if isinstance(getattr(cfg, attr), bool):
                 try:
-                    setattr(cfg, attr, parser.getboolean(section, option))
+                    setattr(cfg, attr, parser.getboolean(file_section, option))
                 except ValueError:
-                    raise ValueError(f"[{section}] {option} must be a boolean (yes/no, true/false, on/off, 1/0), got '{value}'")
+                    raise ValueError(f"[{file_section}] {option} must be a boolean (yes/no, true/false, on/off, 1/0), got '{value}'")
             elif isinstance(getattr(cfg, attr), int):
                 try:
                     setattr(cfg, attr, int(value))
                 except ValueError:
-                    raise ValueError(f"[{section}] {option} must be an integer, got '{value}'")
+                    raise ValueError(f"[{file_section}] {option} must be an integer, got '{value}'")
             else:
                 setattr(cfg, attr, str(pathlib.Path(value).expanduser()) if attr in _PATHS else value)
     logger.info(f"Loaded config from {path}")
     return cfg
 
+
+# Old section names, still read as the new name. [remi] was the web UI before it was replaced by the
+# NiceGUI app, the config file in /etc is never overwritten by 'make install' so it may still have it.
+_OLD_SECTIONS: dict[str, str] = {"remi": "web"}
 
 _PATHS = {"database", "settings_file", "firmware_dir", "ota_cert_file", "ota_key_file", "last_tag_file"}
 

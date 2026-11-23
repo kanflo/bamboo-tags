@@ -1,4 +1,4 @@
-"""The dialog for writing a tag in a slot, ported from remiapp/tagdialog.py"""
+"""The dialog for writing a tag in a slot"""
 
 import logging
 from typing import Any

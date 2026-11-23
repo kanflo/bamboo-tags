@@ -1,4 +1,4 @@
-"""The dialog for logging in to Bambu Cloud, ported from remiapp/clouddialog.py"""
+"""The dialog for logging in to Bambu Cloud"""
 
 import asyncio
 import logging

@@ -1,5 +1,5 @@
 // Lets the user running the Bamboo Tags services start, stop and restart them with systemctl,
-// without sudo. Used by the Developer Tools dialog in REMI. Only the bambootags units and only
+// without sudo. Used by the Developer Tools dialog in the web app. Only the bambootags units and only
 // these three verbs are allowed.
 //
 // Installed to /etc/polkit-1/rules.d/ by 'make install', @USER@ is filled in. Needs polkit 0.106

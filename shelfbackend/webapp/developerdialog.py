@@ -1,5 +1,4 @@
-"""The Developer Tools dialog, shown in the Settings page with developer_mode in the config file.
-Ported from remiapp/developerdialog.py"""
+"""The Developer Tools dialog, shown in the Settings page with developer_mode in the config file."""
 
 import logging
 import subprocess

@@ -7,7 +7,7 @@ gnome-terminal --tab --title="Backend" -- fish -c "cd shelfbackend && ./launch_b
 sleep 0.5
 gnome-terminal --tab --title="Rest" -- fish -c "cd shelfbackend && ./launch_rest.sh ; exec fish" &
 sleep 0.5
-gnome-terminal --tab --title="Remi" -- fish -c "cd shelfbackend && ./launch_remi.sh ; exec fish" &
+gnome-terminal --tab --title="Web" -- fish -c "cd shelfbackend && ./launch_web.sh ; exec fish" &
 sleep 0.5
 gnome-terminal --tab --title="Snitch" -- fish -c "cd shelfbackend && ./launch_snitch.sh ; exec fish" &
 sleep 0.5
