@@ -107,6 +107,11 @@ that (from boot) is kept on the shelf and sent then:
 
 make shelflog
 
+To view the combined log of all services and the shelf in one stream (busy when the
+shelf logs at debug level):
+
+make alllog
+
 To view a single service (also includes its tracebacks):
 
 journalctl -t bambootags-backend -f

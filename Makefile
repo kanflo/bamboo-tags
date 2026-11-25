@@ -33,7 +33,7 @@ ifneq ($(wildcard /usr/bin/python3.11),)
 APT_DEPS += python3.11-dev python3.11-venv
 endif
 
-.PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog snitchlog shelflog
+.PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog alllog snitchlog shelflog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -122,7 +122,7 @@ stopsnitch: ## Stop the snitch
 # terminal), the units match everything systemd captures from the services' stdout/stderr,
 # such as tracebacks from crashes and import errors. '+' means OR, matches on the same field
 # are ORed too. The snitch and the shelf log are left out: they log with APP=bambootags-snitch
-# and APP=bambootags-shelflog, see snitchlog and shelflog.
+# and APP=bambootags-shelflog, see snitchlog and shelflog. alllog adds the shelf log.
 viewlog: ## Follow the combined log of all services, including crashes (not the snitch)
 	journalctl APP=bambootags + $(foreach s,$(TARGET_SERVICES),_SYSTEMD_UNIT=bambootags-$(s).service) -f
 
@@ -131,3 +131,6 @@ snitchlog: ## Follow the snitch log, including crashes
 
 shelflog: ## Follow the log of the shelf (ESP32), including crashes of the listener
 	journalctl -t bambootags-shelflog -f
+
+alllog: ## Follow the log of all services and the shelf (ESP32), including crashes (not the snitch)
+	journalctl APP=bambootags + APP=bambootags-shelflog + $(foreach s,$(TARGET_SERVICES) shelflog,_SYSTEMD_UNIT=bambootags-$(s).service) -f
