@@ -8,22 +8,67 @@ Luckily, the AMS can be configured using Bambu Studio which means that this door
 
 ## Shopping list
 
-You need a RaspberryPi Pico W, 4x [NFC tag readers](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi&crid=2KXHZE01SNNIT&sprefix=arduino+rfid+mfrc522+spi%2Caps%2C73&ref=nb_sb_noss) and a bunch of [NTAG213 NFC-tags](https://www.amazon.se/s?k=NTAG213&crid=2DNSWP0PV46RW&sprefix=ntag213%2Caps%2C92&ref=nb_sb_noss_1) [Amazon links, no affiliation]. A few LEDs, some wiring and breadboards are needed too. And a computer that can host your filament tag database (a Python script).
+- A YD-ESP32-S3 board, which plugs into the shelf PCB through the adapter in `hw/filament-shelf-yd-esp32-s3/`.
+- 4x [MFRC522 NFC tag readers](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) and a bunch of [NTAG213 NFC tags](https://www.amazon.se/s?k=NTAG213) (Amazon links, no affiliation).
+- The parts for the shelf PCB, see its [BOM](hw/filament-shelf/bom.md).
+- The two PCBs, ready to order from a PCB maker: the [shelf PCB gerbers](hw/filament-shelf/gerbers/filament-shelf-gerbers-v1.zip) and the [ESP32 adapter gerbers](hw/filament-shelf-yd-esp32-s3/gerbers/filament-shelf-yd-esp32-s3-gerbers-v1.zip).
+- A computer on the same network as the printer to run the backend, such as a Raspberry Pi.
 
 ## Theory of operation
 
-When you place a roll of filament in the AMS and the tag equipped box on the shelf (in the corresponding "slot") the tag will be read and sent to the tag database. The content is synchronized with the AMS on the printer and once completed, the tag database will inform the Pico W that the slot has been synchronized. The status will be indicated with LEDs on the shelf.
+When you put a roll of filament in the AMS and its tagged box in the matching slot on the shelf, the shelf reads the tag and sends it to the backend. The backend sets up the AMS slot with the filament type and color. When that is done, it tells the shelf, which shows the slot as synced on its LED.
 
-If a tag is unwritten, you will have the option of formatting it and writing the relevant information for the roll of filament the box holds.
+If a tag is blank, you can write it from the web app with the filament in the box: owner, maker, type, color and, for a fresh roll, its weight.
 
-## (Scary) Software
+## System design
 
-As not all 3d printer enthusiast are software engineers, I have made my best effort in creating something that requires zero knowledge of coding. The trickiest part is getting the firmware on the Pico W (and adding your WiFi credentials) but the ample documentation should assist you.
+The system has two parts.
 
-## System Design
+**The shelf** (`esp32-tags/`) is ESP-IDF firmware for the ESP32-S3. It reads the four tag readers, drives the slot LEDs and has a small REST API for the backend: writing tags, LEDs, identify, rename, restart and over-the-air (OTA) firmware updates. You set up its WiFi from your phone with the ESP SoftAP Prov app. It sends its log over UDP to the backend host.
 
-The system contains of two parts, one of them having two sub parts. First we have the "shelf" with the tag readers running on the EPS32. The "shelf" also has a REST API for controlling the LEDs and a few other things. Second we have the tag server that can run on any computer including a Raspberry Pi. This contains of the "frontend" (the web application) for interacting with the tags. It also contains the "backend" that is the "keeper of tag state" and is responsible for interacting with your Bambu printer.
+**The backend** (`shelfbackend/`) is a set of Python services that run as systemd units, for example on a Raspberry Pi:
 
-When a valid tag is read, the tag reader starts flashing the corresponding LED in "sync mode" and sends the tag to the backend. The backend will attempt to syncronize the tag information with the corresponding AMS slot. When successful, the backend will call the REST API on the shelf and light the corresponding LED.
+| Service | What it does |
+| --- | --- |
+| `backend` | Keeper of all state, the filament database. The other services connect to it. |
+| `rest` | The REST API the shelf calls, and the server for OTA firmware updates. |
+| `printer` | Talks to the Bambu printer (MQTT, Bambu Cloud) and syncs the AMS slots. |
+| `web` | The web app ([NiceGUI](https://nicegui.io)) on port 8080. Works on phones and desktops: slots, writing tags, the filament list and settings. |
+| `shelflog` | Receives the shelf's log and writes it to the systemd journal. |
+| `snitch` | Optional debug tool that logs a copy of every message. |
 
-When a user connects to the frontend, it will query the backend for the current state of all tag readers. Additionally, when the backend starts it will do the same for the tag reader. As the frontend is designed, it is not running when noone is connected meaning it cannot hold any state.
+The services talk to the backend over TCP. The web app gets pushed updates, so it shows the shelf state live in every open browser.
+
+## Getting started
+
+1. Flash the firmware in `esp32-tags/` to the shelf (see `esp32-tags/readme.txt`) and set up its WiFi with the ESP SoftAP Prov app.
+2. On the backend host, from the top of the repo:
+
+   ```
+   make deps
+   make venv
+   make install
+   ```
+
+3. Edit `/etc/bambootags/bambootags.conf`, then start the services:
+
+   ```
+   make start
+   ```
+
+4. Open `http://<host>:8080`. In Settings, set the shelf address, the printer and log in to Bambu Cloud.
+
+`system/readme.txt` has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
+
+## Repository layout
+
+| Folder | Contents |
+| --- | --- |
+| `esp32-tags/` | Shelf firmware (ESP-IDF, ESP32-S3) |
+| `shelfbackend/` | The backend services and the web app (`webapp/`) |
+| `system/` | systemd units, polkit rule and the sample config |
+| `hw/` | KiCad designs of the shelf PCB |
+| `docs/` | Design notes and datasheets |
+| `utils/`, `filamentdb/` | Older tools |
+| `old-shelfbackend/` | The previous backend, kept for reference |
+| `picow-tags/` | The first shelf, built on a Raspberry Pi Pico W, kept for reference |
