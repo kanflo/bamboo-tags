@@ -8,7 +8,7 @@ from typing import Any, Awaitable, Callable
 from nicegui import run, ui
 
 from webapp.backendlink import link
-from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, service_status, systemctl, unit_name
+from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, service_status, systemctl, unit_name
 from webapp.widgets import FormDialog
 
 logger = logging.getLogger(__name__)
@@ -27,8 +27,9 @@ STATUS_COLORS: dict[str, str] = {"active": "positive", "failed": "negative", "ac
 
 class DeveloperDialog:
     """Developer mode and verbose logging, the status of the services with buttons for starting,
-    stopping and restarting them, and git pull of the checkout. on_saved(developer_mode,
-    verbose_logging, verbose_changed) is awaited on OK and returns an error message or None."""
+    stopping and restarting them, a button that reboots the shelf and git pull of the checkout.
+    on_saved(developer_mode, verbose_logging, verbose_changed) is awaited on OK and returns an
+    error message or None."""
 
     def __init__(self, host: ui.element):
         self.on_saved: Callable[[bool, bool, bool], Awaitable[str|None]]|None = None
@@ -50,6 +51,10 @@ class DeveloperDialog:
             with ui.list().props("dense separator").classes("w-full"):
                 for service in SERVICES:
                     self._service_row(service)
+
+            ui.label("Shelf").classes("text-subtitle2 mt-3")
+            self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
+                .props("no-caps outline color=negative")
 
             ui.label("Code").classes("text-subtitle2 mt-3")
             with ui.row().classes("w-full items-center no-wrap gap-2"):
@@ -121,6 +126,7 @@ class DeveloperDialog:
         self.busy = busy
         self.pull_button.set_enabled(not busy)
         self.restart_all_button.set_enabled(not busy)
+        self.reboot_button.set_enabled(not busy)
         self._update_buttons()
 
     async def run_systemctl(self, service: str, verb: str):
@@ -140,6 +146,21 @@ class DeveloperDialog:
             self.d.done(f"{service}: {verb} failed: {error}")
         self._set_busy(False)
         await self.update_status()
+
+    async def reboot(self):
+        """Reboot the shelf (ESP32) via its /restart endpoint"""
+        if self.busy:
+            return
+        self._set_busy(True)
+        self.d.busy("Rebooting the shelf.")
+        logger.info("Rebooting the shelf")
+        error = await run.io_bound(reboot_shelf, link.client)
+        if error is None:
+            self.d.done(f"The shelf rebooted at {time.strftime('%H:%M:%S')}.")
+        else:
+            logger.error(f"Rebooting the shelf failed: {error}")
+            self.d.done(f"Rebooting the shelf failed: {error}")
+        self._set_busy(False)
 
     async def pull(self):
         if self.busy:

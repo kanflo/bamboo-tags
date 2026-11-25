@@ -122,13 +122,15 @@ class ReaderAPI:
             logger.warning("Rebooting tag reader, it will be offline for a few seconds...")
             response = self.session.get(f"http://{self.reader_address}/restart", timeout=5)
             response.raise_for_status()
+            # The reader restarts 250 ms after answering, don't ping it before it has gone down
+            time.sleep(3)
             start_time = time.time()
-            while time.time() - start_time < 15:
+            while time.time() - start_time < 30:
                 status: bool = self.ping()
                 if status:
                     return True
                 logger.info("Waiting for tag reader reboot...")
-                time.sleep(5)
+                time.sleep(2)
         except requests.RequestException as e:
             logging.error(f"Error rebooting tag reader: {e}")
         return False

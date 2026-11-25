@@ -15,6 +15,7 @@ from datatypes.tag import Tag
 from bambooconfig import cfg
 import messages
 import readerapi
+from settings import SettingType
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,16 @@ def write_tag(client: ShelfClient, slot_index: int, tag: Tag) -> str|None:
         if api.write_tag(slot_index+1, str(tag.data)):
             return None
     return "Failed to write tag"
+
+
+def reboot_shelf(client: ShelfClient) -> str|None:
+    """Reboot the shelf (ESP32) and wait for it to answer again. Returns None on success or an error message."""
+    address = client.get_setting(SettingType.SHELF_ADDRESS)
+    if not address:
+        return "The shelf address is not set"
+    if not readerapi.ReaderAPI(address).reboot_reader():
+        return f"No answer from the shelf at {address}"
+    return None
 
 
 def backend_ok(response: messages.Message|None) -> tuple[bool, str]:
