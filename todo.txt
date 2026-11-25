@@ -30,7 +30,6 @@ REST
 ESP32
 -----
 [ ] Sometimes the shelf drops out of the wifi and a reboot restores connectivity. Why?
-[ ] Empty /rename call crashes the reader
 [?] Shelf should call backend when it has booted, need to persist backend address
 [ ] When the ESP32 has rebooted, its current state does not seem to end up in the backend
 [ ] When receiving the first init call, the heartbeat fails with:
@@ -62,6 +61,7 @@ ESP32
 
 DONE
 ----
+[x] ESP32: Empty /rename call crashes the reader
 [x] Backend: Save shelf name
 [x] Backend: Implement a dynamic debug level command for each micro service.
 [x] Backend: Tag/filament database. The backend should have a database of all tags allowing us to keep track of our filaments
