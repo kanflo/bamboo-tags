@@ -4,6 +4,7 @@
 
 import argparse
 import logging
+import socket
 
 from nicegui import app, ui
 
@@ -33,6 +34,16 @@ def settings_page():
     SettingsPage()
 
 
+def app_url() -> str:
+    """The URL of the app. When listening on all interfaces, the mDNS name of the host."""
+    host = cfg.web_address
+    if host in ("", "0.0.0.0", "::"):
+        host = socket.gethostname()
+        if "." not in host:
+            host += ".local"
+    return f"http://{host}:{cfg.web_port}"
+
+
 def main():
     parser = argparse.ArgumentParser(description="This is the BambooTags web app")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
@@ -48,7 +59,7 @@ def main():
 
     logging.info("🔵 Started web app")
     app.on_startup(link.start)
-    logger.info(f"App on http://127.0.0.1:{cfg.web_port}")
+    logger.info(f"Listening on {cfg.web_address}:{cfg.web_port}, open {app_url()}")
     ui.run(host=cfg.web_address, port=cfg.web_port, title="BambooTags", favicon="🎋",
            show=args.browser, reload=args.reload, show_welcome_message=False)
 
