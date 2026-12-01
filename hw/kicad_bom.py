@@ -4,11 +4,19 @@
 Lists the placed symbols that are in the BOM and not DNP, power symbols left out, grouped by
 value, footprint and datasheet. Hierarchical sheets are not followed.
 
-    python3 hw/kicad_bom.py hw/filament-shelf/filament-shelf.kicad_sch > hw/filament-shelf/bom.md
+With --parts, the order data in a CSV file (value, footprint, tme, mpn, url, note) is
+added to the lines with the same value and footprint. Rows that match no line, such as the power
+supply, are listed under "Other parts".
+
+    python3 hw/kicad_bom.py hw/filament-shelf/filament-shelf.kicad_sch --parts hw/filament-shelf/tme-parts.csv \
+        --order-note "..." > hw/filament-shelf/bom.md
+
+hw/filament-shelf/Makefile has the command used for the shelf.
 """
+import argparse
+import csv
 import os
 import re
-import sys
 from collections import defaultdict
 from typing import Any
 
@@ -45,12 +53,26 @@ def ref_key(ref: str) -> tuple[str, int]:
     return (match.group(1), int(match.group(2))) if match else (ref, 0)
 
 
+def tme_cell(part: dict[str, str]) -> str:
+    if not part.get("tme"):
+        return ""
+    return f"[{part['tme']}]({part['url']})" if part.get("url") else part["tme"]
+
+
 def main():
-    if len(sys.argv) != 2:
-        sys.exit(f"usage: {sys.argv[0]} <file.kicad_sch>")
-    path = sys.argv[1]
+    parser = argparse.ArgumentParser(description="Write a grouped BOM in Markdown from a KiCad schematic")
+    parser.add_argument("schematic", help="The .kicad_sch file")
+    parser.add_argument("--parts", help="CSV file with the order data of the parts")
+    parser.add_argument("--order-note", help="Text shown above the table, eg. where the order data comes from")
+    args = parser.parse_args()
+    path: str = args.schematic
     with open(path, "r") as f:
         root = parse(f.read())
+    parts: dict[tuple[str, str], dict[str, str]] = {}
+    if args.parts:
+        with open(args.parts, "r", newline="") as f:
+            for row in csv.DictReader(f):
+                parts[(row["value"], row["footprint"])] = row
 
     groups: dict[tuple[str, str, str], list[str]] = defaultdict(list)
     for symbol in children(root, "symbol"):
@@ -68,18 +90,59 @@ def main():
         groups[(props.get("Value", ""), footprint, datasheet)].append(ref)
 
     rows = sorted(groups.items(), key=lambda item: ref_key(min(item[1], key=ref_key)))
+    used: set[tuple[str, str]] = set()
     print(f"# BOM of {os.path.basename(path).removesuffix('.kicad_sch')}")
     print()
-    print(f"Generated from `{os.path.basename(path)}` by `hw/kicad_bom.py`, do not edit by hand.")
+    sources = f"`{os.path.basename(path)}`" + (f" and `{os.path.basename(args.parts)}`" if args.parts else "")
+    print(f"Generated from {sources} by `hw/kicad_bom.py`, do not edit by hand.")
     print()
-    print("| Qty | References | Value | Footprint | Datasheet |")
-    print("| ---: | --- | --- | --- | --- |")
-    for (value, footprint, datasheet), refs in rows:
-        refs = sorted(refs, key=ref_key)
-        link = f"[link]({datasheet})" if datasheet else ""
-        print(f"| {len(refs)} | {', '.join(refs)} | {value} | {footprint} | {link} |")
+    if args.order_note:
+        print(args.order_note)
+        print()
+    if parts:
+        print("| Qty | References | Value | Footprint | TME | Manufacturer part | Note |")
+        print("| ---: | --- | --- | --- | --- | --- | --- |")
+    else:
+        print("| Qty | References | Value | Footprint | Datasheet |")
+        print("| ---: | --- | --- | --- | --- |")
+    lines = 0
+    if parts:
+        # One line per part to order: lines with the same footprint and TME part are merged,
+        # eg. connectors with a value per connector
+        merged: dict[tuple[str, ...], dict[str, Any]] = {}
+        for (value, footprint, datasheet), refs in rows:
+            part = parts.get((value, footprint), {})
+            used.add((value, footprint))
+            key = (footprint, part["tme"]) if part.get("tme") else (value, footprint, datasheet)
+            line = merged.setdefault(key, {"values": [], "refs": [], "footprint": footprint, "part": part})
+            shown_value = f"[{value}]({datasheet})" if datasheet else value
+            if shown_value not in line["values"]:
+                line["values"].append(shown_value)
+            line["refs"] += refs
+        for line in sorted(merged.values(), key=lambda line: ref_key(min(line["refs"], key=ref_key))):
+            refs = sorted(line["refs"], key=ref_key)
+            part = line["part"]
+            print(f"| {len(refs)} | {', '.join(refs)} | {', '.join(line['values'])} | {line['footprint']} | {tme_cell(part)} "
+                  f"| {part.get('mpn', '')} | {part.get('note', '')} |")
+        lines = len(merged)
+    else:
+        for (value, footprint, datasheet), refs in rows:
+            refs = sorted(refs, key=ref_key)
+            link = f"[link]({datasheet})" if datasheet else ""
+            print(f"| {len(refs)} | {', '.join(refs)} | {value} | {footprint} | {link} |")
+        lines = len(rows)
     print()
-    print(f"{sum(len(r) for r in groups.values())} parts in {len(groups)} lines.")
+    print(f"{sum(len(r) for r in groups.values())} parts in {lines} lines.")
+
+    other = [part for key, part in parts.items() if key not in used]
+    if other:
+        print()
+        print("## Other parts")
+        print()
+        print("| Part | TME | Manufacturer part | Note |")
+        print("| --- | --- | --- | --- |")
+        for part in other:
+            print(f"| {part['value']} | {tme_cell(part)} | {part.get('mpn', '')} | {part.get('note', '')} |")
 
 
 if __name__ == "__main__":

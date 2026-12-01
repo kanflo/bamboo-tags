@@ -6308,7 +6308,7 @@
 				)
 			)
 		)
-		(property "Value" "D"
+		(property "Value" "SKL16"
 			(at 58.42 35.56 0)
 			(effects
 				(font
@@ -6325,7 +6325,7 @@
 				(hide yes)
 			)
 		)
-		(property "Datasheet" "~"
+		(property "Datasheet" "https://www.tme.eu/en/details/skl16-dio/smd-schottky-diodes/diotec-semiconductor/skl16/"
 			(at 58.42 39.37 0)
 			(effects
 				(font
@@ -6334,7 +6334,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Diode"
+		(property "Description" "Schottky diode, 60 V 1 A, SOD-123F"
 			(at 58.42 39.37 0)
 			(effects
 				(font

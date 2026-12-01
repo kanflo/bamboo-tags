@@ -4901,7 +4901,7 @@
 				)
 			)
 		)
-		(property "Value" "D"
+		(property "Value" "SKL16"
 			(at 0 2.1 90)
 			(layer "F.Fab")
 			(uuid "2073d35e-f036-437c-8ade-8ea400e1032e")
