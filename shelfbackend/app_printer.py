@@ -320,7 +320,7 @@ class BambuPrinter:
 
             # await self.bambu_client.disconnect()
             d: Device = self.bambu_client.get_device()
-            logger.info(f"Nozzle diameter: {d.info.nozzle_diameter}")
+            logger.info(f"Nozzle diameter: {d.info.active_nozzle_diameter}")
             return self.bambu_client.connected
         else:
             if do_connect:
