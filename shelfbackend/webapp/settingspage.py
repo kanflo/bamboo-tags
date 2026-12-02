@@ -100,6 +100,9 @@ class SettingsPage:
             if self.shelf_address is None:
                 return
             info = await run.io_bound(get_shelf_info, self.shelf_address)
+            if info is None:
+                # io_bound returns None when cancelled, eg. the page was closed during the poll
+                return
             self.shelf_name = info["name"]
             self.firmware_version = info["version"]
             if self.shelf_name is not None:
@@ -219,7 +222,11 @@ class SettingsPage:
     async def shelf_ota(self):
         if self.shelf_address is None:
             return
-        firmware, error = await run.io_bound(list_firmware)
+        result = await run.io_bound(list_firmware)
+        if result is None:
+            # Cancelled, the page was closed
+            return
+        firmware, error = result
         # Strip esp32-tags- and .bin for display
         names = [fw.replace("esp32-tags-", "").replace(".bin", "") for fw in firmware]
         options = {n: f"{n} (current)" if n == self.firmware_version else n for n in names}

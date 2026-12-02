@@ -115,6 +115,9 @@ class DeveloperDialog:
             self.d.done("systemctl is not available.")
             self.timer.cancel()
             return
+        if status is None:
+            # io_bound returns None when cancelled, eg. the page was closed
+            return
         for service, label in self.status_labels.items():
             text = status.get(service, "?")
             label.text = text
@@ -169,7 +172,12 @@ class DeveloperDialog:
         self.git_output.text = ""
         self.d.busy("Pulling.")
         before = await run.io_bound(git_version)
-        ok, output = await run.io_bound(git_pull)
+        result = await run.io_bound(git_pull)
+        if result is None:
+            # Cancelled, the page was closed
+            self._set_busy(False)
+            return
+        ok, output = result
         self.git_output.text = output
         after = await run.io_bound(git_version)
         if not ok:
