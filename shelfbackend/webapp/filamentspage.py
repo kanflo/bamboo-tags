@@ -57,8 +57,9 @@ class FilamentsPage:
         self.dialog_host = ui.element("div")
         with content():
             with ui.row().classes("w-full items-center gap-2"):
-                self.search = ui.input(placeholder="Filter...").props("clearable outlined dense") \
+                self.search = ui.input(placeholder="Filter...").props("clearable outlined dense autofocus") \
                     .classes("flex-1 max-w-sm")
+                self.search.on("keydown.esc", lambda: self.search.set_value(""))
                 with self.search.add_slot("prepend"):
                     ui.icon("search")
                 ui.space()
