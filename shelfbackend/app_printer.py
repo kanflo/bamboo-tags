@@ -34,6 +34,34 @@ logger = logging.getLogger(__name__)
 
 # Seconds between resending an unchanged print job status to the backend
 PRINTJOB_STATUS_INTERVAL = 30
+# Seconds between attempts to connect to the backend
+BACKEND_RECONNECT_INTERVAL = 2.0
+# The filament type of a type code prefix, when the filament name does not tell
+TYPE_CODE_PREFIXES: dict[str, str] = {
+    "GFA": "PLA", "GFL": "PLA", "GFG": "PETG", "GFB": "ABS", "GFC": "PC", "GFU": "TPU",
+    "GFN": "PA", "GFS": "PVA", "GFT": "PPS", "GFP": "PP",
+}
+# Support filaments, their names do not give the type
+SUPPORT_TYPES: dict[str, str] = {
+    "GFS00": "PLA-S", "GFS01": "PLA-S", "GFS02": "PLA-S", "GFS05": "PLA-S", "GFS03": "PA-S", "GFS06": "ABS-S",
+}
+
+
+def filament_type(type_code: str) -> str:
+    """The filament type the AMS shows (tray_type), eg. "PETG" for GFG99 "Generic PETG". The
+    printer takes the filament profile from the type code, the type is what it shows."""
+    if type_code in SUPPORT_TYPES:
+        return SUPPORT_TYPES[type_code]
+    try:
+        name: str = Tag.read_filaments().get(type_code, "")
+    except (OSError, ValueError) as e:
+        logger.error(f"Cannot read the filament types: {e}")
+        name = ""
+    words = name.split()
+    # "Generic PETG-CF", "Bambu PLA Basic", "Bambu Support For PLA"
+    if len(words) > 1 and (words[1].isupper() or "-" in words[1] or "+" in words[1]):
+        return words[1]
+    return TYPE_CODE_PREFIXES.get(type_code[:3], "PLA")
 
 
 class ConnectAttemptFilter(logging.Filter):
@@ -67,16 +95,34 @@ class BambuPrinter:
     """An interface to the PyBambu library"""
     def __init__(self) -> None:
         self._client = ShelfClient(client_name="Printer")
-        self._push_client = ShelfClient(client_name="Printer Push")
+        # Not blocking: the main loop also follows the printer, it reconnects the push client
+        self._push_client = ShelfClient(client_name="Printer Push", blocking_reconnect=False)
+        self._push_last_attempt: float = 0
         self.bambu_client: pybambu.BambuClient|None = None
         self.settings: BackendSettings = BackendSettings()
 
     def start(self):
+        # The backend may still be starting, eg. when all services are started together
         logger.info("Connecting to backend")
-        self._client.connect()
-        self._push_client.connect(timeout=0.5, request_push=True)
+        while not self._client.connect(log_errors=False):
+            time.sleep(BACKEND_RECONNECT_INTERVAL)
         logger.info("Connected to backend")
+        self._connect_push_client()
         asyncio.run(self.main())
+
+    def _connect_push_client(self) -> bool:
+        """Connect the client the backend sends tags on, at most every BACKEND_RECONNECT_INTERVAL.
+        Tags sent while it is not connected are lost, the backend sends them again when it connects."""
+        if self._push_client.is_connected():
+            return True
+        if time.time() - self._push_last_attempt < BACKEND_RECONNECT_INTERVAL:
+            return False
+        self._push_last_attempt = time.time()
+        if self._push_client.connect(timeout=0.5, request_push=True, log_errors=False):
+            logger.info("Push client connected to backend")
+            return True
+        logger.debug("Push client could not connect to backend")
+        return False
 
     def _event_handler(self, event: str):
         if not self.bambu_client:
@@ -117,7 +163,7 @@ class BambuPrinter:
         except AttributeError as e:
             logger.error("Failed to fetch data from response: ", exc_info=e)
 
-    def change_filament(self, tray_id: int, code: str, type: str, color: str, nozzle_temp_min: int, nozzle_temp_max: int, k: float = 0.02) -> bool:
+    def change_filament(self, tray_id: int, code: str, type: str, color: str, nozzle_temp_min: int, nozzle_temp_max: int) -> bool:
         """Change filament in an AMS slot
 
         Args:
@@ -127,12 +173,14 @@ class BambuPrinter:
             color (str): Color in RRGGBBAA
             nozzle_temp_min (int): Min nozzle temperature
             nozzle_temp_max (int): Max nozzle temperature
-            k (float): K value
 
         Returns:
-            bool: True if filament change was successful
+            bool: True if the setting was sent to the printer. If the printer took it is seen
+                  in the AMS update that follows, the backend sends it again if not.
         """
-        ## TODO: What happens when the printer is offline?
+        if self.bambu_client is None or not self.bambu_client.connected:
+            logger.error(f"Cannot set AMS slot {tray_id}, not connected to printer")
+            return False
         ams_update: dict[str, Any] = {"print":{
                         "sequence_id" : "0",
                         "command" : "ams_filament_setting",
@@ -152,9 +200,12 @@ class BambuPrinter:
                         #"tray_uuid":"00000000000000000000000000000001",  #Not standard
                         }
                     }
-        logger.info("Changing filament")
+        logger.info(f"Setting AMS slot {tray_id} to {type} {code} {color}")
         logger.debug(f"{ams_update}")
-        self.bambu_client.publish(ams_update) # pyright: ignore[reportOptionalMemberAccess, reportUnknownMemberType]
+        sent: bool = self.bambu_client.publish(ams_update) # pyright: ignore[reportUnknownMemberType]
+        if not sent:
+            logger.error(f"🔴 Failed to send the setting of AMS slot {tray_id} to the printer")
+        return sent
 
     def create_config(self, settings_message: messages.UpdatePrinterSettings|None = None) -> dict[str, str|int|bool]|None:
         """Create a Bambu printer connection configuration, if we have the settings for it.
@@ -274,6 +325,35 @@ class BambuPrinter:
                 logger.warning("Could not create connection config")
         return False
 
+    async def handle_push_message(self, message: messages.Message):
+        """Handle a message pushed by the backend"""
+        # Don't log shelf update messages
+        if not isinstance(message, messages.ShelfUpdated):
+            logger.info(f"Got message {message}")
+        if isinstance(message, messages.TagFound):
+            # Dropped if the printer is offline, the backend sends it again when it is online
+            tag: Tag = message.tag
+            # TODO: We're currently not allowed to change print temperature
+            self.change_filament(message.slot_index, tag.type_code, filament_type(tag.type_code), tag.color_code, 0, 0)
+        elif isinstance(message, messages.UpdatePrinterSettings):
+            if await self.connect(settings_message=message):
+                logger.info("Connected to printer")
+                self._client.exchange_message(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
+            else:
+                logger.error("🔴 Could not connect to printer")
+                self._client.exchange_message(messages.PrinterSettingsValidated(False))
+        elif isinstance(message, messages.PausePrint):
+            if self.bambu_client and self.bambu_client.connected:
+                logger.warning(f"⏸️  Pausing print: {message.reason}")
+                self.bambu_client.publish(PAUSE)
+            else:
+                logger.error(f"Cannot pause print, not connected to printer ({message.reason})")
+        elif isinstance(message, messages.ShelfUpdated):
+            # TODO: Anything we feel we need to do here?
+            pass
+        else:
+            logger.error(f"🔴 Printer received unknown message {message}")
+
     async def main(self):
         self.settings = BackendSettings()
 
@@ -288,36 +368,14 @@ class BambuPrinter:
         printjob_status: str|None = None
         printjob_status_sent: float = 0
         while True:
-            message: messages.Message|None = self._push_client.recv_message()
-            if message:
-                # Don't log shelf update messages
-                if not isinstance(message, messages.ShelfUpdated):
-                    logger.info(f"Got message {message}")
-                if isinstance(message, messages.TagFound):
-                    if self.bambu_client and connection_status:
-                        tag: Tag = message.tag
-                        # TODO: We're currently not allowed to change print temperature
-                        self.change_filament(message.slot_index, tag.type_code, "PLA", tag.color_code, 0, 0)
-                    else:
-                        logger.error("Not connected to printer")
-                elif isinstance(message, messages.UpdatePrinterSettings):
-                    if await self.connect(settings_message=message):
-                        logger.info("Connected to printer")
-                        self._client.exchange_message(messages.PrinterSettingsValidated(True, message.serial_number, message.printer_host, message.printer_access_code, message.local_mqtt))
-                    else:
-                        logger.error("🔴 Could not connect to printer")
-                        self._client.exchange_message(messages.PrinterSettingsValidated(False))
-                elif isinstance(message, messages.PausePrint):
-                    if self.bambu_client and self.bambu_client.connected:
-                        logger.warning(f"⏸️  Pausing print: {message.reason}")
-                        self.bambu_client.publish(PAUSE)
-                    else:
-                        logger.error(f"Cannot pause print, not connected to printer ({message.reason})")
-                elif isinstance(message, messages.ShelfUpdated):
-                    # TODO: Anything we feel we need to do here?
-                    pass
-                else:
-                    logger.error(f"🔴 Printer received unknown message {message}")
+            # Handle all messages received, the backend may push faster than once per round
+            if self._connect_push_client():
+                message: messages.Message|None = self._push_client.recv_message()
+                while message is not None:
+                    await self.handle_push_message(message)
+                    message = self._push_client.recv_message() if self._push_client.has_buffered_message() else None
+                if not self._push_client.is_connected():
+                    logger.error("🔴 Push client lost the connection to the backend")
 
             time.sleep(1)
             if self.bambu_client is None:

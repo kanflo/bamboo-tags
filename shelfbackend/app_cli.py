@@ -3,7 +3,6 @@ import select
 import sys
 import time
 import logging
-import pickle
 import messages
 from collections.abc import Callable
 
@@ -204,15 +203,12 @@ def main():
                 sys.exit()
             for s in readable:
                 if s == c.socket:
-                    # Data is available from the server
-                    response_data = c.socket.recv(4096)
-                    if not response_data:
-                        c.disconnect()
-                        time.sleep(1)
-                        continue
-                    response_obj = pickle.loads(response_data)
-                    print("")
-                    logger.info(f"Received from server: {response_obj}")
+                    # Data is available from the server, there may be more than one message
+                    response_obj = c.recv_message()
+                    while response_obj is not None:
+                        print("")
+                        logger.info(f"Received from server: {response_obj}")
+                        response_obj = c.recv_message() if c.has_buffered_message() else None
                     prompt()
                 else:
                     # User input is available

@@ -7,7 +7,7 @@ from typing import Any
 import sys
 import socket
 import select
-import pickle
+import framing
 import time
 import logging
 import threading
@@ -28,6 +28,7 @@ import journallog
 from bambooconfig import cfg
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI
+from printersync import PrinterSync
 from snitch import ShelfSnitch
 from client import set_debug_mode
 import compat  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
@@ -36,6 +37,10 @@ from pybambu.bambu_cloud import BambuCloud
 logger = logging.getLogger(__name__)
 
 SHELF_SLOT_COUNT = 4
+# Seconds between checks that the AMS slots match the tags, see sync_printer()
+PRINTER_SYNC_INTERVAL = 2.0
+# Seconds before trying again to set an LED that could not be set
+LED_RETRY_INTERVAL = 30.0
 # How long to look for a started print job in Bambu Cloud, and how often
 PRINT_JOB_FETCH_TIMEOUT = 10 * 60
 PRINT_JOB_FETCH_INTERVAL = 30
@@ -201,6 +206,10 @@ class FilamentBackend:
 
         self.sockets: list[socket.socket] = [self.server_sock]
         self.clients: dict[socket.socket, Client] = {}
+        # Received bytes per client, a recv() may hold part of a message or several messages
+        self.readers: dict[socket.socket, framing.MessageReader] = {}
+        # Clients a send failed to, dropped by the main loop (not while iterating the clients)
+        self.dead_sockets: set[socket.socket] = set()
 
         self.settings: BackendSettings = BackendSettings()
         self.settings.load()
@@ -217,6 +226,18 @@ class FilamentBackend:
         self.pending_sends: queue.Queue[tuple[str, messages.Message]] = queue.Queue()
         # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level
         self.debug_mode: bool|None = None
+
+        # Sends the tags to the printer until the AMS slots match, see sync_printer()
+        self.printer_sync = PrinterSync(SHELF_SLOT_COUNT)
+        self.next_printer_sync: float = 0
+        self.printer_was_connected: bool = False
+        # The LED state last set per slot by the backend, None if unknown (eg. the tag reader set it)
+        self.led_states: list[str|None] = [None] * SHELF_SLOT_COUNT
+        # When to try again to set an LED that could not be set, eg. while the tag reader is offline
+        self.led_retry_at: list[float] = [0.0] * SHELF_SLOT_COUNT
+        # LED changes for the tag reader, set by a thread as the HTTP call may be slow
+        self.led_queue: queue.Queue[tuple[int, str]] = queue.Queue()
+        threading.Thread(target=self._led_thread, name="leds", daemon=True).start()
 
     def start_cloud_check(self):
         """Check in the background if the saved Bambu token can access Bambu Cloud"""
@@ -365,14 +386,58 @@ class FilamentBackend:
                 return i
         return None
 
-    def tag_found(self, slot_index: int, tag: Tag) -> bool:
-        """A written tag was found in a slot. Returns True if the slot now is synced with the AMS."""
-        in_sync: bool = self.shelf.set_slot_tag(slot_index, tag)
+    def tag_found(self, slot_index: int, tag: Tag):
+        """A written tag was found in a slot. sync_printer() sends it to the printer, at once."""
+        self.shelf.set_slot_tag(slot_index, tag)
         self.add_tag_to_db(tag)
-        if tag.is_valid:
-            # TODO: Resend after 8-10s if the slot does not become synced
+        self.printer_sync.restart(slot_index)
+        # The tag reader shows "updating" on its own when it reads a tag
+        self.led_states[slot_index] = None
+        self.next_printer_sync = 0
+
+    def sync_printer(self):
+        """Send the tags of the slots that are not in sync to the printer, again until the AMS
+        reports the setting, and set the LEDs to match. Called by the main loop."""
+        now: float = time.time()
+        if now < self.next_printer_sync:
+            return
+        self.next_printer_sync = now + PRINTER_SYNC_INTERVAL
+        if self.shelf.printer_is_connected and not self.printer_was_connected:
+            # Send all tags that are not in sync at once
+            self.printer_sync.restart()
+        self.printer_was_connected = self.shelf.printer_is_connected
+        to_send, leds = self.printer_sync.check(self.shelf, now)
+        for slot_index in to_send:
+            tag: Tag|None = self.shelf.slot(slot_index).tag
+            if tag is None:
+                continue
+            logger.info(f"Sending the tag in slot {slot_index} to the printer, attempt {self.printer_sync.attempts(slot_index)}")
             self.send_to("Printer Push", messages.TagFound(slot_index, tag))
-        return in_sync
+        for slot_index, state in leds.items():
+            if self.led_states[slot_index] != state and now >= self.led_retry_at[slot_index]:
+                self.led_states[slot_index] = state
+                self.led_queue.put((slot_index, state))
+
+    def _led_thread(self):
+        """Set the LEDs queued by sync_printer() on the tag reader"""
+        while True:
+            slot_index, state = self.led_queue.get()
+            reader: ReaderAPI|None = self.reader
+            if reader is None:
+                continue
+            if reader.set_led(slot_index+1, state):
+                logger.info(f"Slot {slot_index} LED set to {state}")
+            else:
+                logger.error(f"Failed to set the LED of slot {slot_index} to {state}, trying again in {LED_RETRY_INTERVAL:.0f} s")
+                if self.led_states[slot_index] == state:
+                    self.led_states[slot_index] = None
+                    self.led_retry_at[slot_index] = time.time() + LED_RETRY_INTERVAL
+
+    def forget_leds(self):
+        """The LEDs of the tag reader are not known, eg. after a reboot. Set them again."""
+        self.led_states = [None] * SHELF_SLOT_COUNT
+        self.led_retry_at = [0.0] * SHELF_SLOT_COUNT
+        self.next_printer_sync = 0
 
     def set_reader_log_level(self):
         """Make the tag reader send debug log lines in debug mode, otherwise info lines and more
@@ -423,8 +488,7 @@ class FilamentBackend:
                 continue
             if data:
                 logger.info(f"Sync: tag {uid} in slot {slot_index}")
-                if self.tag_found(slot_index, Tag(str(uid), str(data))) and self.reader is not None:
-                    self.reader.set_led(slot_index+1, "ams_synced")
+                self.tag_found(slot_index, Tag(str(uid), str(data)))
             else:
                 logger.info(f"Sync: unformatted tag {uid} in slot {slot_index}")
                 self.shelf.set_slot_tag(slot_index, Tag(str(uid)))
@@ -475,25 +539,43 @@ class FilamentBackend:
                             empty_spool_weight = lookup_empty_spool_weight(tag.maker, tag.type_code))
 
 
-    def send_to(self, client_name: str, message: messages.Message):
-        """Send message to a client"""
+    def send_to(self, client_name: str, message: messages.Message) -> bool:
+        """Send message to a client, returns True if it was sent"""
         message_sent: bool = False
         for s in self.clients:
-            if self.clients[s].client_name == client_name:
+            if self.clients[s].client_name == client_name and s not in self.dead_sockets:
                 logger.info(f"⚪ Sending message {message} to {client_name}")
-                message.source = "Backend"
-                message.destination = client_name
-                self.snitch.report("Backend", message)
-                s.sendall(pickle.dumps(message))
-                message_sent = True
+                message_sent = self.send_message(s, message) or message_sent
         if not message_sent:
             logger.error(f"🔴 Client {client_name} not found!")
+        return message_sent
 
-    def send_message(self, sock: socket.socket, message: messages.Message):
+    def send_message(self, sock: socket.socket, message: messages.Message) -> bool:
+        """Send a message to a client, returns True if it was sent. A client that cannot be sent
+        to is dropped by the main loop, it reconnects."""
         message.source = "Backend"
         message.destination = self.clients[sock].client_name
         self.snitch.report("Backend", message)
-        sock.sendall(pickle.dumps(message))
+        try:
+            sock.sendall(framing.encode(message))
+            return True
+        except OSError as e:
+            logger.error(f"🔴 Failed to send {message} to {self.clients[sock].client_name}: {e}")
+            self.dead_sockets.add(sock)
+            return False
+
+    def drop_client(self, sock: socket.socket, reason: str):
+        """Close the connection to a client"""
+        client = self.clients.pop(sock, None)
+        logger.info(f"Disconnected {client if client is not None else sock} ({reason})")
+        if sock in self.sockets:
+            self.sockets.remove(sock)
+        self.readers.pop(sock, None)
+        self.dead_sockets.discard(sock)
+        try:
+            sock.close()
+        except OSError:
+            pass
 
     def handle_message(self, sock: socket.socket, msg: messages.Message, test_mode: bool):
         """Handle received message from a client"""
@@ -502,6 +584,10 @@ class FilamentBackend:
             self.clients[sock].client_name = msg.client_name
             self.clients[sock].push_requested = msg.push_updates
             self.send_message(sock, messages.HelloResponse(self.debug_mode))
+            if msg.client_name == "Printer Push":
+                # Tags sent while the printer app was away were lost
+                self.printer_sync.restart()
+                self.next_printer_sync = 0
         elif isinstance(msg, messages.SetDebugMode):
             logger.info(f"Received set debug mode: {msg.enabled}")
             self.debug_mode = msg.enabled
@@ -518,10 +604,8 @@ class FilamentBackend:
         elif isinstance(msg, messages.AMSUpdate):
             logger.debug(f"Received AMS update: {msg.ams_data}")
             self.shelf.printer_is_connected = True
-            in_sync: bool = self.shelf.ams_update(msg.ams_data)
+            self.shelf.ams_update(msg.ams_data)
             self.send_message(sock, messages.BackendResponse())
-            if in_sync and self.reader is not None:
-                self.reader.set_led(msg.ams_data.tray_id+1, "ams_synced")
         elif isinstance(msg, messages.PrinterConnected):
             logger.info(f"Received printer connected message")
             self.shelf.printer_is_connected = True
@@ -541,14 +625,12 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagFound):
             logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
-            in_sync: bool = self.tag_found(msg.slot_index, msg.tag)
+            self.tag_found(msg.slot_index, msg.tag)
             self.send_message(sock, messages.BackendResponse())
-            if in_sync and self.reader is not None:
-                logger.info("🔵🔵🔵🔵🔵🔵🔵🔵")
-                self.reader.set_led(msg.slot_index+1, "ams_synced")
         elif isinstance(msg, messages.TagReaderRebooted):
             logger.info("Tag reader rebooted")
             self.send_message(sock, messages.BackendResponse())
+            self.forget_leds()
             # The tag reader starts with sending info lines and more severe
             if self.debug_mode:
                 self.set_reader_log_level()
@@ -560,10 +642,12 @@ class FilamentBackend:
         elif isinstance(msg, messages.UnformattedTagFound):
             logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
             self.shelf.set_slot_tag(msg.slot_index, Tag(msg.tag.uid))
+            self.led_states[msg.slot_index] = None
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagRemoved):
             logger.info(f"Tag removed from slot {msg.slot_index}")
             self.shelf.clear_slot_tag(msg.slot_index)
+            self.led_states[msg.slot_index] = None
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderHeartbeat):
             logger.debug(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
@@ -581,6 +665,7 @@ class FilamentBackend:
             self.settings.set(SettingType.SHELF_ADDRESS, msg.address)
             self.settings.save()
             self.reader = ReaderAPI(msg.address)
+            self.forget_leds()
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfAddress):
             logger.info(f"Received get shelf address request")
@@ -770,40 +855,46 @@ class FilamentBackend:
                     sock.setblocking(False)
                     self.sockets.append(sock)
                     self.clients[sock] = Client(addr)
+                    self.readers[sock] = framing.MessageReader()
                     logger.info(f"Connected by {addr}")
-                else:
-                    sock = sock_iterator
+                    continue
+                sock = sock_iterator
+                if sock not in self.clients:
+                    # Dropped earlier in this round
+                    continue
+                try:
+                    data = sock.recv(65536)
+                except OSError as e:
+                    self.drop_client(sock, f"{e} on recv")
+                    continue
+                if not data:
+                    self.drop_client(sock, "closed by the client")
+                    continue
+                self.clients[sock].was_seen()
+                reader = self.readers[sock]
+                reader.feed(data)
+                while sock in self.clients and sock not in self.dead_sockets:
                     try:
-                        data = sock.recv(4096)
+                        msg: messages.Message|None = reader.next_message()
+                    except framing.FramingError as e:
+                        logger.error(f"🔴 Protocol error from {self.clients[sock].client_name}: {e}")
+                        self.dead_sockets.add(sock)
+                        break
+                    if msg is None:
+                        break
+                    logger.debug("🟠 Got message")
+                    try:
+                        self.handle_message(sock, msg, test_mode)
                     except Exception as e:
-                        logger.error(f"Got {e} on recv, closing socket for client {self.clients[sock]}")
-                        logger.info(f"Disconnected {self.clients[sock]}")
-                        del self.clients[sock]
-                        for client in self.clients:
-                            logger.info(client)
-                        self.sockets.remove(sock)
-                        sock.close()
-                        continue
-                    if data:
-                        try:
-                            logger.debug("🟠 Got message")
-                            self.clients[sock].was_seen()
-                            msg: messages.Message = pickle.loads(data)
-                            self.handle_message(sock, msg, test_mode)
-                        except Exception as e:
-                            logger.error(f"🔴 Error unpickling data: {e}", exc_info=e)
-                            #sock.sendall(pickle.dumps(messages.BackendResponse("Protocol error")))
-                            self.send_message(sock, messages.BackendResponse("Protocol error"))
-                    else:
-                        logger.info(f"Disconnected {self.clients[sock]}")
-                        self.sockets.remove(sock)
-                        sock.close()
-                        del self.clients[sock]
-                        logger.debug(self.clients)
+                        logger.error(f"🔴 Error handling message {msg}: {e}", exc_info=e)
+                        self.send_message(sock, messages.BackendResponse("Protocol error"))
 
+            self.drop_dead_clients()
             while not self.pending_sends.empty():
                 client_name, message = self.pending_sends.get()
                 self.send_to(client_name, message)
+
+            self.sync_printer()
 
             # Check if we should inform clients about updated shelf state, also when changed by other threads
             if not self.reduce_chatter and self.shelf.last_update > last_update:
@@ -811,8 +902,12 @@ class FilamentBackend:
                 for s in self.clients:
                     if self.clients[s].push_requested:
                         logger.debug(f"Informing {self.clients[s].client_name} of shelf update")
-                        #s.sendall(pickle.dumps(messages.ShelfUpdated(self.shelf.last_update)))
                         self.send_message(s, messages.ShelfUpdated(self.shelf.last_update))
+            self.drop_dead_clients()
+
+    def drop_dead_clients(self):
+        for sock in list(self.dead_sockets):
+            self.drop_client(sock, "send failed or protocol error")
 
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 

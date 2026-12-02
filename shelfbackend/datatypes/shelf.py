@@ -136,7 +136,7 @@ class FilamentShelf:
         """Set the sync state of the given slot based on available AMS and tag data.
         The data being compared are the filament color and type code.
         If they do not match, the slot is marked as syncing.
-        Additionally, if there is a tag but no AMS data, the slot is marked as syncing.
+        Additionally, if there is a tag but no AMS data or an empty AMS slot, the slot is marked as syncing.
         Returns True when the slot went from syncing to synced, False otherwise"""
         slot: Slot = self._slots[slot_index]
         tag: Tag|None = slot.tag
@@ -163,6 +163,11 @@ class FilamentShelf:
             # Tag present but not valid
             slot.is_syncing = False
             return False
+        elif not ams_data.tray_loaded:
+            # The printer does not keep the setting of an empty AMS slot
+            logger.debug(f"Slot {slot_index} has an empty AMS slot, syncing")
+            slot.is_syncing = True
+            return False
 
         temp_tag_color: str = tag.color_code
         if len(temp_tag_color) != len(ams_data.filament_color):
@@ -172,11 +177,11 @@ class FilamentShelf:
         temp_ams_color = ams_data.filament_color.lower()
 
         if temp_tag_color != temp_ams_color:
-            logger.info(f"Slot {slot_index} has mismatch in colors {temp_tag_color} vs {temp_ams_color}")
+            logger.debug(f"Slot {slot_index} has mismatch in colors {temp_tag_color} vs {temp_ams_color}")
             slot.is_syncing = True
             return False
         elif tag.type_code != ams_data.filament_type_code:
-            logger.info(f"Slot {slot_index} has mismatch in type code {tag.type_code} vs {ams_data.filament_type_code}")
+            logger.debug(f"Slot {slot_index} has mismatch in type code {tag.type_code} vs {ams_data.filament_type_code}")
             slot.is_syncing = True
             return False
         logger.debug(f"Slot {slot_index} is in sync")

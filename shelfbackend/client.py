@@ -3,9 +3,9 @@
 import socket
 import threading
 import time
-import pickle
 import logging
 
+import framing
 import messages
 from bambooconfig import cfg
 from datatypes.shelf import FilamentShelf
@@ -39,6 +39,8 @@ class ShelfClient:
         self._backend_host: str|None = backend_host
         self._backend_port: int|None = backend_port
         self._socket: socket.socket|None = None
+        # Bytes of a message that has not fully arrived, and messages that arrived with another one
+        self._reader: framing.MessageReader = framing.MessageReader()
         self._request_push: bool = False
         self._timeout = 2.0
         self._snitch: ShelfSnitch = ShelfSnitch()
@@ -63,19 +65,26 @@ class ShelfClient:
         if self._socket is None:
             return None
         try:
-            response_data = self._socket.recv(1024*1024)
-            response_obj = pickle.loads(response_data)
-            self._snitch.report(self.client_name, response_obj)
-            if isinstance(response_obj, messages.SetDebugMode):
+            while True:
+                message = self._reader.next_message()
+                if message is not None:
+                    break
+                data = self._socket.recv(1024*1024)
+                if not data:
+                    raise EOFError("connection closed by the backend")
+                self._reader.feed(data)
+            self._snitch.report(self.client_name, message)
+            if isinstance(message, messages.SetDebugMode):
                 # Pushed from the backend, handled here for all clients
-                set_debug_mode(response_obj.enabled)
+                set_debug_mode(message.enabled)
                 return None
-            return response_obj
+            return message
         except TimeoutError:
+            # A partly received message stays in the reader for the next call
             return None
-        except (EOFError, OSError, pickle.UnpicklingError) as e:
+        except (EOFError, OSError, framing.FramingError) as e:
             # EOFError: the backend closed the connection, recv() returned no data
-            logger.error(f"Client {self.client_name} was disconnected from backend ({type(e).__name__})")
+            logger.error(f"Client {self.client_name} was disconnected from backend ({type(e).__name__}: {e})")
             self.disconnect()
             if not self._blocking_reconnect:
                 return None
@@ -84,6 +93,11 @@ class ShelfClient:
                 time.sleep(1)
             logger.error("Client reconnected to backend")
             return None
+
+    def has_buffered_message(self) -> bool:
+        """If a complete message has already been received, recv_message() then returns it at once.
+        For callers that select() on the socket, which does not see buffered messages."""
+        return self._reader.has_message()
 
     def _exchange(self, message: messages.Message, timeout: float = 1.0, wait_for_response: bool = True) -> messages.Message|None:
         """Exchange a message with the backend and return the response."""
@@ -105,8 +119,7 @@ class ShelfClient:
                 message.source = self.client_name
                 message.destination = "Backend"
                 self._snitch.report(self.client_name, message)
-                data = pickle.dumps(message)
-                self._socket.sendall(data)
+                self._socket.sendall(framing.encode(message))
                 if wait_for_response:
                     if attempt > 0:
                         logger.info(f"Retrying message exchange attempt #{attempt}")
@@ -135,6 +148,7 @@ class ShelfClient:
             self._request_push = request_push
             self._timeout = timeout
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._reader = framing.MessageReader()
             self._socket.settimeout(timeout)  # Set timeout in seconds
             host = self._backend_host if self._backend_host is not None else cfg.backend_host
             port = self._backend_port if self._backend_port is not None else cfg.backend_port
@@ -156,6 +170,7 @@ class ShelfClient:
 
     def disconnect(self):
         """Disconnect from the server."""
+        self._reader = framing.MessageReader()
         if self._socket:
             self._socket.close()
             self._socket = None
