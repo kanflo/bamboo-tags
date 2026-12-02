@@ -24,6 +24,27 @@ FILAMENTS_PATH = Path(__file__).parent.parent.resolve() / "pybambu" / "filaments
 
 # Filament weight of a fresh roll in grams
 FRESH_ROLL_FILAMENT_WEIGHT = 1000
+# Remaining filament below this share is shown as low, and very low
+LOW_PERCENT = 25
+VERY_LOW_PERCENT = 10
+
+
+def remaining_percent(weight: int|None, initial_weight: int|None) -> int|None:
+    """The remaining filament in percent of the full roll, None if the weight is not known.
+    A full roll of FRESH_ROLL_FILAMENT_WEIGHT is assumed if initial_weight is not known."""
+    initial = initial_weight or FRESH_ROLL_FILAMENT_WEIGHT
+    if weight is None or weight <= 0 or initial <= 0:
+        return None
+    return max(0, min(100, round(100 * weight / initial)))
+
+
+def remaining_color(percent: int) -> str:
+    """CSS color of the ring showing the remaining filament"""
+    if percent < VERY_LOW_PERCENT:
+        return "var(--q-negative)"
+    if percent < LOW_PERCENT:
+        return "var(--q-warning)"
+    return "var(--q-primary)"
 
 # The services, as in SERVICES in the Makefile. The units are bambootags-<service>.service.
 SERVICES: list[str] = ["backend", "rest", "printer", "web", "shelflog", "snitch"]

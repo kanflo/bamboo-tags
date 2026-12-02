@@ -21,6 +21,9 @@ body:not(.body--dark) { background: #f4f5f3; }
 .body--dark .swatch-track { stroke: rgba(255,255,255,0.12); }
 .swatch-fill { stroke: rgba(0,0,0,0.15); stroke-width: 1.5; }
 .body--dark .swatch-fill { stroke: rgba(255,255,255,0.25); }
+.remaining-bar { width: 4rem; height: 4px; border-radius: 2px; margin-top: 3px; background: rgba(0,0,0,0.08); overflow: hidden; }
+.body--dark .remaining-bar { background: rgba(255,255,255,0.12); }
+.remaining-bar > div { height: 100%; border-radius: 2px; }
 .slot-card { transition: box-shadow .2s; }
 .slot-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
 """

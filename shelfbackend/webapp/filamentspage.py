@@ -9,7 +9,8 @@ from nicegui import run, ui
 from datatypes.tag import Tag
 import messages
 from webapp.backendlink import link
-from webapp.common import backend_ok, get_filaments, get_spool_weights, lookup_spool_weight, read_filament_types, write_tag
+from webapp.common import backend_ok, get_filaments, get_spool_weights, lookup_spool_weight, read_filament_types, \
+    remaining_color, remaining_percent, write_tag
 from webapp.widgets import FormDialog, Quiet, content, frame
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,8 @@ COLUMNS: list[dict[str, Any]] = [
     {"name": "maker", "label": "Maker", "field": "maker", "sortable": True, "align": "left",
      "classes": "gt-xs", "headerClasses": "gt-xs"},
     {"name": "type", "label": "Type", "field": "type", "sortable": True, "align": "left"},
-    {"name": "weight", "label": "Weight", "field": "weight", "sortable": True, "align": "right"},
+    # Sorted by the share left, the cell shows the weight from the row
+    {"name": "weight", "label": "Weight", "field": "sort_percent", "sortable": True, "align": "right"},
     {"name": "owner", "label": "Owner", "field": "owner", "sortable": True, "align": "left",
      "classes": "gt-sm", "headerClasses": "gt-sm"},
 ]
@@ -35,7 +37,12 @@ COLOR_CELL = r"""
 """
 
 WEIGHT_CELL = r"""
-<q-td :props="props">{{ props.value ? props.value + ' g' : '' }}</q-td>
+<q-td :props="props">
+  <div v-if="props.row.weight">{{ props.row.weight }} g</div>
+  <div v-if="props.row.percent != null" class="remaining-bar ml-auto" :title="props.row.percent + '% left'">
+    <div :style="{width: props.row.percent + '%', background: props.row.ring_color}"></div>
+  </div>
+</q-td>
 """
 
 
@@ -102,14 +109,19 @@ class FilamentsPage:
             type_code = f.get("type_code", "")
             color_code = str(f.get("color_code", "") or "ccc")
             weight = f.get("weight") or 0
+            percent = remaining_percent(int(weight), f.get("initial_weight"))
             rows.append({
                 "id": f.get("id"),
                 "slot": self.present_tags.index(uid) + 1 if uid and uid in self.present_tags else None,
                 "color_name": f.get("color_name", ""),
-                "css_color": f"#{color_code}",
+                # The color code is RRGGBBAA, the alpha is not shown
+                "css_color": f"#{color_code[:6]}",
                 "maker": f.get("maker", ""),
                 "type": self.types.get(type_code, f.get("filament_description", "Unknown")),
                 "weight": int(weight) if str(weight) not in ("", "0") else None,
+                "percent": percent,
+                "ring_color": remaining_color(percent) if percent is not None else "",
+                "sort_percent": percent if percent is not None else -1,
                 "owner": f.get("owner", ""),
             })
         self.table.rows = rows

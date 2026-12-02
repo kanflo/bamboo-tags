@@ -11,7 +11,7 @@ from datatypes.shelf import FilamentShelf
 from settings import SettingType
 import readerapi
 from webapp.backendlink import link
-from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments
+from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, remaining_color, remaining_percent
 from webapp.tagdialog import TagDialog
 from webapp.widgets import content, frame, header_button
 
@@ -20,9 +20,6 @@ logger = logging.getLogger(__name__)
 SLOT_COUNT = 4
 # Seconds between fetching the remaining weights, they change after a print job without a shelf update
 WEIGHTS_INTERVAL = 30.0
-# Remaining filament below this share is shown as low, and very low
-LOW_PERCENT = 25
-VERY_LOW_PERCENT = 10
 
 
 @dataclass(frozen=True)
@@ -53,21 +50,13 @@ def slot_view(shelf: FilamentShelf|None, index: int, weights: dict[str, tuple[in
                     slot.get_filament_description(), slot.runout_warning, weight, initial)
 
 
-def remaining_percent(weight: int|None, initial_weight: int) -> int|None:
-    """The remaining filament in percent of the full roll, None if the weight is not known"""
-    if weight is None or weight <= 0 or initial_weight <= 0:
-        return None
-    return max(0, min(100, round(100 * weight / initial_weight)))
-
-
 def swatch_svg(color: str, percent: int|None) -> str:
     """A filled circle in the filament color inside a ring showing the remaining filament, a full
     ring is a full roll. The ring starts at the top and runs clockwise."""
     if percent is None:
         arc = ""
     else:
-        arc_color = "var(--q-negative)" if percent < VERY_LOW_PERCENT else \
-                    "var(--q-warning)" if percent < LOW_PERCENT else "var(--q-primary)"
+        arc_color = remaining_color(percent)
         # pathLength=100 makes the dash length the percentage
         arc = (f'<circle cx="50" cy="50" r="44" fill="none" stroke="{arc_color}" stroke-width="8" '
                f'stroke-linecap="round" pathLength="100" stroke-dasharray="{percent} 100" '
