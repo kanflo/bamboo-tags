@@ -13,7 +13,7 @@ import readerapi
 from webapp.backendlink import link
 from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, remaining_color, remaining_percent
 from webapp.tagdialog import TagDialog
-from webapp.widgets import content, frame, header_button
+from webapp.widgets import attention_badge, content, frame, header_button
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +94,13 @@ class MainPage:
         header = frame()
         self.title = header.title
         with header.after_title:
-            self.status_chip = ui.chip("", color="white").props("dense outline")
+            # White on a translucent white, readable on the header color in light and dark mode
+            self.status_chip = ui.chip("", color=None, text_color="white").props("dense").classes("header-chip")
         with header.right:
             header_button("Filaments", "inventory_2", lambda: ui.navigate.to("/filaments"))
-            header_button("Settings", "settings", lambda: ui.navigate.to("/settings"))
+            settings_button = header_button("Settings", "settings", lambda: ui.navigate.to("/settings"))
+            # Not logged in to Bambu Cloud, so print jobs are not subtracted from the weights
+            self.settings_badge = attention_badge(settings_button)
 
         self.dialog_host = ui.element("div")
         with content():
@@ -106,6 +109,7 @@ class MainPage:
         ui.timer(0.3, self.update)
 
     async def update(self):
+        self.settings_badge.visible = link.cloud_logged_out
         await self.fetch_weights()
         if link.version == self.version and link.developer_mode == self.developer_mode and not self.weights_changed:
             return

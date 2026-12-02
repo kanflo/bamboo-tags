@@ -24,6 +24,10 @@ body:not(.body--dark) { background: #f4f5f3; }
 .remaining-bar { width: 4rem; height: 4px; border-radius: 2px; margin-top: 3px; background: rgba(0,0,0,0.08); overflow: hidden; }
 .body--dark .remaining-bar { background: rgba(255,255,255,0.12); }
 .remaining-bar > div { height: 100%; border-radius: 2px; }
+.header-chip { background: rgba(255, 255, 255, 0.2) !important; }
+.header-chip .q-chip__icon { color: inherit; }
+.attention-badge { min-height: 12px; height: 12px; width: 12px; padding: 0; top: 3px; right: 3px; border: 2px solid #fff; }
+.attention-dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; background: var(--q-negative); flex-shrink: 0; }
 .slot-card { transition: box-shadow .2s; }
 .slot-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
 """
@@ -63,6 +67,21 @@ def header_button(label: str, icon: str, on_click: Callable[..., Any]) -> ui.but
     with ui.button(icon=icon, on_click=on_click).props("flat color=white no-caps") as button:
         ui.label(label).classes("gt-xs ml-1")
     return button
+
+
+def attention_badge(button: ui.button) -> ui.badge:
+    """A red dot on the corner of button, eg. a setting that needs attention. Hidden, set its visibility."""
+    with button:
+        badge = ui.badge().props("floating rounded color=negative").classes("attention-badge")
+    badge.visible = False
+    return badge
+
+
+def attention_dot() -> ui.element:
+    """A red dot to put next to a value that needs attention. Hidden, set its visibility."""
+    dot = ui.element("span").classes("attention-dot")
+    dot.visible = False
+    return dot
 
 
 def content() -> ui.column:

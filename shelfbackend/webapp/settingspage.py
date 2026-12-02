@@ -12,10 +12,10 @@ from bambooconfig import cfg
 import messages
 import readerapi
 from webapp.backendlink import link
-from webapp.common import cloud_status, get_shelf_info, list_firmware, update_setting
+from webapp.common import cloud_status_text, get_shelf_info, list_firmware, update_setting
 from webapp.clouddialog import CloudLoginDialog
 from webapp.developerdialog import DeveloperDialog
-from webapp.widgets import FormDialog, content, frame, setting_item
+from webapp.widgets import FormDialog, attention_dot, content, frame, setting_item
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,11 @@ class SettingsPage:
                 _, self.printer_label = setting_item("Printer settings", "...", self.edit_printer_settings)
             with self.section("Bambu Cloud", "cloud"):
                 _, self.cloud_label = setting_item("Status", "...", self.cloud_login)
+                # A red dot before "Not logged in": in the section of the label, laid out as a row
+                section = self.cloud_label.parent_slot.parent # pyright: ignore[reportOptionalMemberAccess]
+                section.classes("flex-row items-center no-wrap gap-2")
+                self.cloud_dot = attention_dot()
+                self.cloud_dot.move(section, target_index=0)
             if cfg.developer_mode:
                 with self.section("Developer", "code"):
                     _, self.developer_label = setting_item("Developer tools", self.developer_status(), self.developer_tools)
@@ -74,6 +79,8 @@ class SettingsPage:
             return ui.list().props("separator").classes("w-full")  # type: ignore[return-value]
 
     def update(self):
+        self.cloud_label.text = cloud_status_text(link.cloud_state)
+        self.cloud_dot.visible = link.cloud_logged_out
         if link.version == self.version:
             return
         self.version = link.version
@@ -88,7 +95,7 @@ class SettingsPage:
             item.set_enabled(enabled)
 
     async def poll_shelf(self):
-        """Ping the shelf for its name and version, and get the cloud status"""
+        """Ping the shelf for its name and version"""
         if self.polling:
             return
         self.polling = True
@@ -96,7 +103,6 @@ class SettingsPage:
             if self.shelf_address is None:
                 self.shelf_address = await run.io_bound(link.client.get_setting, SettingType.SHELF_ADDRESS)
                 self.address_label.text = self.shelf_address or "Not set"
-            self.cloud_label.text = await run.io_bound(cloud_status, link.client)
             if self.shelf_address is None:
                 return
             info = await run.io_bound(get_shelf_info, self.shelf_address)
@@ -364,7 +370,8 @@ class SettingsPage:
 
     async def cloud_login(self):
         async def closed():
-            self.cloud_label.text = await run.io_bound(cloud_status, link.client)
+            # update() shows the new state
+            await run.io_bound(link.check_cloud)
         dialog = CloudLoginDialog(self.dialog_host)
         dialog.d.on_closed.append(lambda: background_tasks.create(closed()))
         await dialog.open()

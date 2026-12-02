@@ -9,11 +9,16 @@ from datatypes.shelf import FilamentShelf
 from settings import SettingType
 from bambooconfig import cfg
 import messages
+from webapp.common import cloud_state
 
 logger = logging.getLogger(__name__)
 
 # Seconds between attempts to reconnect to the backend
 RECONNECT_INTERVAL = 2.0
+# Seconds between asking the backend for the Bambu Cloud state
+CLOUD_CHECK_INTERVAL = 30.0
+# Seconds between asking while the backend has not settled the cloud state, eg. just started
+CLOUD_RECHECK_INTERVAL = 3.0
 
 
 class BackendLink:
@@ -35,12 +40,17 @@ class BackendLink:
         self.printer_settings_valid: bool|None = None
         # The developer tools are shown, as set in the Settings page
         self.developer_mode: bool = False
+        # The Bambu Cloud state of the backend, None if not known
+        self.cloud_state: messages.BambuCloudState|None = None
         self._thread: threading.Thread|None = None
+        self._cloud_thread: threading.Thread|None = None
 
     def start(self):
         if self._thread is None:
             self._thread = threading.Thread(target=self._run, name="backend-link", daemon=True)
             self._thread.start()
+            self._cloud_thread = threading.Thread(target=self._cloud_run, name="backend-link-cloud", daemon=True)
+            self._cloud_thread.start()
 
     def _set_connected(self, connected: bool):
         if connected != self.connected:
@@ -86,6 +96,35 @@ class BackendLink:
                 self.printer_settings_valid = message.success
             else:
                 self.refresh()
+
+    @property
+    def cloud_logged_out(self) -> bool:
+        """The backend is known not to be logged in to Bambu Cloud"""
+        return self.cloud_state == messages.BambuCloudState.LOGGED_OUT
+
+    def check_cloud(self) -> messages.BambuCloudState|None:
+        """Ask the backend for its Bambu Cloud state (blocking), eg. after logging in"""
+        state = cloud_state(self.client) if self.connected else None
+        self.cloud_state = state
+        return state
+
+    def _cloud_run(self):
+        """Keeps cloud_state up to date: checks when the backend connection comes up, then every
+        CLOUD_CHECK_INTERVAL, or every CLOUD_RECHECK_INTERVAL while the backend is still checking"""
+        was_connected = False
+        last_check: float = 0
+        while True:
+            time.sleep(0.5)
+            if not self.connected:
+                was_connected = False
+                self.cloud_state = None
+                continue
+            unsettled = self.cloud_state in (None, messages.BambuCloudState.UNKNOWN)
+            interval = CLOUD_RECHECK_INTERVAL if unsettled else CLOUD_CHECK_INTERVAL
+            if not was_connected or time.time() - last_check >= interval:
+                was_connected = True
+                last_check = time.time()
+                self.check_cloud()
 
     def refresh(self):
         """Fetch the shelf state from the backend"""

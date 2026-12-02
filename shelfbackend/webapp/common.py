@@ -131,14 +131,20 @@ def update_setting(client: ShelfClient, setting: Any, value: str) -> bool:
     return isinstance(response, messages.UpdateSettingResponse) and response.success
 
 
-def cloud_status(client: ShelfClient) -> str:
-    """The Bambu Cloud status, as checked by the backend"""
+def cloud_state(client: ShelfClient) -> messages.BambuCloudState|None:
+    """The Bambu Cloud state, as checked by the backend, None if the backend did not answer"""
     response = client.exchange_message(messages.BambuGetCloudState())
     if not isinstance(response, messages.BambuGetCloudStateResponse):
+        return None
+    return response.state
+
+
+def cloud_status_text(state: messages.BambuCloudState|None) -> str:
+    if state is None:
         return "Unknown"
-    if response.state == messages.BambuCloudState.LOGGED_IN:
+    if state == messages.BambuCloudState.LOGGED_IN:
         return "Logged in"
-    if response.state == messages.BambuCloudState.LOGGED_OUT:
+    if state == messages.BambuCloudState.LOGGED_OUT:
         return "Not logged in"
     return "Checking..."
 
