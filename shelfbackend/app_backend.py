@@ -773,7 +773,7 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse("OK"))
             self.send_to("Web Push", msg)
         elif isinstance(msg, messages.GetFilamentsMessage):
-            logger.info(f"🟠 Received get filaments request")
+            logger.debug(f"🟠 Received get filaments request")
             rows = list(Filament.select()) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType, reportUnknownArgumentType]
             filaments: list[dict[str, str]] = [
                 {
