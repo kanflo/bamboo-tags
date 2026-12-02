@@ -8,11 +8,13 @@ changes we need are made here:
 - The User-Agent sent to Bambu Cloud, see CLOUD_USER_AGENT.
 - The log lines of bambu_client.py (the printer connection) are logged at INFO, not DEBUG,
   see setup_logging().
+- The printer's media (FTP and TCP 6000) is not used, see disable_media().
 """
 
 import logging
 
 import compat  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
+import pybambu
 import pybambu.bambu_cloud
 
 # The User-Agent of requests to Bambu Cloud. The bambu_cloud functions read USER_AGENT from
@@ -38,6 +40,16 @@ class _ClientInfoFilter(logging.Filter):
         # The pybambu logger lets DEBUG through for the lines above, so check the level of the
         # process (the root logger, switched at runtime by debug mode) here
         return logging.getLogger().isEnabledFor(logging.DEBUG)
+
+
+def disable_media(client: pybambu.BambuClient):
+    """Keep client off the printer's media: the files on its SD card (FTP and, on newer
+    firmware, TCP 6000), for Home Assistant's print previews and timelapses. pybambu turns
+    media on for any printer with a host and ignores the enable_ftp config, so this sets its
+    flag. Without it pybambu probes TCP 6000 at each connect, which times out on a P1S
+    ("TCP 6000 login failed"), and downloads the print file when a print starts.
+    Call before connecting."""
+    client._enable_ftp = False # pyright: ignore[reportPrivateUsage]
 
 
 def setup_logging(*filters: logging.Filter):

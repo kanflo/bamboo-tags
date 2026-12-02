@@ -300,6 +300,7 @@ class BambuPrinter:
                 logger.info("Disconnecting from printer")
                 self.bambu_client.disconnect()
             self.bambu_client = pybambu.BambuClient(config)
+            pybambu_setup.disable_media(self.bambu_client)
             logger.info("Connecting to printer")
             await self.bambu_client.connect(self._event_handler) # pyright: ignore[reportUnknownMemberType]
             start_time = time.time()
