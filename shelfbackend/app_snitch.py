@@ -11,6 +11,8 @@ from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
 
+MAX_DATAGRAM = 65535
+
 
 RESET = "\x1b[0m"
 COLORS = {
@@ -78,7 +80,8 @@ def main():
     try:
         while True:
             try:
-                data, _ = sock.recvfrom(4096)
+                # The largest UDP datagram, a smaller buffer cuts large messages short
+                data, _ = sock.recvfrom(MAX_DATAGRAM)
                 response_obj = pickle.loads(data)
                 if isinstance(response_obj, SnitchMessage):
                     logger.info(f"[{colors.lookup(response_obj.reporter)}{response_obj.reporter:12s}{RESET}] {colors.lookup(response_obj.message.source)}{response_obj.message.source:12s}{RESET} -> {colors.lookup(response_obj.message.destination)}{response_obj.message.destination:12s}{RESET} : {response_obj.message}")
@@ -86,7 +89,7 @@ def main():
                     logger.error(f"Received unknown message {response_obj}")
 
             except Exception as e:
-                logger.error("Failed to pickle", exc_info=e)
+                logger.error("Failed to unpickle a snitched message", exc_info=e)
     finally:
         sock.close()
 

@@ -1,11 +1,11 @@
 """A snitch used for tracing messages sent between the different apps."""
 
-import socket
-import pickle
+import errno
 import logging
-import messages
+import pickle
 import socket
 
+import messages
 from bambooconfig import cfg
 
 logger = logging.getLogger(__name__)
@@ -27,8 +27,23 @@ class SnitchMessage():
         return self._message
 
 
+class OversizedMessage(messages.Message):
+    """Sent to the snitch in place of a message too large for a UDP datagram"""
+    def __init__(self, message: messages.Message, size: int):
+        super().__init__()
+        self.source = message.source
+        self.destination = message.destination
+        self._description = f"<{type(message).__name__}, {size} bytes, too large to snitch>"
+
+    def __str__(self) -> str:
+        return self._description
+
+    def __repr__(self) -> str:
+        return self._description
+
+
 class ShelfSnitch:
-    """A class snitching messages."""
+    """A class snitching messages. Each message is sent to the snitch app as one UDP datagram."""
     def __init__(self):
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
@@ -36,21 +51,17 @@ class ShelfSnitch:
         """Snitch on comms. The client is expected to pass its name.
         The destination is always "backend" unless it is the backend that is sending the message"""
         try:
-            #logger.info(f"⚪⚪⚪⚪⚪⚪⚪⚪ {message}")
             data = pickle.dumps(SnitchMessage(reporter, message))
-            self._sock.sendto(data, (cfg.snitch_host, cfg.snitch_port))
+            try:
+                self._sock.sendto(data, (cfg.snitch_host, cfg.snitch_port))
+            except OSError as e:
+                if e.errno != errno.EMSGSIZE:
+                    raise
+                # Too large for a datagram, tell the snitch what it was
+                stub = pickle.dumps(SnitchMessage(reporter, OversizedMessage(message, len(data))))
+                self._sock.sendto(stub, (cfg.snitch_host, cfg.snitch_port))
         except Exception as e:
             logger.warning(f"Failed to snitch {message}: {str(e)}")
-
-    def report_rx(self, destination: str, message: messages.Message):
-        """Snitch on comms. The client is expected to pass its name.
-        The destination is always "backend" unless it is the backend that is sending the message"""
-        try:
-            data = pickle.dumps(SnitchMessage(source, destination, message))
-            self._sock.sendto(data, (cfg.snitch_host, cfg.snitch_port))
-        except Exception as e:
-            logger.warning(f"Failed to snitch {message}: {str(e)}")
-
 
 if __name__ == "__main__":
     def main():
