@@ -549,13 +549,15 @@ class UpdateFilamentMessage(Message):
         return self._filament
 
 class SetFilamentWeightMessage(Message):
-    """Message for setting the remaining filament weight and the empty spool weight of the filament with
-    tag 'uid'. A weight of None leaves the stored value untouched. Responded to with a BackendResponse."""
-    def __init__(self, uid: str, weight: int|None, empty_spool_weight: int|None):
+    """Message for setting the remaining filament weight, the empty spool weight and the filament weight
+    of the full roll of the filament with tag 'uid'. A weight of None leaves the stored value untouched.
+    Responded to with a BackendResponse."""
+    def __init__(self, uid: str, weight: int|None, empty_spool_weight: int|None, initial_weight: int|None = None):
         super().__init__()
         self._uid = uid
         self._weight = weight
         self._empty_spool_weight = empty_spool_weight
+        self._initial_weight = initial_weight
 
     @property
     def uid(self) -> str:
@@ -568,6 +570,11 @@ class SetFilamentWeightMessage(Message):
     @property
     def empty_spool_weight(self) -> int|None:
         return self._empty_spool_weight
+
+    @property
+    def initial_weight(self) -> int|None:
+        # Not in messages from a client older than this field
+        return getattr(self, "_initial_weight", None)
 
 class GetSpoolWeightsMessage(Message):
     """Message for querying the empty spool weights per maker and filament type."""

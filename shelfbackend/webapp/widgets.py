@@ -16,6 +16,11 @@ body:not(.body--dark) { background: #f4f5f3; }
 .spool-hole { border-radius: 9999px; background: #fff; border: 2px solid rgba(0,0,0,0.15); }
 .body--dark .spool-hole { background: #1d1d1d; border-color: rgba(255,255,255,0.25); }
 .spool-empty { border-style: dashed; background: transparent; }
+.swatch { width: 100%; height: 100%; display: block; }
+.swatch-track { stroke: rgba(0,0,0,0.08); }
+.body--dark .swatch-track { stroke: rgba(255,255,255,0.12); }
+.swatch-fill { stroke: rgba(0,0,0,0.15); stroke-width: 1.5; }
+.body--dark .swatch-fill { stroke: rgba(255,255,255,0.25); }
 .slot-card { transition: box-shadow .2s; }
 .slot-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
 """

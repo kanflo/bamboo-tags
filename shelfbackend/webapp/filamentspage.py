@@ -180,6 +180,7 @@ class FilamentEditDialog:
         if empty is None:
             empty = lookup_spool_weight(spool_weights, str(filament.get("maker", "")), type_code)
         weight = filament.get("weight", 0)
+        initial = filament.get("initial_weight") or self.DEFAULT_NOMINAL_WEIGHT
 
         self.d = FormDialog(page.dialog_host, "Edit filament", width="34rem")
         with self.d.body:
@@ -205,7 +206,8 @@ class FilamentEditDialog:
             with ui.element("div").classes("grid grid-cols-2 gap-x-3 w-full"):
                 self.measured = ui.input("Measured weight (g)", on_change=self._on_weight_changed)
                 self.empty = ui.input("Empty spool (g)", value="" if empty is None else str(empty), on_change=self._on_weight_changed)
-                self.nominal = ui.input("Nominal net weight (g)", value=str(self.DEFAULT_NOMINAL_WEIGHT), on_change=self._on_weight_changed)
+                self.nominal = ui.input("Full roll net weight (g)", value=str(initial), on_change=self._on_weight_changed) \
+                    .tooltip("The filament on the roll when new, 100% left")
                 self.weight = ui.input("Remaining (g)", value="" if weight in (None, 0, "0") else str(weight), on_change=self._on_weight_changed)
             self.info = ui.label("").classes("text-caption opacity-80")
 
@@ -237,7 +239,7 @@ class FilamentEditDialog:
         """Returns (remaining, empty spool weight, measured). Raises ValueError with a message for the user."""
         measured = self._int_field(self.measured, "Measured weight")
         empty = self._int_field(self.empty, "Empty spool weight")
-        nominal = self._int_field(self.nominal, "Nominal net weight")
+        nominal = self._int_field(self.nominal, "Full roll net weight")
         remaining = self._int_field(self.weight, "Remaining")
         state = self.spool_state.value
         if measured is None:
@@ -248,9 +250,9 @@ class FilamentEditDialog:
             return 0, measured, True
         if state == self.STATE_NEW:
             if nominal is None:
-                raise ValueError("Enter the nominal net weight")
+                raise ValueError("Enter the full roll net weight")
             if measured < nominal:
-                raise ValueError("Measured weight is less than the nominal net weight")
+                raise ValueError("Measured weight is less than the full roll net weight")
             return nominal, measured - nominal, True
         if empty is None:
             raise ValueError("Enter the empty spool weight, or weigh the spool when new or empty")
@@ -265,7 +267,7 @@ class FilamentEditDialog:
         """Update the computed weight fields and the info line from the current input"""
         state = self.spool_state.value
         has_measured = self._has_measured()
-        self.nominal.set_enabled(state == self.STATE_NEW)
+        self.nominal.set_enabled(state != self.STATE_EMPTY)
         self.empty.set_enabled(state == self.STATE_IN_USE or not has_measured)
         self.weight.set_enabled(state == self.STATE_IN_USE and not has_measured)
         try:
@@ -280,7 +282,7 @@ class FilamentEditDialog:
         if state == self.STATE_EMPTY:
             info = "The measured weight will be saved as the empty spool weight"
         elif state == self.STATE_NEW:
-            info = "The empty spool weight is measured minus nominal weight"
+            info = "The empty spool weight is measured minus full roll net weight"
         elif measured:
             info = f"{remaining} g of filament left"
         elif self.empty_auto and empty is not None:
@@ -324,6 +326,9 @@ class FilamentEditDialog:
         f["empty_spool_weight"] = empty
         if measured:
             f["weighed_at"] = datetime.now().astimezone(timezone.utc)
+        initial = self._int_field(self.nominal, "Full roll net weight")
+        if initial is not None and initial > 0:
+            f["initial_weight"] = initial
         if not self.tag_present:
             return f
         f["maker"] = str(self.maker.value).strip()

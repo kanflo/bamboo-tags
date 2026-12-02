@@ -184,6 +184,8 @@ class TagDialog:
         self.tag.type_code = self._selected_type_code()
         filament_weight = _int(self.filament_weight.value) if self.fresh_tag else None
         spool_weight = _int(self.spool_weight.value) if self.fresh_tag else None
+        # The filament weight of a fresh roll is what 100% left means
+        initial_weight = filament_weight if self.fresh_tag and self.fresh_roll.value else None
 
         logger.info(f"Writing tag {self.tag} in slot {self.slot_index+1}")
         try:
@@ -199,17 +201,17 @@ class TagDialog:
         _save_last_tag(self.tag)
         if bumped_tag_serial:
             config["current_serial"] = int(config["current_serial"]) + 1
-        await run.io_bound(self._publish, filament_weight, spool_weight)
+        await run.io_bound(self._publish, filament_weight, spool_weight, initial_weight)
         self.d.close()
         ui.notify(f"Wrote the tag in slot {self.slot_index+1}", type="positive")
 
-    def _publish(self, filament_weight: int|None, spool_weight: int|None):
+    def _publish(self, filament_weight: int|None, spool_weight: int|None, initial_weight: int|None):
         """Let the backend know about the new tag and save the weights"""
         client = link.client
         response = client.exchange_message(messages.TagFound(self.slot_index, self.tag))
         logger.info(f"Published tag to backend: {response}")
         if filament_weight is not None or spool_weight is not None:
-            response = client.exchange_message(messages.SetFilamentWeightMessage(self.tag.uid, filament_weight, spool_weight))
+            response = client.exchange_message(messages.SetFilamentWeightMessage(self.tag.uid, filament_weight, spool_weight, initial_weight))
             logger.info(f"Saved filament weight {filament_weight}g, spool weight {spool_weight}g: {response}")
         known = lookup_spool_weight(self.spool_weights, self.tag.maker, self.tag.type_code)
         if self.spool_weight_edited and spool_weight is not None and spool_weight != known and len(self.tag.maker.strip()) > 0:

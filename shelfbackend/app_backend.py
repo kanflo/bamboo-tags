@@ -70,6 +70,8 @@ class Filament(peewee.Model):
     weight = peewee.IntegerField()
     # Weight of the empty spool in grams, None if unknown
     empty_spool_weight = peewee.IntegerField(null=True)
+    # Filament on the roll when it was new in grams (100% left), None if unknown
+    initial_weight = peewee.IntegerField(null=True)
     # When the spool was last weighed
     weighed_at = peewee.DateTimeField(null=True)
     created_at = peewee.DateTimeField(default=utc_now)
@@ -144,6 +146,9 @@ def parse_cloud_time(value: Any) -> datetime|None:
     except ValueError:
         return None
 
+# The filament weight of a full roll, for rolls added before the initial weight was stored
+DEFAULT_INITIAL_WEIGHT = 1000
+
 def migrate_database():
     """Create missing tables and add columns introduced after the database was created."""
     db.create_tables([Filament, SpoolWeight, PrintJob, PrintJobUsage]) # pyright: ignore[reportUnknownMemberType]
@@ -154,9 +159,15 @@ def migrate_database():
         operations.append(migrator.add_column("filament", "empty_spool_weight", Filament.empty_spool_weight))
     if "weighed_at" not in columns:
         operations.append(migrator.add_column("filament", "weighed_at", Filament.weighed_at))
+    if "initial_weight" not in columns:
+        operations.append(migrator.add_column("filament", "initial_weight", Filament.initial_weight))
     if len(operations) > 0:
         logging.info(f"Migrating database, adding {len(operations)} column(s)")
         migrate(*operations)
+    if "initial_weight" not in columns:
+        # Take the existing rolls as full rolls of DEFAULT_INITIAL_WEIGHT, or of what is left if that is more
+        count = Filament.update(initial_weight=peewee.fn.MAX(Filament.weight, DEFAULT_INITIAL_WEIGHT)).execute() # pyright: ignore[reportUnknownMemberType]
+        logging.info(f"Set the initial weight of {count} filament(s)")
 
 def lookup_empty_spool_weight(maker: str, type_code: str) -> int|None:
     """Look up the empty spool weight for maker and type, falling back to the maker default."""
@@ -777,6 +788,7 @@ class FilamentBackend:
                     "owner_serial": r.owner_serial, # pyright: ignore[reportUnknownMemberType]
                     "weight": r.weight, # pyright: ignore[reportUnknownMemberType]
                     "empty_spool_weight": r.empty_spool_weight, # pyright: ignore[reportUnknownMemberType]
+                    "initial_weight": r.initial_weight, # pyright: ignore[reportUnknownMemberType]
                     "weighed_at": r.weighed_at, # pyright: ignore[reportUnknownMemberType]
                     "created_at": r.created_at, # pyright: ignore[reportUnknownMemberType]
                     "updated_at": r.updated_at, # pyright: ignore[reportUnknownMemberType]
@@ -788,7 +800,7 @@ class FilamentBackend:
             logger.info(f"🟠 Received update filament request: {msg.filament}")
             try:
                 filament = Filament.get_by_id(msg.filament["id"]) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "weight", "empty_spool_weight", "weighed_at"]:
+                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "weight", "empty_spool_weight", "initial_weight", "weighed_at"]:
                     if field in msg.filament:
                         setattr(filament, field, msg.filament[field]) # pyright: ignore[reportUnknownArgumentType]
                 filament.updated_at = datetime.now().astimezone(timezone.utc)
@@ -798,7 +810,7 @@ class FilamentBackend:
                 logger.error(f"🔴 Filament {msg.filament.get('id')} not found")
                 self.send_message(sock, messages.BackendResponse("Filament not found"))
         elif isinstance(msg, messages.SetFilamentWeightMessage):
-            logger.info(f"🟠 Received set filament weight for {msg.uid}: {msg.weight}g, empty spool {msg.empty_spool_weight}g")
+            logger.info(f"🟠 Received set filament weight for {msg.uid}: {msg.weight}g, empty spool {msg.empty_spool_weight}g, initial {msg.initial_weight}g")
             filament = Filament.get_or_none(Filament.uid == msg.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
             if filament is None:
                 logger.error(f"🔴 Filament {msg.uid} not found")
@@ -808,6 +820,8 @@ class FilamentBackend:
                     filament.weight = msg.weight
                 if msg.empty_spool_weight is not None:
                     filament.empty_spool_weight = msg.empty_spool_weight
+                if msg.initial_weight is not None:
+                    filament.initial_weight = msg.initial_weight
                 filament.updated_at = datetime.now().astimezone(timezone.utc)
                 filament.save() # pyright: ignore[reportUnknownMemberType]
                 self.send_message(sock, messages.BackendResponse("OK"))

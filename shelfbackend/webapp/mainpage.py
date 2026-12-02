@@ -1,7 +1,9 @@
 """The main page: the printer and the four slots of the shelf"""
 
 import logging
+import time
 from dataclasses import dataclass
+from typing import Any
 
 from nicegui import run, ui
 
@@ -9,12 +11,18 @@ from datatypes.shelf import FilamentShelf
 from settings import SettingType
 import readerapi
 from webapp.backendlink import link
+from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments
 from webapp.tagdialog import TagDialog
 from webapp.widgets import content, frame, header_button
 
 logger = logging.getLogger(__name__)
 
 SLOT_COUNT = 4
+# Seconds between fetching the remaining weights, they change after a print job without a shelf update
+WEIGHTS_INTERVAL = 30.0
+# Remaining filament below this share is shown as low, and very low
+LOW_PERCENT = 25
+VERY_LOW_PERCENT = 10
 
 
 @dataclass(frozen=True)
@@ -25,9 +33,13 @@ class SlotView:
     color_name: str = ""
     description: str = ""
     runout_warning: bool = False
+    # Remaining filament in grams, None if not known
+    weight: int|None = None
+    # Filament on the full roll in grams
+    initial_weight: int = FRESH_ROLL_FILAMENT_WEIGHT
 
 
-def slot_view(shelf: FilamentShelf|None, index: int) -> SlotView:
+def slot_view(shelf: FilamentShelf|None, index: int, weights: dict[str, tuple[int, int]]) -> SlotView:
     if shelf is None:
         return SlotView("init")
     slot = shelf.slot(index)
@@ -35,8 +47,38 @@ def slot_view(shelf: FilamentShelf|None, index: int) -> SlotView:
         return SlotView("notag")
     if not slot.tag_valid():
         return SlotView("newtag", runout_warning=slot.runout_warning)
+    tag = slot.tag
+    weight, initial = weights.get(tag.uid, (None, FRESH_ROLL_FILAMENT_WEIGHT)) if tag is not None else (None, FRESH_ROLL_FILAMENT_WEIGHT)
     return SlotView("syncing" if slot.is_syncing else "synced", slot.get_color_code(), slot.get_color_name(),
-                    slot.get_filament_description(), slot.runout_warning)
+                    slot.get_filament_description(), slot.runout_warning, weight, initial)
+
+
+def remaining_percent(weight: int|None, initial_weight: int) -> int|None:
+    """The remaining filament in percent of the full roll, None if the weight is not known"""
+    if weight is None or weight <= 0 or initial_weight <= 0:
+        return None
+    return max(0, min(100, round(100 * weight / initial_weight)))
+
+
+def swatch_svg(color: str, percent: int|None) -> str:
+    """A filled circle in the filament color inside a ring showing the remaining filament, a full
+    ring is a full roll. The ring starts at the top and runs clockwise."""
+    if percent is None:
+        arc = ""
+    else:
+        arc_color = "var(--q-negative)" if percent < VERY_LOW_PERCENT else \
+                    "var(--q-warning)" if percent < LOW_PERCENT else "var(--q-primary)"
+        # pathLength=100 makes the dash length the percentage
+        arc = (f'<circle cx="50" cy="50" r="44" fill="none" stroke="{arc_color}" stroke-width="8" '
+               f'stroke-linecap="round" pathLength="100" stroke-dasharray="{percent} 100" '
+               f'transform="rotate(-90 50 50)"/>')
+        if percent >= 100:
+            arc = arc.replace(' stroke-linecap="round"', "")
+    return (f'<svg viewBox="0 0 100 100" class="swatch" role="img">'
+            f'<circle class="swatch-track" cx="50" cy="50" r="44" fill="none" stroke-width="8"/>'
+            f'{arc}'
+            f'<circle class="swatch-fill" cx="50" cy="50" r="33" fill="{color}"/>'
+            f'</svg>')
 
 
 def printer_status(shelf: FilamentShelf|None) -> tuple[str, str|None]:
@@ -54,6 +96,11 @@ class MainPage:
         self.developer_mode: bool|None = None
         self.erasing: set[int] = set()
         self.version = -1
+        # Remaining filament in grams by tag uid
+        self.weights: dict[str, tuple[int, int]] = {}
+        self.weights_fetched: float = 0
+        self.weights_version = -1
+        self.fetching = False
 
         header = frame()
         self.title = header.title
@@ -66,12 +113,14 @@ class MainPage:
         self.dialog_host = ui.element("div")
         with content():
             self.grid = ui.element("div").classes("grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 w-full")
-        self.update()
+        self.weights_changed = False
         ui.timer(0.3, self.update)
 
-    def update(self):
-        if link.version == self.version and link.developer_mode == self.developer_mode:
+    async def update(self):
+        await self.fetch_weights()
+        if link.version == self.version and link.developer_mode == self.developer_mode and not self.weights_changed:
             return
+        self.weights_changed = False
         self.version = link.version
         shelf = link.shelf
         name, state = printer_status(shelf)
@@ -80,7 +129,7 @@ class MainPage:
         self.status_chip.visible = state is not None
         self.status_chip.props(f"icon={'print' if state == 'Printing' else 'bedtime'}")
 
-        views = [slot_view(shelf, i) for i in range(SLOT_COUNT)]
+        views = [slot_view(shelf, i, self.weights) for i in range(SLOT_COUNT)]
         if views != self.views or link.developer_mode != self.developer_mode:
             for i, view in enumerate(views):
                 if view != self.views[i]:
@@ -88,6 +137,31 @@ class MainPage:
             self.views = list(views)
             self.developer_mode = link.developer_mode
             self.draw_slots()
+
+    async def fetch_weights(self):
+        """Fetch the remaining weights when the shelf changed (eg. a new tag) and every WEIGHTS_INTERVAL"""
+        if self.fetching or not link.connected:
+            return
+        if link.version == self.weights_version and time.time() - self.weights_fetched < WEIGHTS_INTERVAL:
+            return
+        self.fetching = True
+        try:
+            self.weights_version = link.version
+            self.weights_fetched = time.time()
+            filaments: list[dict[str, Any]]|None = await run.io_bound(get_filaments, link.client)
+        finally:
+            self.fetching = False
+        if filaments is None:
+            return
+        weights: dict[str, tuple[int, int]] = {}
+        for f in filaments:
+            try:
+                weights[str(f["uid"])] = (int(f.get("weight") or 0), int(f.get("initial_weight") or FRESH_ROLL_FILAMENT_WEIGHT))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if weights != self.weights:
+            self.weights = weights
+            self.weights_changed = True
 
     def draw_slots(self):
         self.grid.clear()
@@ -105,11 +179,15 @@ class MainPage:
                     ui.spinner(size="1.1em", color="primary").tooltip("Syncing with the printer" if view.state == "syncing" else "")
 
             if view.state in ("synced", "syncing"):
-                color = f"#{view.color_code}" if view.color_code else "#ccc"
-                with ui.element("div").classes("spool w-24 h-24 sm:w-28 sm:h-28").style(f"background: {color}"):
-                    ui.element("div").classes("spool-hole w-8 h-8")
+                # The color code is RRGGBBAA, the alpha is not shown
+                color = f"#{view.color_code[:6]}" if view.color_code else "#ccc"
+                percent = remaining_percent(view.weight, view.initial_weight)
+                swatch = ui.html(swatch_svg(color, percent)).classes("w-24 h-24 sm:w-28 sm:h-28")
+                swatch.tooltip("Remaining filament not known" if percent is None else f"{view.weight} g left, {percent}% of a {view.initial_weight} g roll")
                 ui.label(view.color_name or "Unnamed color").classes("text-subtitle1 font-medium leading-tight")
                 ui.label(view.description).classes("text-caption opacity-70 leading-tight")
+                if percent is not None:
+                    ui.label(f"{percent}% · {view.weight} g").classes("text-caption opacity-70 leading-tight")
             elif view.state == "newtag":
                 with ui.element("div").classes("spool w-24 h-24 sm:w-28 sm:h-28").style("background: #eee"):
                     ui.icon("new_label", size="md", color="grey-7")
