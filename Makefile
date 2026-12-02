@@ -33,7 +33,7 @@ ifneq ($(wildcard /usr/bin/python3.11),)
 APT_DEPS += python3.11-dev python3.11-venv
 endif
 
-.PHONY: help deps python311 venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog alllog snitchlog shelflog
+.PHONY: help deps python311 pybambu venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog alllog snitchlog shelflog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -48,7 +48,10 @@ python311: ## Install Python 3.11 with uv, for systems without python3.11 (insta
 	$(UV) python install 3.11
 	@echo "Python 3.11 installed: $$($(UV) python find 3.11)"
 
-venv: ## Create the Python venvs in shelfbackend/ (run as yourself, not root)
+pybambu: ## Fetch pybambu, the ha-bambulab submodule (shelfbackend/pybambu links into it)
+	git submodule update --init shelfbackend/ha-bambulab
+
+venv: pybambu ## Fetch pybambu and create the Python venvs in shelfbackend/ (run as yourself, not root)
 	@if [ "$$(uname -s)" = Linux ] && ! pkg-config --exists libsystemd 2>/dev/null; then \
 		echo "pkg-config or libsystemd-dev missing, needed to build systemd-python. Run 'make deps' first"; exit 1; fi
 	@test -n "$(PYTHON311)" || { echo "Python 3.11 not found, run 'make python311' first"; exit 1; }

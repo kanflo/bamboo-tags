@@ -10,6 +10,7 @@ import logging
 import asyncio
 from typing import Any
 
+import pybambu_setup  # Must be imported before pybambu
 import pybambu
 from pybambu.commands import PAUSE
 from pybambu.models import (
@@ -82,9 +83,10 @@ class ConnectAttemptFilter(logging.Filter):
             if not self._log_next_attempt:
                 record.levelno = logging.DEBUG
                 record.levelname = logging.getLevelName(logging.DEBUG)
-                # The level check was done before filtering, so redo it for the new level.
+                # The level check was done before filtering, so redo it for the new level, by
+                # the root logger as pybambu_setup lets DEBUG through the pybambu logger.
                 # Checked per record as the backend can switch debug mode at runtime.
-                return logging.getLogger(record.name).isEnabledFor(logging.DEBUG)
+                return logging.getLogger().isEnabledFor(logging.DEBUG)
             self._log_next_attempt = False
         elif message.startswith("Starting listen loop"):
             self._log_next_attempt = True
@@ -420,8 +422,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     level = logging.DEBUG if args.verbose else logging.INFO
     journallog.setup("bambootags-printer", level)
-    # pybambu logs to the "pybambu" logger, see pybambu/const.py
-    logging.getLogger("pybambu").addFilter(ConnectAttemptFilter())
+    pybambu_setup.setup_logging(ConnectAttemptFilter())
     bambooconfig.load(args.config)
     logging.info("🔵 Started Printer App")
 

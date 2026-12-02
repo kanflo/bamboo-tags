@@ -7,7 +7,7 @@ from nicegui import run, ui
 
 from settings import BackendSettings, SettingType, BAMBU_REGION
 import messages
-import compat  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
+import pybambu_setup  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
 from pybambu.bambu_cloud import BambuCloud, CloudflareError, CodeRequiredError, CodeExpiredError, CodeIncorrectError, TfaCodeRequiredError
 from webapp.backendlink import link
 from webapp.common import update_setting

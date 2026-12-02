@@ -58,14 +58,14 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 
 4. Open `http://<host>:8080`. In Settings, set the shelf address, the printer and log in to Bambu Cloud.
 
-`system/readme.txt` has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
+`make venv` also fetches pybambu, the ha-bambulab submodule. `system/readme.txt` has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
 
 ## Repository layout
 
 | Folder | Contents |
 | --- | --- |
 | `esp32-tags/` | Shelf firmware (ESP-IDF, ESP32-S3) |
-| `shelfbackend/` | The backend services and the web app (`webapp/`) |
+| `shelfbackend/` | The backend services and the web app (`webapp/`). The printer library pybambu comes from [ha-bambulab](https://github.com/greghesp/ha-bambulab), a submodule in `shelfbackend/ha-bambulab/` |
 | `system/` | systemd units, polkit rule and the sample config |
 | `hw/` | KiCad designs of the shelf PCB |
 | `docs/` | Design notes and datasheets |

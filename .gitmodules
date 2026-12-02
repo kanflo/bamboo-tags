@@ -10,3 +10,6 @@
 [submodule "docs/esp32/YD-ESP32-S3-kicad"]
 	path = docs/esp32/YD-ESP32-S3-kicad
 	url = git@github.com:shkuznetsov/YD-ESP32-S3.git
+[submodule "shelfbackend/ha-bambulab"]
+	path = shelfbackend/ha-bambulab
+	url = https://github.com/greghesp/ha-bambulab.git

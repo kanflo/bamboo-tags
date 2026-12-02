@@ -31,7 +31,7 @@ from readerapi import ReaderAPI
 from printersync import PrinterSync
 from snitch import ShelfSnitch
 from client import set_debug_mode
-import compat  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
+import pybambu_setup  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
 from pybambu.bambu_cloud import BambuCloud
 
 logger = logging.getLogger(__name__)
