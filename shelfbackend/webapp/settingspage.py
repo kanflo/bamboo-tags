@@ -244,14 +244,19 @@ class SettingsPage:
             progress = ui.linear_progress(value=0, show_value=False).props("rounded size=10px").classes("mt-2")
         d.add_close_button()
 
+        def set_enabled(enabled: bool):
+            """The buttons and the firmware selector are disabled while the upgrade runs"""
+            d.set_buttons_enabled(enabled)
+            select.set_enabled(enabled)
+
         async def upgrade():
             assert self.shelf_address is not None
             api = readerapi.ReaderAPI(self.shelf_address)
-            d.set_buttons_enabled(False)
+            set_enabled(False)
             d.busy("Preparing upgrade.")
             if not await run.io_bound(api.start_ota, f"esp32-tags-{select.value}.bin"):
                 d.done("Failed to start the upgrade.")
-                d.set_buttons_enabled(True)
+                set_enabled(True)
                 return
 
             start = time.time()
@@ -264,7 +269,7 @@ class SettingsPage:
                 await asyncio.sleep(0.5)
             if not started:
                 d.done("Upgrade failed, it did not start.")
-                d.set_buttons_enabled(True)
+                set_enabled(True)
                 return
 
             success = False
@@ -272,7 +277,7 @@ class SettingsPage:
                 state = await run.io_bound(link.client.exchange_message, messages.GetOTAState())
                 if not isinstance(state, messages.GetOTAStateResponse):
                     d.done("Failed to get the upgrade state from the backend.")
-                    d.set_buttons_enabled(True)
+                    set_enabled(True)
                     return
                 if state.progress > 0:
                     d.busy(f"Upgrading, {state.progress}%.")
@@ -283,11 +288,11 @@ class SettingsPage:
                 await asyncio.sleep(0.5)
             else:
                 d.done("Upgrade timed out.")
-                d.set_buttons_enabled(True)
+                set_enabled(True)
                 return
             if not success:
                 d.done("Upgrade failed.")
-                d.set_buttons_enabled(True)
+                set_enabled(True)
                 return
 
             progress.value = 1
@@ -297,7 +302,7 @@ class SettingsPage:
             while not await run.io_bound(api.ping):
                 if time.time() - start > OTA_RESYNC_TIMEOUT:
                     d.done("Failed to reconnect to the shelf after the upgrade.")
-                    d.set_buttons_enabled(True)
+                    set_enabled(True)
                     return
                 await asyncio.sleep(0.5)
             await countdown_close(d)
