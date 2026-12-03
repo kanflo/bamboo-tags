@@ -13,7 +13,7 @@ import readerapi
 from webapp.backendlink import link
 from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, remaining_color, remaining_percent
 from webapp.tagdialog import TagDialog
-from webapp.widgets import attention_badge, content, frame, header_button
+from webapp.widgets import FormDialog, attention_badge, content, frame, header_button
 
 logger = logging.getLogger(__name__)
 
@@ -213,16 +213,34 @@ class MainPage:
             return
         await TagDialog(self.dialog_host, index, tag).open()
 
-    async def erase_tag(self, index: int):
-        """Developer mode: erase the tag so that it reads as unwritten. The shelf reports the
-        unwritten tag to the backend, which pushes the new state to us."""
-        address = await run.io_bound(link.client.get_setting, SettingType.SHELF_ADDRESS)
-        if address is None:
-            ui.notify("Cannot erase the tag, the shelf address is not set", type="negative")
-            return
-        self.erasing.add(index)
-        self.draw_slots()
-        if not await run.io_bound(readerapi.ReaderAPI(address).erase_tag, index+1):
-            ui.notify(f"Failed to erase the tag in slot {index+1}", type="negative")
-            self.erasing.discard(index)
+    def erase_tag(self, index: int):
+        """Developer mode: erase the tag so that it reads as unwritten, after asking. The shelf
+        reports the unwritten tag to the backend, which pushes the new state to us."""
+        view = self.views[index]
+        filament = " ".join(t for t in (view.color_name, view.description) if t) if view is not None else ""
+        confirm = FormDialog(self.dialog_host, "Erase tag", width="24rem")
+        with confirm.body:
+            ui.label(f"Erase the tag in slot {index+1}" + (f" ({filament})" if filament else "") + "?")
+            ui.label("Its filament data is removed from the tag, it then reads as a new tag.").classes("text-caption opacity-70")
+
+        async def erase():
+            confirm.set_buttons_enabled(False)
+            confirm.busy("Erasing...")
+            address = await run.io_bound(link.client.get_setting, SettingType.SHELF_ADDRESS)
+            if address is None:
+                confirm.done("Cannot erase the tag, the shelf address is not set")
+                confirm.set_buttons_enabled(True)
+                return
+            self.erasing.add(index)
             self.draw_slots()
+            if not await run.io_bound(readerapi.ReaderAPI(address).erase_tag, index+1):
+                self.erasing.discard(index)
+                self.draw_slots()
+                confirm.done(f"Failed to erase the tag in slot {index+1}")
+                confirm.set_buttons_enabled(True)
+                return
+            confirm.close()
+
+        confirm.add_close_button()
+        confirm.add_button("Erase", erase, primary=True, color="negative")
+        confirm.open()
