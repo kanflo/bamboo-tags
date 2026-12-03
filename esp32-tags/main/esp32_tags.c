@@ -234,6 +234,43 @@ void gpio_init(void)
     gpio_set_level(GPIO_RC522_nCS4, 1);
 }
 
+/**
+ * Set up and start the scanner of a slot. A scanner that fails is logged and its slot shows the
+ * scanner error LED, the other slots keep working.
+ */
+static bool init_scanner(uint32_t index, rc522_spi_config_t *config, rc522_driver_handle_t *driver, rc522_handle_t *scanner)
+{
+    ESP_LOGI(TAG, "Init scanner %" PRIu32, index + 1);
+    esp_err_t err = rc522_spi_create(config, driver);
+    if (err == ESP_OK) {
+        err = rc522_driver_install(*driver);
+    }
+    if (err == ESP_OK) {
+        err = rc522_create(
+            &(rc522_config_t) {
+                .driver = *driver,
+                .task_mutex = rc522_mutex,
+            },
+            scanner);
+    }
+    if (err == ESP_OK) {
+        err = rc522_register_events(*scanner, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, *scanner);
+    }
+    if (err == ESP_OK) {
+        // Before the scanner starts, its events use the slot
+        tag_init_slot(index, *scanner, rc522_mutex);
+        err = rc522_start(*scanner);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to start scanner %" PRIu32 ": %s", index + 1, esp_err_to_name(err));
+        // No scanner, the slot never has a tag. It gets the mutex, which /status takes.
+        tag_init_slot(index, NULL, rc522_mutex);
+        led_set(index, led_state_scanner_error);
+        return false;
+    }
+    return true;
+}
+
 void app_main(void)
 {
     // First, so that the boot log is kept until it can be sent
@@ -286,57 +323,10 @@ void app_main(void)
     rc522_mutex = xSemaphoreCreateBinary();
     xSemaphoreGive(rc522_mutex);
 
-    ESP_LOGI(TAG, "Init scanner 1");
-    rc522_spi_create(&scanner_1_config, &driver_1);
-    rc522_driver_install(driver_1);
-    rc522_create(
-        &(rc522_config_t) {
-            .driver = driver_1,
-            .task_mutex = rc522_mutex,
-        },
-        &scanner_1);
-    rc522_register_events(scanner_1, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_1);
-    rc522_start(scanner_1);
-    tag_init_slot(0, scanner_1, rc522_mutex);
-
-    ESP_LOGI(TAG, "Init scanner 2");
-    rc522_spi_create(&scanner_2_config, &driver_2);
-    rc522_driver_install(driver_2);
-    rc522_create(
-        &(rc522_config_t) {
-            .driver = driver_2,
-            .task_mutex = rc522_mutex,
-        },
-        &scanner_2);
-    rc522_register_events(scanner_2, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_2);
-    rc522_start(scanner_2);
-    tag_init_slot(1, scanner_2, rc522_mutex);
-
-    ESP_LOGI(TAG, "Init scanner 3");
-    rc522_spi_create(&scanner_3_config, &driver_3);
-    rc522_driver_install(driver_3);
-    rc522_create(
-        &(rc522_config_t) {
-            .driver = driver_3,
-            .task_mutex = rc522_mutex,
-        },
-        &scanner_3);
-    rc522_register_events(scanner_3, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_3);
-    rc522_start(scanner_3);
-    tag_init_slot(2, scanner_3, rc522_mutex);
-
-    ESP_LOGI(TAG, "Init scanner 4");
-    rc522_spi_create(&scanner_4_config, &driver_4);
-    rc522_driver_install(driver_4);
-    rc522_create(
-        &(rc522_config_t) {
-            .driver = driver_4,
-            .task_mutex = rc522_mutex,
-        },
-        &scanner_4);
-    rc522_register_events(scanner_4, RC522_EVENT_PICC_STATE_CHANGED, on_picc_state_changed, scanner_4);
-    rc522_start(scanner_4);
-    tag_init_slot(3, scanner_4, rc522_mutex);
+    init_scanner(0, &scanner_1_config, &driver_1, &scanner_1);
+    init_scanner(1, &scanner_2_config, &driver_2, &scanner_2);
+    init_scanner(2, &scanner_3_config, &driver_3, &scanner_3);
+    init_scanner(3, &scanner_4_config, &driver_4, &scanner_4);
 }
 
 /** Stop scanner tasks */

@@ -112,6 +112,10 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
     uint16_t tag_data_len = 0;
     // Make sure tag is null terminated
     tofree = str = strdup((char*) tag);  // We own str's memory now.
+    if (str == NULL) {
+        ESP_LOGE(TAG, "Out of memory parsing the tag");
+        return -tag_esyntax;
+    }
     while (!done && (token = strsep(&str, TAG_DELIMITER))) {
         ESP_LOGI(TAG, "%02" PRIu32 " : %-15s", i, token);
         if (i < field_version) {
@@ -129,22 +133,26 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
                     done = true;
                 }
                 break;
-            case field_version:
-                if (token[0] == 'v') {
-                    tag_version = strtol(&token[1], NULL, 8);
-                    if (tag_version == 0 || tag_version > SUPPORTED_TAG_VERSION) {
+            case field_version: {
+                    char *version_end = NULL;
+                    if (token[0] == 'v') {
+                        tag_version = strtoul(&token[1], &version_end, 10);
+                    }
+                    if (token[0] == 'v' && version_end != &token[1] && *version_end == 0) {
+                        if (tag_version == 0 || tag_version > SUPPORTED_TAG_VERSION) {
+                            valid = false;
+                            tag_status = tag_eversion;
+                            ESP_LOGI(TAG, "  Version error");
+                            done = true;
+                        }
+                    } else {
                         valid = false;
-                        tag_status = tag_eversion;
-                        ESP_LOGI(TAG, "  Version error");
+                        tag_status = tag_esyntax;
+                        ESP_LOGI(TAG, "  Version syntax error");
                         done = true;
                     }
-                } else {
-                    valid = false;
-                    tag_status = tag_esyntax;
-                    ESP_LOGI(TAG, "  Version syntax error");
-                    done = true;
-                }
-                break;
+                    break;
+            }
             case field_bambu_filament_id:
             case field_color_code:
                 if (strlen(token) == 0) {
@@ -293,7 +301,8 @@ tag_status_t tag_read(uint32_t index)
 {
     tag_status_t status;
     tag_t *tag = &tags[index];
-    if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
+    // The mutex is NULL until the scanners have been set up
+    if (tag->rc522_mutex == NULL || xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
         return tag_error;
     }
@@ -381,7 +390,8 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
     tag_status_t tag_status = tag_status_ok;
     uint16_t offset = 0;
     uint8_t address = RC522_NXP_USER_PAGE_START;
-    if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
+    // The mutex is NULL until the scanners have been set up
+    if (tag->rc522_mutex == NULL || xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
         return tag_error;
     }
@@ -443,7 +453,8 @@ tag_status_t tag_erase(uint32_t index)
     uint8_t zeros[RC522_NXP_PAGE_SIZE] = {0};
     uint8_t address = RC522_NXP_USER_PAGE_START;
     tag_status_t tag_status = tag_status_ok;
-    if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
+    // The mutex is NULL until the scanners have been set up
+    if (tag->rc522_mutex == NULL || xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
         return tag_error;
     }

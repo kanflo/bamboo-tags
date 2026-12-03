@@ -44,6 +44,8 @@ static SemaphoreHandle_t s_mutex;
 static StaticSemaphore_t s_mutex_buffer;
 
 static char s_buffer[UDPLOG_BUFFER_SIZE];
+// The log write being sent, guarded by s_mutex
+static char s_line[UDPLOG_LINE_MAX];
 static size_t s_start;      // Index of the oldest byte in s_buffer
 static size_t s_length;     // Number of bytes in s_buffer
 static size_t s_dropped;    // Bytes dropped because s_buffer was full
@@ -102,33 +104,38 @@ static esp_log_level_t line_level(const char *line)
 
 static int udplog_vprintf(const char *fmt, va_list args)
 {
-    char line[UDPLOG_LINE_MAX];
     va_list copy;
     va_copy(copy, args);
-    int length = vsnprintf(line, sizeof(line), fmt, copy);
-    va_end(copy);
     int ret = s_uart_vprintf(fmt, args);
 
-    if (length <= 0 || xPortInIsrContext()) {
-        return ret;
-    }
-    if ((size_t) length >= sizeof(line)) {
-        length = sizeof(line) - 1;
-    }
-    if (line_level(line) > s_level) {
+    if (xPortInIsrContext()) {
+        va_end(copy);
         return ret;
     }
     if (xSemaphoreGetMutexHolder(s_mutex) == xTaskGetCurrentTaskHandle()) {
         // Logged by udplog itself while holding the lock, eg. by lwIP
+        va_end(copy);
         return ret;
     }
     if (xSemaphoreTake(s_mutex, 0) != pdTRUE) {
+        va_end(copy);
         return ret;
     }
-    if (s_socket >= 0) {
-        send_data(line, length);
-    } else {
-        buffer_append(line, length);
+    // Formatted into s_line under the lock, a line buffer on the stack would be taken from every
+    // task that logs, some of which have small stacks (eg. the system event task)
+    int length = vsnprintf(s_line, sizeof(s_line), fmt, copy);
+    va_end(copy);
+    if (length > 0) {
+        if ((size_t) length >= sizeof(s_line)) {
+            length = sizeof(s_line) - 1;
+        }
+        if (line_level(s_line) <= s_level) {
+            if (s_socket >= 0) {
+                send_data(s_line, length);
+            } else {
+                buffer_append(s_line, length);
+            }
+        }
     }
     xSemaphoreGive(s_mutex);
     return ret;

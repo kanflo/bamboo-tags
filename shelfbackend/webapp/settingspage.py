@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 
 from nicegui import background_tasks, run, ui
@@ -24,6 +25,8 @@ SHELF_POLL_INTERVAL = 5.0
 OTA_START_TIMEOUT = 15  # Seconds to wait for OTA to start
 OTA_UPDATE_TIMEOUT = 60  # Seconds to wait for OTA to complete
 OTA_RESYNC_TIMEOUT = 20  # Seconds to wait for the shelf to come back online after OTA
+# The shelf name is its hostname, the shelf firmware refuses other names
+SHELF_NAME_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
 
 async def countdown_close(d: FormDialog, seconds: int = 3):
@@ -181,6 +184,9 @@ class SettingsPage:
             value = str(name.value or "").strip()
             if not value:
                 d.done("The shelf name cannot be empty.")
+                return
+            if not SHELF_NAME_PATTERN.fullmatch(value):
+                d.done("Use up to 63 letters, digits and hyphens, not starting or ending with a hyphen.")
                 return
             d.set_buttons_enabled(False)
             d.busy("Updating the shelf name.")

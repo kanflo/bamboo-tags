@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 #include <esp_check.h>
 #include <esp_log.h>
@@ -34,6 +35,8 @@ static const char *TAG = "api";
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
 #define HTTPS_OTA_PORT (4443L)
+// The longest DNS label, the hostname buffer in esp32_tags.c holds 64 characters
+#define MAX_HOSTNAME_LENGTH (63)
 
 #define MAX_URI_HANDLERS (16)
 
@@ -756,6 +759,22 @@ static esp_err_t led_handler(httpd_req_t *req)
     return status;
 }
 
+/* A name the shelf can use as its hostname (mDNS and DHCP): 1 to 63 letters, digits and
+ * hyphens, not starting or ending with a hyphen. Longer names do not fit the hostname buffer. */
+static bool valid_hostname(const char *name)
+{
+    size_t length = strlen(name);
+    if (length == 0 || length > MAX_HOSTNAME_LENGTH || name[0] == '-' || name[length-1] == '-') {
+        return false;
+    }
+    for (size_t i = 0; i < length; i++) {
+        if (!isalnum((unsigned char) name[i]) && name[i] != '-') {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* The rename handler */
 static esp_err_t rename_handler(httpd_req_t *req)
 {
@@ -797,10 +816,8 @@ static esp_err_t rename_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "name", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(name, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGI(TAG, "name=%s", name);
-                    if (strlen(name) > 0) {
-                        // @todo: Handler illegal names better, and enforce some kind of length limit
-                    } else {
-                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal name parameter");
+                    if (!valid_hostname(name)) {
+                        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal name, use up to 63 letters, digits and hyphens");
                         break;
                     }
                 } else {
@@ -829,9 +846,9 @@ static esp_err_t rename_handler(httpd_req_t *req)
     if (encoded_param_data) free(encoded_param_data);
     if (name) free(name);
 
-    const char* resp_str = request_ok ? "OK" : "FAIL";
-    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    // The error responses are sent above
     if (request_ok) {
+        httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
         delay_ms(250);
         esp_restart(); // Reboots the ESP32
     }

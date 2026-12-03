@@ -253,6 +253,7 @@ void led_set(uint32_t slot_index, led_state_t state)
 {
     if (slot_index >= CONFIG_READER_COUNT) {
         ESP_LOGE(TAG, "slot index %" PRIu32 " is out of range", slot_index);
+        return;
     }
     led_states[slot_index] = state;
 }

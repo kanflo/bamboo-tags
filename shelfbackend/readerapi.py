@@ -75,7 +75,7 @@ class ReaderAPI:
     def rename_reader(self, name: str) -> bool:
         """Renames the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/rename?name={name}", timeout=5)
+            response = self.session.get(f"http://{self.reader_address}/rename", params={"name": name}, timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
