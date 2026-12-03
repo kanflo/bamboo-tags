@@ -11,6 +11,7 @@
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/semphr.h>
 #include <esp_system.h>
 
 static const char *TAG = "api";
@@ -240,45 +241,98 @@ static esp_err_t identify_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+// How long /status waits for the scanners to let go of the tags
+#define STATUS_MUTEX_TIMEOUT_MS  (5000)
+
+/* A copy of a slot for /status, taken while holding the RC522 mutex */
+typedef struct {
+    uint32_t index;
+    bool present;
+    bool valid;
+    char uid[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
+    char data[MAX_TAG_DATA_LENGTH];
+} slot_status_t;
+
+/* Send str as the contents of a JSON string, escaping what JSON requires */
+static esp_err_t send_json_escaped(httpd_req_t *req, const char *str)
+{
+    char buf[64];
+    size_t len = 0;
+    esp_err_t status = ESP_OK;
+    for (const unsigned char *p = (const unsigned char*) str; *p && status == ESP_OK; p++) {
+        if (len > sizeof(buf) - 7) {
+            status = httpd_resp_send_chunk(req, buf, len);
+            len = 0;
+        }
+        if (*p == '"' || *p == '\\') {
+            buf[len++] = '\\';
+            buf[len++] = *p;
+        } else if (*p < 0x20) {
+            len += snprintf(&buf[len], sizeof(buf) - len, "\\u%04x", *p);
+        } else {
+            buf[len++] = *p;
+        }
+    }
+    if (status == ESP_OK && len > 0) {
+        status = httpd_resp_send_chunk(req, buf, len);
+    }
+    return status;
+}
+
 /* The reader status handler */
 static esp_err_t status_handler(httpd_req_t *req)
 {
-    char*  buf;
-    size_t buf_len;
-
-    /* Get header, extra byte for null termination */
-    buf_len = httpd_req_get_hdr_value_len(req, "Host") + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        if (!buf) {
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-            return ESP_ERR_NO_MEM;
+    // The scanner tasks change the tags while holding the RC522 mutex, copy them holding it too
+    slot_status_t *slots = calloc(CONFIG_READER_COUNT, sizeof(slot_status_t));
+    if (!slots) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+        return ESP_ERR_NO_MEM;
+    }
+    // NULL until the scanners have been started, the backend may ask before that (after /reboot)
+    // and there are no tags yet then
+    SemaphoreHandle_t mutex = tag_get(0)->rc522_mutex;
+    if (mutex != NULL && xSemaphoreTake(mutex, pdMS_TO_TICKS(STATUS_MUTEX_TIMEOUT_MS)) != pdTRUE) {
+        free(slots);
+        ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Tag readers busy");
+        return ESP_FAIL;
+    }
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        tag_t *tag = tag_get(i);
+        slots[i].index = tag->index;
+        slots[i].present = tag_present(i);
+        slots[i].valid = tag_valid(i);
+        strlcpy(slots[i].uid, (char*) tag_get_uid(i), sizeof(slots[i].uid));
+        if (slots[i].valid) {
+            strlcpy(slots[i].data, (char*) tag->tag_data, sizeof(slots[i].data));
         }
-        /* Copy null terminated value string into buffer */
-        if (httpd_req_get_hdr_value_str(req, "Host", buf, buf_len) == ESP_OK) {
-            ESP_LOGD(TAG, "Found header => Host: %s", buf);
-        }
-        free(buf);
+    }
+    if (mutex != NULL) {
+        xSemaphoreGive(mutex);
     }
 
     esp_err_t status;
     status = httpd_resp_send_str(req, "{\n");
     status = httpd_resp_send_str(req, "  \"tags\": [\n");
     for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
-        tag_t *tag = tag_get(i);
+        slot_status_t *slot = &slots[i];
         status = httpd_resp_send_str(req, "    {\n");
-        status = httpd_resp_sendf(req, "      \"index\": %lu,\n", tag->index);
-        status = httpd_resp_sendf(req, "      \"present\": %s,\n", tag_present(i) ? "true" : "false");
-        status = httpd_resp_sendf(req, "      \"valid\": %s,\n", tag_valid(i) ? "true" : "false");
-        if (tag_present(i)) {
-            status = httpd_resp_sendf(req, "      \"uid\": \"%s\",\n", (char*) tag_get_uid(i));
+        status = httpd_resp_sendf(req, "      \"index\": %lu,\n", slot->index);
+        status = httpd_resp_sendf(req, "      \"present\": %s,\n", slot->present ? "true" : "false");
+        status = httpd_resp_sendf(req, "      \"valid\": %s,\n", slot->valid ? "true" : "false");
+        if (slot->present) {
+            status = httpd_resp_send_str(req, "      \"uid\": \"");
+            status = send_json_escaped(req, slot->uid);
+            status = httpd_resp_send_str(req, "\",\n");
         } else {
             status = httpd_resp_send_str(req, "      \"uid\": null,\n");
         }
-        if (tag_valid(i)) {
-            status = httpd_resp_sendf(req, "      \"data\": \"%s\"\n", tag->tag_data);
+        if (slot->valid) {
+            status = httpd_resp_send_str(req, "      \"data\": \"");
+            status = send_json_escaped(req, slot->data);
+            status = httpd_resp_send_str(req, "\"\n");
         } else {
-            status = httpd_resp_sendf(req, "      \"data\": null\n");
+            status = httpd_resp_send_str(req, "      \"data\": null\n");
         }
         if (i == CONFIG_READER_COUNT-1) {
             status = httpd_resp_send_str(req, "    }\n");
@@ -290,6 +344,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     status = httpd_resp_send_str(req, "}\n");
 
     status = httpd_resp_send_chunk(req, NULL, 0);
+    free(slots);
 
     return status;
 }
@@ -425,6 +480,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     size_t buf_len;
     bool request_ok = false;
     esp_err_t status = ESP_FAIL;
+    tag_status_t tag_status = tag_error;
 
     // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
@@ -493,7 +549,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             uint16_t crc = crc16(tag_data, strlen(tag_data));
             snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
             ESP_LOGI(TAG, "write_data=%s", write_data);
-            tag_status_t tag_status = tag_write(slot_number - 1, (uint8_t*) write_data, write_data_len);
+            tag_status = tag_write(slot_number - 1, (uint8_t*) write_data, write_data_len);
 #if 0 // Fails with some weird semaphore stuff in rc522_task
             if (tag_status == tag_status_ok) {
                 // Read back tag as we have a cached copy of the tag in this module
@@ -518,7 +574,10 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     if (status == ESP_OK) {
         const char* resp_str = "OK";
         httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
-    } else {
+    } else if (request_ok && tag_status == tag_error_too_long) {
+        ESP_LOGI(TAG, "Write tag API call errored, the data is too long");
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Tag data too long for the tag");
+    } else if (request_ok) {
         ESP_LOGI(TAG, "Write tag API call errored");
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Error writing tag");
     }
@@ -559,9 +618,7 @@ static esp_err_t erasetag_handler(httpd_req_t *req)
 
     // Same as when an unformatted tag is placed in the slot
     led_set(slot_number - 1, led_state_unformatted_tag);
-    if (!backend_unformatted_tag_found(slot_number)) {
-        led_set(slot_number - 1, led_state_ams_error);
-    }
+    backend_post_unformatted_tag_found(slot_number, (char*) tag_get_uid(slot_number - 1));
     return ESP_OK;
 }
 

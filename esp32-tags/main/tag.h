@@ -45,6 +45,9 @@ printf("crc:%04x\n", crc)
 
 #define SUPPORTED_TAG_VERSION   (1)
 
+// Bytes read from a tag, from its first user page. Tag data longer than this cannot be read.
+#define MAX_TAG_DATA_LENGTH     (160)
+
 typedef enum {
     tag_ok = 0,             // Tag is valid
     tag_esyntax = 1,        // Tag has syntax error
@@ -58,6 +61,7 @@ typedef enum {
     tag_status_read_ok,     // Formatted tag read and parsed ok
     tag_status_unformatted, // Unformatted tag read
     tag_error,              // Error reading or writing tag
+    tag_error_too_long,     // The data does not fit in the user memory of the tag
 } tag_status_t;
 
 typedef struct {

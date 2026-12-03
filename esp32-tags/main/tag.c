@@ -28,7 +28,7 @@ static const char *TAG = "tag";
 #define RC522_NXP_READ_SIZE (RC522_NXP_PAGE_SIZE * 4)
 #define RC522_NXP_USER_PAGE_START (5)
 
-#define MAX_TAG_DATA_LENGTH   (10*RC522_NXP_READ_SIZE)  // Because I am slightly lazy
+_Static_assert(MAX_TAG_DATA_LENGTH % RC522_NXP_READ_SIZE == 0, "Tag data is read 4 pages at a time");
 
 //#define TAG_DEBUG
 
@@ -107,7 +107,7 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
     uint32_t i = 0;
     uint32_t tag_version = 0;
     uint16_t data_start_offset = 0;
-    uint32_t tag_crc = 0, calc_crc;
+    uint32_t tag_crc = 0, calc_crc = 0;
     char *token, *str, *tofree;
     uint16_t tag_data_len = 0;
     // Make sure tag is null terminated
@@ -170,13 +170,23 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
     }
     free(tofree);
 
-    tag_data_len--;  // Strip the last /
-    char *data_start = (char*) &tag[data_start_offset];
-    calc_crc = crc16(data_start, tag_data_len);
-    if (calc_crc != tag_crc) {
-        tag_status = tag_ecrc;
+    if (valid && !done) {
+        // The data ended before the end marker
+        tag_status = tag_eincomplete;
         valid = false;
-        ESP_LOGI(TAG, "  CRC error");
+        ESP_LOGI(TAG, "  Tag incomplete");
+    }
+
+    // Only a tag that parsed has data to check, for others tag_data_len may be 0
+    if (valid) {
+        tag_data_len--;  // Strip the last /
+        char *data_start = (char*) &tag[data_start_offset];
+        calc_crc = crc16(data_start, tag_data_len);
+        if (calc_crc != tag_crc) {
+            tag_status = tag_ecrc;
+            valid = false;
+            ESP_LOGI(TAG, "  CRC error");
+        }
     }
 
     if (valid) {
@@ -190,6 +200,23 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
     } else {
         return -tag_status;
     }
+}
+
+/**
+ * @brief Bytes of user memory from RC522_NXP_USER_PAGE_START to the end of the tag's user
+ *        memory. Writing past it would write the tag's lock and configuration pages, which
+ *        can lock the tag for good.
+ *
+ * @param picc The tag
+ * @return uint16_t Size in bytes, 0 if the tag type is not known
+ */
+static uint16_t user_memory_size(const rc522_picc_t *picc)
+{
+    uint8_t end = rc522_nxp_get_user_mem_end(picc->type);
+    if (end < RC522_NXP_USER_PAGE_START) {
+        return 0;
+    }
+    return (end - RC522_NXP_USER_PAGE_START + 1) * RC522_NXP_PAGE_SIZE;
 }
 
 /**
@@ -348,28 +375,48 @@ tag_status_t tag_read_internal(uint32_t index)
 tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 {
     assert(index < CONFIG_READER_COUNT);
-    ESP_LOGI(TAG, "Writing tag in slot %lu", index);
+    ESP_LOGI(TAG, "Writing %" PRIu16 " bytes to tag in slot %lu", length, index);
     tag_t *tag = &tags[index];
     tag_status_t tag_status = tag_status_ok;
-    int16_t remaining_size = length;
+    uint16_t offset = 0;
     uint8_t address = RC522_NXP_USER_PAGE_START;
-    uint8_t *data_p = data;
     if (xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
-        return false;
+        return tag_error;
     }
     do {
-        ESP_LOGI(TAG, "Writing to page %d", address);
-        esp_err_t err = rc522_nxp_write(tag->scanner, tag->picc, address, data_p);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "Write result: %d on page %d", err, address);
+        if (tag->picc == NULL) {
+            ESP_LOGE(TAG, "No tag to write in slot %lu", index);
             tag_status = tag_error;
             break;
         }
-        remaining_size -= RC522_NXP_PAGE_SIZE;
-        data_p += RC522_NXP_PAGE_SIZE;
-        address++;
-    } while(remaining_size > 0);
+        uint16_t max_length = user_memory_size(tag->picc);
+        if (max_length > MAX_TAG_DATA_LENGTH) {
+            // Longer data could be written but not read back
+            max_length = MAX_TAG_DATA_LENGTH;
+        }
+        if (length > max_length) {
+            ESP_LOGE(TAG, "%" PRIu16 " bytes do not fit on the tag (%s), at most %" PRIu16,
+                     length, rc522_picc_type_name(tag->picc->type), max_length);
+            tag_status = tag_error_too_long;
+            break;
+        }
+        while (offset < length) {
+            // The last page is padded with zeros, never read past the end of data
+            uint8_t page[RC522_NXP_PAGE_SIZE] = {0};
+            uint16_t page_length = length - offset < RC522_NXP_PAGE_SIZE ? length - offset : RC522_NXP_PAGE_SIZE;
+            memcpy(page, data + offset, page_length);
+            ESP_LOGI(TAG, "Writing to page %d", address);
+            esp_err_t err = rc522_nxp_write(tag->scanner, tag->picc, address, page);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "Write result: %d on page %d", err, address);
+                tag_status = tag_error;
+                break;
+            }
+            offset += page_length;
+            address++;
+        }
+    } while (0);
     xSemaphoreGive(tag->rc522_mutex);
     return tag_status;
 }
@@ -392,12 +439,6 @@ tag_status_t tag_erase(uint32_t index)
 {
     assert(index < CONFIG_READER_COUNT);
     tag_t *tag = &tags[index];
-    if (!tag_present(index)) {
-        ESP_LOGE(TAG, "No tag to erase in slot %lu", index);
-        return tag_error;
-    }
-    int16_t remaining_size = tag_valid(index) ? tag->tag_data_length + TAG_WRITE_OVERHEAD : TAG_MIN_ERASE_LENGTH;
-    ESP_LOGI(TAG, "Erasing %d bytes of tag in slot %lu", remaining_size, index);
     uint8_t zeros[RC522_NXP_PAGE_SIZE] = {0};
     uint8_t address = RC522_NXP_USER_PAGE_START;
     tag_status_t tag_status = tag_status_ok;
@@ -405,7 +446,23 @@ tag_status_t tag_erase(uint32_t index)
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
         return tag_error;
     }
-    do {
+    if (!tag_present(index)) {
+        ESP_LOGE(TAG, "No tag to erase in slot %lu", index);
+        xSemaphoreGive(tag->rc522_mutex);
+        return tag_error;
+    }
+    int16_t remaining_size = tag_valid(index) ? tag->tag_data_length + TAG_WRITE_OVERHEAD : TAG_MIN_ERASE_LENGTH;
+    uint16_t max_length = user_memory_size(tag->picc);
+    if (max_length == 0) {
+        ESP_LOGE(TAG, "Unknown tag type %s in slot %lu, not erasing", rc522_picc_type_name(tag->picc->type), index);
+        xSemaphoreGive(tag->rc522_mutex);
+        return tag_error;
+    }
+    if (remaining_size > max_length) {
+        remaining_size = max_length;
+    }
+    ESP_LOGI(TAG, "Erasing %d bytes of tag in slot %lu", remaining_size, index);
+    while (remaining_size > 0) {
         esp_err_t err = rc522_nxp_write(tag->scanner, tag->picc, address, zeros);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Erase result: %d on page %d", err, address);
@@ -414,7 +471,7 @@ tag_status_t tag_erase(uint32_t index)
         }
         remaining_size -= RC522_NXP_PAGE_SIZE;
         address++;
-    } while(remaining_size > 0);
+    }
     if (tag_status == tag_status_ok) {
         // The cached data is gone from the tag too
         tag_clear_data(index);
