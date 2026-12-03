@@ -216,7 +216,11 @@ void restapi_init(char *backend_address, uint32_t backend_port)
 void restapi_deinit(void)
 {
     ESP_LOGI(TAG, "Stopping REST API");
-    if (httpd_stop(&g_server) == ESP_OK) {
+    if (g_server == NULL) {
+        return;
+    }
+    if (httpd_stop(g_server) == ESP_OK) {
+        g_server = NULL;
         ESP_LOGI(TAG, "REST API stopped");
     } else {
         ESP_LOGI(TAG, "Error stopping REST API");
@@ -908,17 +912,25 @@ static esp_err_t ota_handler(httpd_req_t *req)
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
             break;
         }
+        char ota_url[256];
+        int url_length = snprintf(ota_url, sizeof(ota_url), "https://%s:%" PRIu32 "/%s", g_backend_address, HTTPS_OTA_PORT, firmware);
+        if (url_length < 0 || (size_t) url_length >= sizeof(ota_url)) {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Firmware name too long");
+            break;
+        }
+        ESP_LOGI(TAG, "OTA URL: %s", ota_url);
+        // The upgrade runs in a task of its own, which stops this server once this handler
+        // has returned
+        if (!shelfota_start(ota_url)) {
+            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to start the upgrade");
+            break;
+        }
         request_ok = true;
     } while(0);
 
-    const char* resp_str = request_ok ? "OK" : "FAIL";
-    httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+    // The error responses are sent above
     if (request_ok) {
-        char ota_url[256];
-        snprintf(ota_url, sizeof(ota_url), "https://%s:%" PRIu32 "/%s", g_backend_address, HTTPS_OTA_PORT, firmware);
-        ESP_LOGI(TAG, "OTA URL: %s", ota_url);
-        delay_ms(250);
-        shelfota_start((char*) ota_url);
+        httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
     }
 
     if (buf) free(buf);

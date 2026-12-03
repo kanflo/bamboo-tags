@@ -332,7 +332,8 @@ tag_status_t tag_read_internal(uint32_t index)
         esp_err_t ret = rc522_nxp_read(tag->scanner, tag->picc, page, read_p);
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "Error in tag read on page %" PRIu16 " %" PRIi16, page, ret);
-            tag_clear_picc(index);
+            // The tag and its UID are kept, the caller decides what to do with an unreadable tag
+            tag_clear_data(index);
             return tag_error;
         }
 #ifdef TAG_DEBUG

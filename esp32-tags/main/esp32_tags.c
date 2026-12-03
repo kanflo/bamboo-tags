@@ -42,6 +42,9 @@
 #define MDNS_MAX_SIZE 65
 #define HASH_LEN 32
 
+// Times a tag is read before giving up, a tag moved while being read fails
+#define TAG_READ_ATTEMPTS (3)
+
 static const char *TAG = "main";
 SemaphoreHandle_t rc522_mutex;
 static uint32_t tag_counter = 0;
@@ -116,12 +119,15 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Tag #%lu detected by scanner %d (%lu bytes free)", ++tag_counter, scanner_idx, esp_get_free_heap_size());
 
-        tag_set_picc(scanner_idx, picc);
         if (picc->type != RC522_PICC_TYPE_MIFARE_UL) {
-            ESP_LOGI(TAG, "Wrong tag type");
-            led_set(scanner_idx, led_state_unformatted_tag);
+            // Not an NTAG, it cannot hold filament data. The slot is reported as empty, as the
+            // backend has no way to show other tags.
+            ESP_LOGW(TAG, "Wrong tag type in slot %d, ignoring it", scanner_idx);
+            tag_clear_picc(scanner_idx);
+            led_set(scanner_idx, led_state_scanner_error);
             return;
         }
+        tag_set_picc(scanner_idx, picc);
 
         // Note! rc522_nxp_get_type MUST be called before rc522_nxp_* functions
         // to ensure the PICC has been correctly identified.
@@ -130,10 +136,24 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         tag_set_uid(scanner_idx, &picc->uid);
         // The scanner task calls this holding the RC522 mutex, so the tag data cannot change
         // while it is copied. The backend is called by another task, see backend_post_*.
-        tag_status_t status = tag_read_internal(scanner_idx);
+        tag_status_t status = tag_error;
+        for (int attempt = 1; attempt <= TAG_READ_ATTEMPTS; attempt++) {
+            status = tag_read_internal(scanner_idx);
+            if (status != tag_error) {
+                // Read, formatted or not
+                break;
+            }
+            ESP_LOGW(TAG, "Failed to read the tag in slot %d, attempt %d of %d", scanner_idx, attempt, TAG_READ_ATTEMPTS);
+        }
         if (status == tag_status_ok) {
             led_set(scanner_idx, led_state_ams_updating);
             backend_post_tag_found(scanner_idx + 1, (char*) tag_get(scanner_idx)->tag_data, (char*) tag_get_uid(scanner_idx));
+        } else if (status == tag_error) {
+            // Not reported as unformatted, the tag may well hold filament data. The driver
+            // considers the tag present until it is removed, so take it out and put it back.
+            ESP_LOGE(TAG, "Could not read the tag in slot %d, reporting the slot as empty", scanner_idx);
+            tag_clear_picc(scanner_idx);
+            led_set(scanner_idx, led_state_scanner_error);
         } else {
             led_set(scanner_idx, led_state_unformatted_tag);
             backend_post_unformatted_tag_found(scanner_idx + 1, (char*) tag_get_uid(scanner_idx));

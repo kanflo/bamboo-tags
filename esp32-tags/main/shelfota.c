@@ -26,10 +26,12 @@
 
 #define OTA_IS_A_TASK
 
-#define MAX_URL_SIZE 80
+#define MAX_URL_SIZE 256
 
 static const char *TAG = "shelfota";
 static char g_url[MAX_URL_SIZE] = {0};
+// Set when an upgrade is started, there is no way back except a restart
+static volatile bool g_ota_started = false;
 
 extern const uint8_t server_cert_pem_start[] asm("_binary_ca_cert_pem_start");
 extern const uint8_t server_cert_pem_end[] asm("_binary_ca_cert_pem_end");
@@ -79,6 +81,20 @@ static void shelfota_task(void *args)
     (void) args;
     bool download_successful = false;
     ESP_LOGI(TAG, "Starting Shelf OTA");
+
+    if (!backend_ota_start()) {
+        // Nothing has been stopped, the shelf keeps running
+        ESP_LOGE(TAG, "Failed to notify backend about OTA start");
+        led_global_set(led_global_state_none);
+        g_ota_started = false;
+        vTaskDelete(NULL);
+        return;
+    }
+    // Stopped here and not in the /ota handler, httpd_stop waits for the server task and
+    // must not be called from one of its handlers
+    app_stop_scanners();
+    restapi_deinit();
+    backend_deinit();
 
     const esp_partition_t *update_partition = NULL;
     const esp_partition_t *configured = esp_ota_get_boot_partition();
@@ -168,6 +184,9 @@ static void shelfota_task(void *args)
 
 ota_end:
     if (!download_successful) {
+        if (https_ota_handle != NULL) {
+            (void) esp_https_ota_abort(https_ota_handle);
+        }
         (void) backend_ota_finish(false);
         ESP_LOGE(TAG, "OTA download failed");
     } else {
@@ -192,12 +211,13 @@ ota_end:
             }
             ESP_LOGE(TAG, "ESP_HTTPS_OTA upgrade failed %d", ota_finish_err);
             //shelfota_mqtt_publish(ota_mqtt_client, (char*) shelfota_FAILED, g_node_id);
+        }
     }
-#ifdef OTA_IS_A_TASK
-        vTaskDelete(NULL);
-#endif // OTA_IS_A_TASK
-    }
-    // We will restart when this task exits, but that's ok
+    // The upgrade failed. The scanners, the REST API and the heartbeat are stopped, restart
+    // to get the shelf running again on the current firmware.
+    ESP_LOGE(TAG, "Restarting after the failed upgrade");
+    vTaskDelay(500 / portTICK_PERIOD_MS);
+    esp_restart();
 }
 
 #if 0
@@ -221,29 +241,29 @@ ota_end:
 #endif
 
 
-void shelfota_start(char *url)
+bool shelfota_start(const char *url)
 {
+    if (g_ota_started) {
+        ESP_LOGE(TAG, "OTA already started");
+        return false;
+    }
+    if (strlen(url) >= MAX_URL_SIZE) {
+        ESP_LOGE(TAG, "OTA URL too long: %s", url);
+        return false;
+    }
+    strlcpy(g_url, url, MAX_URL_SIZE);
+    g_ota_started = true;
     led_global_set(led_global_state_ota_updating);
 
-    if (!backend_ota_start()) {
-        ESP_LOGE(TAG, "Failed to notify backend about OTA start");
-        led_global_set(led_global_state_critical_error);
-        return;
-    }
-    strncpy(g_url, url, MAX_URL_SIZE - 1);
-    app_stop_scanners();
-    restapi_deinit();
-    backend_deinit();
-
 #ifdef OTA_IS_A_TASK
-    xTaskCreate(&shelfota_task, "shelfota_task", 1024 * 8, NULL, 5, NULL);
-    //if (xSemaphoreTake(ota_operation_semaphore, portMAX_DELAY)) {
-    //    ESP_LOGE(TAG, "OTA failed, I am still here");
-    //    //shelfota_mqtt_publish(ota_mqtt_client, (char*) shelfota_FAILED, g_node_id);
-    //} else {
-    //    ESP_LOGE(TAG, "Failed to get OTA operation semaphore");
-    //}
+    if (xTaskCreate(&shelfota_task, "shelfota_task", 1024 * 8, NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Failed to create the OTA task");
+        led_global_set(led_global_state_none);
+        g_ota_started = false;
+        return false;
+    }
 #else // OTA_IS_A_TASK
     shelfota_task(0);
 #endif // OTA_IS_A_TASK
+    return true;
 }
