@@ -24,6 +24,10 @@ FILAMENTS_PATH = Path(__file__).parent.parent.resolve() / "pybambu" / "filaments
 
 # The fields of the tag data, "v1/owner/serial/maker/type code/color name/color code/temp/bed temp"
 TAG_FIELD_COUNT = 9
+# The most bytes of tag data (UTF-8) that fit on the smallest tag the shelf takes, an NTAG213 with
+# 140 bytes of user memory. The shelf adds 17 bytes: "FLMNT/", "/<crc16>/END/" and a null.
+# Larger tags fit 160 - 17 = 143 bytes, the shelf reads no more.
+MAX_TAG_DATA_BYTES = 140 - 17
 
 # Filament weight of a fresh roll in grams
 FRESH_ROLL_FILAMENT_WEIGHT = 1000
@@ -102,6 +106,9 @@ def write_tag(client: ShelfClient, slot_index: int, tag: Tag) -> str|None:
     if str(tag.data).count("/") != TAG_FIELD_COUNT - 1:
         # A "/" in a name, it separates the fields and the tag would read as unwritten
         return "'/' is not allowed in the owner, maker or color name"
+    too_long = len(str(tag.data).encode("utf-8")) - MAX_TAG_DATA_BYTES
+    if too_long > 0:
+        return f"The tag text is {too_long} byte{'s' if too_long > 1 else ''} too long, shorten the owner, maker or color name"
     response = client.exchange_message(messages.GetShelfAddress())
     if not isinstance(response, messages.GetShelfAddressResponse) or response.shelf_address is None:
         logger.error("Failed to get shelf address from backend")
@@ -110,8 +117,12 @@ def write_tag(client: ShelfClient, slot_index: int, tag: Tag) -> str|None:
     for attempt in range(4):
         if attempt > 0:
             time.sleep(5)
-        if api.write_tag(slot_index+1, str(tag.data)):
-            return None
+        try:
+            if api.write_tag(slot_index+1, str(tag.data)):
+                return None
+        except readerapi.TagRejected as e:
+            # The shelf refused the data, eg. too long for the tag, retrying does not help
+            return f"The shelf refused the tag: {e}"
     return "Failed to write tag"
 
 

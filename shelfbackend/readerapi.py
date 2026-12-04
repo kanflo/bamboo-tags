@@ -11,6 +11,13 @@ import requests
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 8000
+
+
+class TagRejected(Exception):
+    """The tag reader refused a write (an HTTP 4xx), eg. data that does not fit on the tag.
+    Retrying does not help."""
+
+
 class ReaderAPI:
     """A class for the ESP32 tag reader API. This is used to read tags from the ESP32 tag reader and to write tags to it."""
 
@@ -156,11 +163,16 @@ class ReaderAPI:
     """
 
     def write_tag(self, slot_number: int, tag_data: str) -> bool:
-        """Writes a tag to the ESP32 tag reader. Returns True if successful, False otherwise."""
+        """Writes a tag to the ESP32 tag reader. Returns True if successful, False otherwise.
+        Raises TagRejected with the reader's reason if it refuses the request."""
         try:
             # Encoded by hand: requests leaves "&", "#" and "+" in a URL as they are, which would cut
             # the tag data short or change it. "/" separates the fields, it is safe in a query.
             response = self.session.get(f"http://{self.reader_address}/writetag?slot={slot_number}&tag={quote(tag_data, safe='/')}", timeout=10)
+            if 400 <= response.status_code < 500:
+                reason = response.text.strip() or response.reason
+                logging.error(f"Tag reader refused the tag: {response.status_code} {reason}")
+                raise TagRejected(reason)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
