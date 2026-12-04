@@ -6,6 +6,8 @@ White on transparent, for the green header of the web app. A vector logo stays s
 unlike a scaled down bitmap.
 
     python3 make_logo.py ../../shelfbackend/webapp/static/logo.svg
+    python3 make_logo.py logo-white.svg               # For the README on a dark theme
+    python3 make_logo.py logo-green.svg "#3a7d44"     # For the README on a light theme
 """
 
 import math
@@ -66,7 +68,8 @@ def leaf(x: float, y: float, angle: float, size: float) -> str:
             f'd="M0 0 C6 -5 14 -4 20 0 C14 4 6 5 0 0 Z" class="leaf"/>')
 
 
-def logo(text: str = "BAMBOO TAGS") -> str:
+def logo(text: str = "BAMBOO TAGS", color: str = "#ffffff") -> str:
+    """The logo in color, white for the green header of the web app"""
     elements: list[str] = []
     all_nodes: list[str] = []
     x = STICK + OVERHANG
@@ -94,11 +97,11 @@ def logo(text: str = "BAMBOO TAGS") -> str:
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 {-6:.0f} {width:.0f} {height + 6:.0f}" width="{width:.0f}" height="{height + 6:.0f}">
 <title>Bamboo Tags</title>
 <style>
-.culm {{ stroke: #ffffff; stroke-width: {STICK}; stroke-linecap: round; }}
+.culm {{ stroke: {color}; stroke-width: {STICK}; stroke-linecap: round; }}
 .shade {{ stroke: #000000; stroke-opacity: 0.10; stroke-width: {STICK * 0.3:.2f}; stroke-linecap: round; }}
-.node {{ fill: #ffffff; }}
+.node {{ fill: {color}; }}
 .ring {{ stroke: #000000; stroke-opacity: 0.25; stroke-width: 0.8; }}
-.leaf {{ fill: #ffffff; }}
+.leaf {{ fill: {color}; }}
 </style>
 {chr(10).join(elements)}
 </svg>
@@ -106,7 +109,8 @@ def logo(text: str = "BAMBOO TAGS") -> str:
 
 
 if __name__ == "__main__":
-    svg = logo()
+    # make_logo.py [output file] [color]
+    svg = logo(color=sys.argv[2]) if len(sys.argv) > 2 else logo()
     if len(sys.argv) > 1:
         with open(sys.argv[1], "w") as f:
             f.write(svg)

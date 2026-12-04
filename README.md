@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-white.svg">
+    <img src="docs/logo/logo-green.svg" alt="Bamboo Tags" width="480">
+  </picture>
+</p>
+
 # Bamboo Tags for your AMS equipped Bambu Lab printer
 
 The RFID tags on the Bambu Lab filament is a great idea but the filament is a tad bit pricy isn't it?
