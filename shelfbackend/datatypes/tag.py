@@ -10,8 +10,13 @@ The FLMNT and END markers and CRC are not represented here, they are handled by 
 
 import json
 import logging
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# The filament types (type code -> description), the list of the ha-bambulab submodule, which
+# is kept up to date with Bambu's filaments
+FILAMENTS_PATH = Path(__file__).parent.parent.resolve() / "pybambu" / "filaments.json"
 
 
 class Tag:
@@ -196,6 +201,7 @@ class Tag:
 
     @staticmethod
     def read_filaments() -> dict[str, str]:
-        with open("data/filaments.json") as f:
+        """The filament types, type code -> description"""
+        with open(FILAMENTS_PATH) as f:
             filaments = json.load(f)
         return filaments

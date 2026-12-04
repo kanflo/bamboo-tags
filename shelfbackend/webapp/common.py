@@ -1,7 +1,6 @@
 """Helpers of the web app that do not depend on the UI. They block, call them with run.io_bound()
 from the UI."""
 
-import json
 import logging
 import os
 import re
@@ -19,8 +18,6 @@ from settings import SettingType
 
 logger = logging.getLogger(__name__)
 
-# The filament types (type code -> description) used by the filament database editor
-FILAMENTS_PATH = Path(__file__).parent.parent.resolve() / "pybambu" / "filaments.json"
 
 # The fields of the tag data, "v1/owner/serial/maker/type code/color name/color code/temp/bed temp"
 TAG_FIELD_COUNT = 9
@@ -70,8 +67,7 @@ SYSTEMCTL_TIMEOUT = 30
 
 def read_filament_types() -> dict[str, str]:
     """Read the type code -> filament description mapping"""
-    with open(FILAMENTS_PATH, "r") as f:
-        return json.load(f)
+    return Tag.read_filaments()
 
 
 def lookup_spool_weight(spool_weights: list[dict[str, Any]], maker: str, type_code: str) -> int|None:
