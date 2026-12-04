@@ -137,3 +137,6 @@ dmypy.json
 
 # DrawIO backups
 *.bkp
+
+# The filament database, created by the backend when it is run without a config file
+shelfbackend/data/filaments.sql
