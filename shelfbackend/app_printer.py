@@ -371,11 +371,13 @@ class BambuPrinter:
                     self._client.exchange_message(messages.PrinterDisconnected())
                 continue
 
-            # TODO: We do not seem to handle printer going offline very well
-            if connection_status != self.bambu_client.connected:
-                connection_status = self.bambu_client.connected
+            # The MQTT connection can stay up with the printer turned off, eg. to Bambu Cloud. pybambu
+            # sets the printer offline when it has sent nothing for a minute.
+            printer_online: bool = self.bambu_client.connected and self.bambu_client.get_device().info.online
+            if connection_status != printer_online:
+                connection_status = printer_online
                 logger.info(f"Printer online status changed to {'online' if connection_status else 'offline'}")
-                if self.bambu_client.connected:
+                if printer_online:
                     # d.info.hw_ver='AP04'
                     # d.info.sw_ver='01.06.01.00'
                     # d.print_job.gcode_state == "FINISH"
@@ -387,7 +389,7 @@ class BambuPrinter:
                     self._client.exchange_message(messages.PrinterDisconnected())
                     printjob_status = None
 
-            if self.bambu_client.connected:
+            if printer_online:
                 # Send the print job state and progress when they change, and every now and then in
                 # case the backend restarted. The backend subtracts the filament of a stopped print
                 # by the progress.
