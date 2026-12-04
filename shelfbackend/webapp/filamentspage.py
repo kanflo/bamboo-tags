@@ -29,8 +29,6 @@ COLUMNS: list[dict[str, Any]] = [
     {"name": "type", "label": "Type", "field": "type", "sortable": True, "align": "left"},
     # Sorted by the share left, the cell shows the weight from the row
     {"name": "weight", "label": "Weight", "field": "sort_percent", "sortable": True, "align": "right"},
-    {"name": "owner", "label": "Owner", "field": "owner", "sortable": True, "align": "left",
-     "classes": "gt-sm", "headerClasses": "gt-sm"},
 ]
 
 COLOR_CELL = r"""
@@ -151,7 +149,6 @@ class FilamentsPage:
                 "percent": percent,
                 "ring_color": remaining_color(percent) if percent is not None else "",
                 "sort_percent": percent if percent is not None else -1,
-                "owner": f.get("owner", ""),
             })
         self.table.rows = rows
         self.table.update()
