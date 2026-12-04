@@ -48,6 +48,8 @@ PRINT_JOB_FETCH_INTERVAL = 30
 PRINT_JOB_MAX_AGE = 15 * 60
 # Print job states (lower case) in which the printer reports the progress of the current job
 PROGRESS_STATES = ["running", "pause"]
+# A client that has this many bytes of messages it has not read is dropped, it reconnects
+MAX_SEND_BUFFER = 2 * framing.MAX_MESSAGE_SIZE
 
 # Enforce foreign keys, so that on_delete works for the PrintJobUsage references
 # The database path is set with db.init() once the config has been loaded
@@ -241,6 +243,9 @@ class FilamentBackend:
         self.readers: dict[socket.socket, framing.MessageReader] = {}
         # Clients a send failed to, dropped by the main loop (not while iterating the clients)
         self.dead_sockets: set[socket.socket] = set()
+        # Bytes not yet sent per client. The sockets are non-blocking, a client that is slow to read
+        # gets the rest of a message when select() says it can take more.
+        self.send_buffers: dict[socket.socket, bytearray] = {}
 
         self.settings: BackendSettings = BackendSettings()
         self.settings.load()
@@ -694,13 +699,33 @@ class FilamentBackend:
         message.source = "Backend"
         message.destination = self.clients[sock].client_name
         self.snitch.report("Backend", message)
-        try:
-            sock.sendall(framing.encode(message))
-            return True
-        except OSError as e:
-            logger.error(f"🔴 Failed to send {message} to {self.clients[sock].client_name}: {e}")
+        buffer = self.send_buffers.setdefault(sock, bytearray())
+        buffer += framing.encode(message)
+        if len(buffer) > MAX_SEND_BUFFER:
+            logger.error(f"🔴 {self.clients[sock].client_name} has not read {len(buffer)} bytes, dropping it")
             self.dead_sockets.add(sock)
             return False
+        if not self.flush(sock):
+            logger.error(f"🔴 Failed to send {message} to {self.clients[sock].client_name}")
+            return False
+        return True
+
+    def flush(self, sock: socket.socket) -> bool:
+        """Send as much of the unsent bytes of a client as it takes without blocking. Returns
+        False if the connection failed, the client is then dropped by the main loop."""
+        buffer = self.send_buffers.get(sock)
+        while buffer:
+            try:
+                sent = sock.send(buffer)
+            except (BlockingIOError, InterruptedError):
+                # The client's receive buffer is full, the rest is sent when it can take more
+                return True
+            except OSError as e:
+                logger.error(f"🔴 Send to {self.clients[sock].client_name if sock in self.clients else sock} failed: {e}")
+                self.dead_sockets.add(sock)
+                return False
+            del buffer[:sent]
+        return True
 
     def drop_client(self, sock: socket.socket, reason: str):
         """Close the connection to a client"""
@@ -709,6 +734,7 @@ class FilamentBackend:
         if sock in self.sockets:
             self.sockets.remove(sock)
         self.readers.pop(sock, None)
+        self.send_buffers.pop(sock, None)
         self.dead_sockets.discard(sock)
         try:
             sock.close()
@@ -986,7 +1012,12 @@ class FilamentBackend:
 
         while True:
             # Wake up now and then to send messages queued by other threads
-            readable, _, _ = select.select(self.sockets, [], [], 1.0)
+            # and to send the rest of messages to clients that were slow to read
+            unsent = [s for s, buffer in self.send_buffers.items() if buffer and s not in self.dead_sockets]
+            readable, writable, _ = select.select(self.sockets, unsent, [], 1.0)
+            for sock in writable:
+                if sock in self.clients:
+                    self.flush(sock)
             for sock_iterator in readable:
                 if sock_iterator is self.server_sock:
                     sock, addr = self.server_sock.accept()
