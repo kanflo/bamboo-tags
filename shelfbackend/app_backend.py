@@ -641,29 +641,12 @@ class FilamentBackend:
         try:
             filament = Filament.get(Filament.uid == tag.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
             updated: bool = False
-            if filament.filament_description != tag.filament_description: # pyright: ignore[reportUnknownMemberType]
-                filament.filament_description = tag.filament_description
-                updated = True
-            if filament.color_name != tag.color_name: # pyright: ignore[reportUnknownMemberType]
-                filament.color_name = tag.color_name
-                updated = True
-            if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
-                filament.color_code = tag.color_code
-                updated = True
-            if filament.color_code != tag.color_code: # pyright: ignore[reportUnknownMemberType]
-                filament.color_code = tag.color_code
-                updated = True
-            if filament.type_code != tag.type_code: # pyright: ignore[reportUnknownMemberType]
-                filament.type_code = tag.type_code
-                updated = True
-            if filament.maker != tag.maker: # pyright: ignore[reportUnknownMemberType]
-                filament.maker = tag.maker
-                updated = True
-            if filament.owner != tag.owner: # pyright: ignore[reportUnknownMemberType]
-                filament.owner = tag.owner
-                updated = True
-            if filament.owner_serial != tag.owner_serial: # pyright: ignore[reportUnknownMemberType]
-                filament.owner_serial = tag.owner_serial
+            # The fields that come from the tag, the weights are kept
+            for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "owner_serial"]:
+                value = getattr(tag, field)
+                if getattr(filament, field) != value:
+                    setattr(filament, field, value)
+                    updated = True
             if updated:
                 filament.updated_at = datetime.now().astimezone(timezone.utc)
                 filament.save() # pyright: ignore[reportUnknownMemberType]
