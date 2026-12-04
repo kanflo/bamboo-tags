@@ -354,16 +354,18 @@ class BambuPrinter:
         printjob_progress: int|None = None
         printjob_status_sent: float = 0
         while True:
-            # Handle all messages received, the backend may push faster than once per round
-            if self._connect_push_client():
-                message: messages.Message|None = self._push_client.recv_message()
+            # Handle all messages received, the backend may push faster than once per round. Connecting
+            # and waiting for a message block for up to the socket timeout, in a thread so that the
+            # event loop pybambu runs on is not held up.
+            if await asyncio.to_thread(self._connect_push_client):
+                message: messages.Message|None = await asyncio.to_thread(self._push_client.recv_message)
                 while message is not None:
                     await self.handle_push_message(message)
                     message = self._push_client.recv_message() if self._push_client.has_buffered_message() else None
                 if not self._push_client.is_connected():
                     logger.error("🔴 Push client lost the connection to the backend")
 
-            time.sleep(1)
+            await asyncio.sleep(1)
             if self.bambu_client is None:
                 # Eg. the saved settings could not be restored after new settings failed
                 if connection_status:
