@@ -7,33 +7,70 @@ import yaml
 from nicegui import run, ui
 
 from bambooconfig import cfg
-from config import config
 from datatypes.tag import Tag
 import messages
 from webapp.backendlink import link
-from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_spool_weights, lookup_spool_weight, write_tag
+from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, get_spool_weights, lookup_spool_weight, write_tag
 from webapp.widgets import FormDialog, Quiet
 
 logger = logging.getLogger(__name__)
 
 
-def _load_last_tag() -> Tag|None:
-    """The last written tag, offered when writing the next one"""
+def _load_last_tag_file() -> dict[str, Any]:
     try:
         with open(cfg.last_tag_file, "r") as f:
             data = yaml.safe_load(f)
     except FileNotFoundError:
-        return None
-    if data is None:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _load_last_tag() -> Tag|None:
+    """The last written tag, offered when writing the next one"""
+    data = _load_last_tag_file()
+    if not data:
         return None
     tag = Tag(data.get("uid", "0"))
     tag.data = data.get("data", "")
     return tag
 
 
-def _save_last_tag(tag: Tag):
+def _save_last_tag(tag: Tag, next_serial: int):
+    """Save the written tag and the serial number the next new tag gets"""
     with open(cfg.last_tag_file, "w") as f:
-        yaml.dump({"uid": tag.uid, "data": tag.data}, f)
+        yaml.dump({"uid": tag.uid, "data": tag.data, "next_serial": next_serial}, f)
+
+
+def _parse_serial(serial: Any) -> int|None:
+    """A tag serial number is four or more hex digits"""
+    try:
+        return int(str(serial), 16)
+    except ValueError:
+        return None
+
+
+def _next_serial() -> int:
+    """The serial number of a new tag, a counter that only increases. It is saved with the last
+    written tag, and never goes below the last tag or any tag in the filament database, so a lost
+    counter file does not hand out a serial again."""
+    data = _load_last_tag_file()
+    candidates: list[int] = [1]
+    saved = data.get("next_serial")
+    if isinstance(saved, int):
+        candidates.append(saved)
+    last_tag = _load_last_tag()
+    if last_tag is not None:
+        serial = _parse_serial(last_tag.owner_serial)
+        if serial is not None:
+            candidates.append(serial + 1)
+    filaments = get_filaments(link.client)
+    if filaments is None:
+        logger.warning("Could not get the filaments from the backend, the tag serial number is based on the saved counter only")
+    for filament in filaments or []:
+        serial = _parse_serial(filament.get("owner_serial"))
+        if serial is not None:
+            candidates.append(serial + 1)
+    return max(candidates)
 
 
 def _int(value: Any) -> int|None:
@@ -71,7 +108,6 @@ class TagDialog:
             # Start from the previously written tag
             if old_tag.owner is not None:
                 self.tag.owner = old_tag.owner
-            self.tag.owner_serial = old_tag.owner_serial
             self.tag.maker = old_tag.maker
             self.tag.type_code = old_tag.type_code
 
@@ -172,16 +208,17 @@ class TagDialog:
         self.d.set_buttons_enabled(False)
         self.d.busy("Writing filament tag...")
 
-        bumped_tag_serial = False
-        if self.tag.owner_serial == "":
-            bumped_tag_serial = True
-            self.tag.owner_serial = f"{config['current_serial']:04x}"
+        new_serial: int|None = None
         # The format of the color code is RRGGBBAA, the color input has no alpha
         self.tag.color_code = str(self.color.value or "#000000").lower().replace("#", "")[:6] + "ff"
         self.tag.color_name = str(self.color_name.value)
         self.tag.maker = str(self.maker.value)
         self.tag.owner = str(self.owner.value)
         self.tag.type_code = self._selected_type_code()
+        if self.tag.owner_serial == "":
+            # A new tag gets the next serial number
+            new_serial = await run.io_bound(_next_serial)
+            self.tag.owner_serial = f"{new_serial:04x}"
         filament_weight = _int(self.filament_weight.value) if self.fresh_tag else None
         spool_weight = _int(self.spool_weight.value) if self.fresh_tag else None
         # The filament weight of a fresh roll is what 100% left means
@@ -198,9 +235,13 @@ class TagDialog:
             self.d.set_buttons_enabled(True)
             return
 
-        _save_last_tag(self.tag)
-        if bumped_tag_serial:
-            config["current_serial"] = int(config["current_serial"]) + 1
+        if new_serial is not None:
+            next_serial = new_serial + 1
+        else:
+            # An edited tag keeps its serial, keep the counter
+            saved = _load_last_tag_file().get("next_serial")
+            next_serial = saved if isinstance(saved, int) else 1
+        _save_last_tag(self.tag, next_serial)
         await run.io_bound(self._publish, filament_weight, spool_weight, initial_weight)
         self.d.close()
         ui.notify(f"Wrote the tag in slot {self.slot_index+1}", type="positive")
