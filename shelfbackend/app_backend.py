@@ -48,6 +48,9 @@ PRINT_JOB_FETCH_INTERVAL = 30
 PRINT_JOB_MAX_AGE = 15 * 60
 # Print job states (lower case) in which the printer reports the progress of the current job
 PROGRESS_STATES = ["running", "pause"]
+# An upgrade with no word from the shelf for this many seconds has failed, eg. the shelf lost
+# power. It reports progress every 32 kB and finishes a few seconds after the last.
+OTA_STALL_TIMEOUT = 30
 # A client that has this many bytes of messages it has not read is dropped, it reconnects
 MAX_SEND_BUFFER = 2 * framing.MAX_MESSAGE_SIZE
 
@@ -615,6 +618,13 @@ class FilamentBackend:
                 logger.error(f"Failed to set tag reader log level to {level}")
         threading.Thread(target=set_level, daemon=True).start()
 
+    def ota_failed(self, reason: str):
+        """End an upgrade that the tag reader will not finish"""
+        logger.error(f"🔴 The upgrade failed, {reason}")
+        self.ota_in_progress = False
+        self.ota_success = False
+        self.ota_last_progress_update = time.time()
+
     def sync_shelf_tags(self):
         """Query the tag reader for the tags in the shelf, in a thread as the tag reader may take a
         while to answer. The main loop updates the slots that differ (apply_shelf_tags)."""
@@ -817,6 +827,9 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderRebooted):
             logger.info("Tag reader rebooted")
+            if self.ota_in_progress:
+                # It restarts after reporting the end of an upgrade, not during one
+                self.ota_failed("the tag reader restarted during the upgrade")
             self.send_message(sock, messages.BackendResponse())
             self.forget_leds()
             # The tag reader starts with sending info lines and more severe
@@ -932,6 +945,8 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.GetOTAState):
             logger.info(f"🟠 Received get OTA state request")
+            if self.ota_in_progress and time.time() - (self.ota_last_progress_update or 0) > OTA_STALL_TIMEOUT:
+                self.ota_failed(f"no word from the tag reader for {OTA_STALL_TIMEOUT} s")
             self.send_message(sock, messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success))
         elif isinstance(msg, messages.UpdatePrinterSettings):
             logger.info(f"🟠 Received get UpdatePrinterSettings from {self.clients[sock].client_name}")
