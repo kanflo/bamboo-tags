@@ -4,6 +4,7 @@ This is used to read tags from the ESP32 tag reader and to write tags to it."""
 
 import logging
 import time
+from urllib.parse import quote
 
 import requests
 
@@ -157,7 +158,9 @@ class ReaderAPI:
     def write_tag(self, slot_number: int, tag_data: str) -> bool:
         """Writes a tag to the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/writetag?slot={slot_number}&tag={tag_data}", timeout=10)
+            # Encoded by hand: requests leaves "&", "#" and "+" in a URL as they are, which would cut
+            # the tag data short or change it. "/" separates the fields, it is safe in a query.
+            response = self.session.get(f"http://{self.reader_address}/writetag?slot={slot_number}&tag={quote(tag_data, safe='/')}", timeout=10)
             response.raise_for_status()
             return True
         except requests.RequestException as e:

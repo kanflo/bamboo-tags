@@ -156,17 +156,24 @@ class PrinterDisconnected(Message):
         return super().__repr__() + "(PrinterDisconnected)"
 
 class PrintJobStatus(Message):
-    """Message indicating the current print job status."""
-    def __init__(self, status: str):
+    """Message indicating the current print job status, and how far the print job has come."""
+    def __init__(self, status: str, progress: int|None = None):
         super().__init__()
         self._status = status
+        # Percent done as the printer reports it, None if not known
+        self._progress = progress
 
     def __repr__(self) -> str:
-        return f"{self._status}"
+        return f"{self._status} {self.progress}%" if self.progress is not None else f"{self._status}"
 
     @property
     def status(self) -> str:
         return self._status
+
+    @property
+    def progress(self) -> int|None:
+        # Missing in messages from a printer app older than the backend
+        return getattr(self, "_progress", None)
 
 class TagFound(Message):
     """Message indicating that a tag has been found in a slot."""

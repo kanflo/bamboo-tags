@@ -46,6 +46,8 @@ PRINT_JOB_FETCH_TIMEOUT = 10 * 60
 PRINT_JOB_FETCH_INTERVAL = 30
 # A cloud print job started earlier than this before we saw the printer start printing is an older job
 PRINT_JOB_MAX_AGE = 15 * 60
+# Print job states (lower case) in which the printer reports the progress of the current job
+PROGRESS_STATES = ["running", "pause"]
 
 # Enforce foreign keys, so that on_delete works for the PrintJobUsage references
 # The database path is set with db.init() once the config has been loaded
@@ -91,14 +93,26 @@ class SpoolWeight(peewee.Model):
         indexes = ((("maker", "type_code"), True),)
 
 class PrintJob(peewee.Model):
-    """A print job fetched from Bambu Cloud whose filament usage has been subtracted from the filaments"""
+    """A print job fetched from Bambu Cloud when it started. Its filament usage is subtracted from the
+    filaments when it ends: all of it for a finished print, the share done for a stopped print."""
+    # Values of state
+    PRINTING = "printing"  # Not ended yet, nothing subtracted
+    FINISHED = "finished"  # Ended as finished, the whole usage subtracted
+    STOPPED = "stopped"    # Cancelled or failed, the usage times progress subtracted
+    UNKNOWN = "unknown"    # Ended without known progress, nothing subtracted
+
     id = peewee.PrimaryKeyField()
     task_id = peewee.CharField(unique=True)
     title = peewee.CharField(default="")
     started_at = peewee.DateTimeField(null=True)
-    # Total filament used by the print job in grams, for all AMS trays and the external spool combined.
-    # Includes filament not subtracted from any tag. The usage per tray is in PrintJobUsage.
+    # Total filament used by the print job in grams as estimated by Bambu Cloud, for all AMS trays and the
+    # external spool combined. Includes filament not subtracted from any tag. The usage per tray is in PrintJobUsage.
     weight = peewee.FloatField(default=0)
+    # Jobs from before the usage was subtracted at the end were subtracted in full when they started
+    state = peewee.CharField(default=FINISHED)
+    # Percent done when the job ended, the share of the usage subtracted. None while printing or unknown.
+    progress = peewee.IntegerField(null=True)
+    ended_at = peewee.DateTimeField(null=True)
     created_at = peewee.DateTimeField(default=utc_now)
     class Meta:
         database = db
@@ -106,7 +120,9 @@ class PrintJob(peewee.Model):
 class PrintJobUsage(peewee.Model):
     """The filament a print job uses from one AMS tray, and what was subtracted from the tag synced with it"""
     # Values of status
+    PENDING = "pending"                # Synced with a tag, subtracted when the print job ends
     SUBTRACTED = "subtracted"          # Subtracted from the filament
+    NOT_SUBTRACTED = "not_subtracted"  # The print job ended without known progress
     NOT_SYNCED = "not_synced"          # No tag synced with the tray, or the external spool
     UNKNOWN_TAG = "unknown_tag"        # The synced tag is not in the filament database
     UNKNOWN_WEIGHT = "unknown_weight"  # The weight of the filament is not known
@@ -115,7 +131,7 @@ class PrintJobUsage(peewee.Model):
     print_job = peewee.ForeignKeyField(PrintJob, backref="usages", on_delete="CASCADE")
     # Global AMS tray index (AMS index * 4 + tray), 254/255 is the external spool
     tray = peewee.IntegerField()
-    # Filament used from the tray in grams
+    # Filament the whole print job uses from the tray in grams, as estimated by Bambu Cloud
     weight = peewee.FloatField()
     # Filament as given by the print job in Bambu Cloud
     type_code = peewee.CharField(default="")  # Eg. GFL99
@@ -161,6 +177,10 @@ def migrate_database():
         operations.append(migrator.add_column("filament", "weighed_at", Filament.weighed_at))
     if "initial_weight" not in columns:
         operations.append(migrator.add_column("filament", "initial_weight", Filament.initial_weight))
+    job_columns = [c.name for c in db.get_columns("printjob")]
+    for name, field in [("state", PrintJob.state), ("progress", PrintJob.progress), ("ended_at", PrintJob.ended_at)]:
+        if name not in job_columns:
+            operations.append(migrator.add_column("printjob", name, field))
     if len(operations) > 0:
         logging.info(f"Migrating database, adding {len(operations)} column(s)")
         migrate(*operations)
@@ -248,6 +268,18 @@ class FilamentBackend:
         self.led_retry_at: list[float] = [0.0] * SHELF_SLOT_COUNT
         # LED changes for the tag reader, set by a thread as the HTTP call may be slow
         self.led_queue: queue.Queue[tuple[int, str]] = queue.Queue()
+        # The print job, see print_job_status(). A print job has been seen to start and not end.
+        self.print_started: bool = False
+        # Percent done of the print job, the last reported while printing
+        self.print_progress: int|None = None
+        # If print jobs left printing when the backend stopped have been looked for
+        self.checked_unended_jobs: bool = False
+        # Guards the print job records, written by the main loop and the fetch thread
+        self.print_lock = threading.Lock()
+        # Bumped when a print job starts, a fetch thread of an earlier job gives up
+        self.print_generation: int = 0
+        # (generation, state, progress) of a print job that ended before it was found in the cloud
+        self.pending_end: tuple[int, str, int|None]|None = None
         threading.Thread(target=self._led_thread, name="leds", daemon=True).start()
 
     def start_cloud_check(self):
@@ -276,19 +308,51 @@ class FilamentBackend:
             logger.warning("🔴 Could not access Bambu Cloud with the saved token")
 
 
+    def print_job_status(self, status: str, progress: int|None):
+        """The printer reported its print job state. A started print job is fetched from Bambu Cloud
+        and recorded, its filament usage is subtracted when it ends."""
+        self.shelf.set_printjob_status(status)
+        printing: bool|None = self.shelf.is_printing
+        if printing:
+            if not self.print_started:
+                self.print_started = True
+                self.print_progress = None
+                self.start_print_job_fetch()
+            # While preparing, the printer may still report the progress of the previous job
+            if progress is not None and status.lower() in PROGRESS_STATES:
+                self.print_progress = progress
+        elif printing is False:
+            if self.print_started:
+                self.print_started = False
+                self.end_print_job(status, progress, ended_while_away=False)
+            elif not self.checked_unended_jobs:
+                # A print job may have ended while the backend was not running
+                self.checked_unended_jobs = True
+                if PrintJob.select().where(PrintJob.state == PrintJob.PRINTING).exists(): # pyright: ignore[reportUnknownMemberType]
+                    logger.info("A print job ended while the backend was not running")
+                    self.end_print_job(status, progress, ended_while_away=True)
+        # None: the state is not known, eg. the printer is offline. A print job goes on until the
+        # printer reports that it is not printing.
+
     def start_print_job_fetch(self):
         """The printer started printing. Fetch the print job from Bambu Cloud in the background and
-        subtract its filament usage from the tags in the slots that are synced with the AMS right now."""
+        record which tags are in the slots that are synced with the AMS right now."""
         synced_uids: dict[int, str] = {}
         for i, slot in enumerate(self.shelf.slots):
             if slot.tag is not None and slot.tag.is_valid and slot.ams_data is not None and not slot.is_syncing:
                 synced_uids[i] = slot.tag.uid
         logger.info(f"🖨️  Print job started, slots synced with tags: {synced_uids}")
-        t = threading.Thread(target=self._print_job_thread, args=(synced_uids, utc_now()))
+        with self.print_lock:
+            # A new print job, an end of an earlier job that was never found in the cloud is dropped
+            self.print_generation += 1
+            self.pending_end = None
+            generation = self.print_generation
+        self.checked_unended_jobs = True
+        t = threading.Thread(target=self._print_job_thread, args=(synced_uids, utc_now(), generation))
         t.daemon = True
         t.start()
 
-    def _print_job_thread(self, synced_uids: dict[int, str], detected_at: datetime):
+    def _print_job_thread(self, synced_uids: dict[int, str], detected_at: datetime, generation: int):
         token: str|None = self.settings.get(SettingType.BAMBU_API_KEY)
         serial: str|None = self.settings.get(SettingType.PRINTER_SERIAL)
         if not token or not serial:
@@ -298,70 +362,133 @@ class FilamentBackend:
         # The cloud may not know about the job right away, keep asking for a while
         deadline: float = time.time() + PRINT_JOB_FETCH_TIMEOUT
         while True:
+            if generation != self.print_generation:
+                logger.warning("🔴 Another print job started before this one was found in Bambu Cloud")
+                return
             task: dict[str, Any]|None = cloud.get_latest_task_for_printer(serial)
-            if task is not None and self._is_new_print_job(task, detected_at):
+            if task is not None and self._is_this_print_job(task, detected_at):
                 break
             if time.time() > deadline:
                 logger.warning("🔴 Did not find the started print job in Bambu Cloud")
                 return
             time.sleep(PRINT_JOB_FETCH_INTERVAL)
-        self.subtract_print_job(task, synced_uids)
+        self.record_print_job(task, synced_uids, generation)
 
-    def _is_new_print_job(self, task: dict[str, Any], detected_at: datetime) -> bool:
-        """If the cloud task is a job we have not handled and not an older job"""
-        if PrintJob.get_or_none(PrintJob.task_id == str(task.get("id"))) is not None: # pyright: ignore[reportUnknownMemberType]
-            return False
+    def _is_this_print_job(self, task: dict[str, Any], detected_at: datetime) -> bool:
+        """If the cloud task is the print job that started: a job we have not seen that is not too
+        old, or one recorded as printing (the backend restarted during the print)"""
+        job = PrintJob.get_or_none(PrintJob.task_id == str(task.get("id"))) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        if job is not None:
+            # A recorded job that has ended is the previous print, the cloud does not know this one yet
+            return job.state == PrintJob.PRINTING # pyright: ignore[reportUnknownMemberType]
         started_at = parse_cloud_time(task.get("startTime"))
         if started_at is not None and (detected_at - started_at).total_seconds() > PRINT_JOB_MAX_AGE:
             logger.info(f"Latest print job in Bambu Cloud started {started_at}, too long before the print started")
             return False
         return True
 
-    def subtract_print_job(self, task: dict[str, Any], synced_uids: dict[int, str]):
-        """Subtract the filament used by each AMS tray in the print job from the tag synced with that tray"""
+    def record_print_job(self, task: dict[str, Any], synced_uids: dict[int, str], generation: int):
+        """Record a started print job and the tags synced with its AMS trays. Nothing is subtracted
+        until it ends, see end_print_job(). Warns about filaments that would run out."""
         task_id = str(task.get("id"))
         logger.info(f"🖨️  Print job {task_id} '{task.get('title', '')}' uses {task.get('weight')} g: {task.get('amsDetailMapping')}")
-        with db.atomic():
-            try:
-                print_job = PrintJob.create(task_id=task_id, title=str(task.get("title", "")), started_at=parse_cloud_time(task.get("startTime")), weight=float(task.get("weight", 0) or 0)) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-            except peewee.IntegrityError:
-                logger.info(f"Print job {task_id} has already been handled")
+        # AMS tray -> (type code, color code) of the filaments that would run out
+        runout: dict[int, tuple[str, str]] = {}
+        with self.print_lock:
+            job = PrintJob.get_or_none(PrintJob.task_id == task_id) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            if job is not None:
+                logger.info(f"Print job {task_id} was recorded before the backend restarted")
+            else:
+                with db.atomic():
+                    # Jobs still printing are from prints that ended while the backend was away
+                    for old in PrintJob.select().where(PrintJob.state == PrintJob.PRINTING): # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                        self._finish_print_job(old, PrintJob.UNKNOWN, None)
+                    job = PrintJob.create(task_id=task_id, title=str(task.get("title", "")), state=PrintJob.PRINTING, # pyright: ignore[reportUnknownMemberType]
+                                          started_at=parse_cloud_time(task.get("startTime")), weight=float(task.get("weight", 0) or 0))
+                    for mapping in task.get("amsDetailMapping", []):
+                        # The global AMS tray index, the shelf slots are the trays of the first AMS
+                        tray: int = int(mapping.get("ams", -1))
+                        used: float = float(mapping.get("weight", 0) or 0)
+                        uid: str|None = synced_uids.get(tray)
+                        if uid is None:
+                            logger.info(f"AMS tray {tray} is not synced with a tag, {used} g will not be subtracted")
+                        filament = Filament.get_or_none(Filament.uid == uid) if uid is not None else None # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+                        if filament is not None and filament.weight and used > filament.weight: # pyright: ignore[reportUnknownMemberType]
+                            logger.warning(f"🟠 Tag {uid} in AMS tray {tray} has {filament.weight} g left, the print job needs {used} g") # pyright: ignore[reportUnknownMemberType]
+                            runout[tray] = (str(filament.type_code), str(filament.color_code)) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+                        PrintJobUsage.create(print_job=job, tray=tray, weight=used, # pyright: ignore[reportUnknownMemberType]
+                                             type_code=str(mapping.get("filamentId", "")), filament_type=str(mapping.get("filamentType", "")),
+                                             color=str(mapping.get("sourceColor", "")), uid=uid, filament=filament,
+                                             status=PrintJobUsage.PENDING if uid is not None else PrintJobUsage.NOT_SYNCED)
+            if self.pending_end is not None and self.pending_end[0] == generation:
+                # The print ended before it was found in the cloud
+                _, state, progress = self.pending_end
+                self.pending_end = None
+                self._finish_print_job(job, state, progress)
+        if job.state == PrintJob.PRINTING: # pyright: ignore[reportUnknownMemberType]
+            self.check_filament_runout(runout)
+
+    def end_print_job(self, status: str, progress: int|None, ended_while_away: bool):
+        """The printer stopped printing. Subtract the filament used by the print job: all of it
+        if it finished, the share done if it was cancelled or failed."""
+        share: int|None
+        if status.lower() == "finish":
+            state, share = PrintJob.FINISHED, 100
+        else:
+            if ended_while_away:
+                # Only what the printer reports now is known
+                share = progress
+            else:
+                # The last progress seen while printing, the printer may reset it when stopping.
+                # None if it stopped before printing began, eg. while preparing.
+                share = self.print_progress if self.print_progress is not None else 0
+            state = PrintJob.STOPPED if share is not None else PrintJob.UNKNOWN
+        self.print_progress = None
+        logger.info(f"🖨️  Print job ended as {status}, {state}{f' at {share}%' if share is not None else ''}")
+        with self.print_lock:
+            jobs = list(PrintJob.select().where(PrintJob.state == PrintJob.PRINTING)) # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType, reportUnknownArgumentType]
+            if len(jobs) == 0:
+                # Not found in the cloud yet, or never: the fetch thread ends it when it records it
+                logger.info("The print job has not been fetched from Bambu Cloud yet, subtracting when it is")
+                self.pending_end = (self.print_generation, state, share)
                 return
-            # AMS tray -> (type code, color code) of the filaments that would run out
-            runout: dict[int, tuple[str, str]] = {}
-            for mapping in task.get("amsDetailMapping", []):
-                # The global AMS tray index, the shelf slots are the trays of the first AMS
-                tray: int = int(mapping.get("ams", -1))
-                used: float = float(mapping.get("weight", 0) or 0)
-                uid: str|None = synced_uids.get(tray)
-                filament = Filament.get_or_none(Filament.uid == uid) if uid is not None else None # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-                weight_before: int|None = None
-                weight_after: int|None = None
-                if uid is None:
-                    status = PrintJobUsage.NOT_SYNCED
-                    logger.info(f"AMS tray {tray} is not synced with a tag, {used} g not subtracted")
+            for job in jobs: # pyright: ignore[reportUnknownVariableType]
+                self._finish_print_job(job, state, share)
+
+    def _finish_print_job(self, job: PrintJob, state: str, progress: int|None):
+        """Subtract progress percent of the usage of each tray from the tag that was synced with it
+        when the print job started. Nothing is subtracted with progress None."""
+        with db.atomic():
+            for usage in job.usages.where(PrintJobUsage.status == PrintJobUsage.PENDING): # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                tray, uid = usage.tray, usage.uid # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                used: float = float(usage.weight) * progress / 100 if progress is not None else 0 # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+                filament = Filament.get_or_none(Filament.uid == uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+                if progress is None:
+                    usage.status = PrintJobUsage.NOT_SUBTRACTED
+                    logger.info(f"Progress of the print job not known, nothing subtracted from tag {uid} in AMS tray {tray}")
                 elif filament is None:
-                    status = PrintJobUsage.UNKNOWN_TAG
+                    usage.status = PrintJobUsage.UNKNOWN_TAG
                     logger.warning(f"Tag {uid} in AMS tray {tray} is not in the database")
-                elif not filament.weight:
-                    status = PrintJobUsage.UNKNOWN_WEIGHT
-                    logger.info(f"Weight of tag {uid} is unknown, {used} g not subtracted")
+                elif not filament.weight: # pyright: ignore[reportUnknownMemberType]
+                    usage.status = PrintJobUsage.UNKNOWN_WEIGHT
+                    logger.info(f"Weight of tag {uid} is unknown, {used:.1f} g not subtracted")
                 else:
-                    status = PrintJobUsage.SUBTRACTED
                     weight_before = int(filament.weight) # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
                     weight_after = max(0, round(weight_before - used))
                     filament.weight = weight_after
                     filament.updated_at = utc_now()
                     filament.save() # pyright: ignore[reportUnknownMemberType]
-                    logger.info(f"🟢 Tag {uid} in AMS tray {tray}: {weight_before} g - {used} g = {weight_after} g")
-                    if used > weight_before:
-                        logger.warning(f"🟠 Tag {uid} in AMS tray {tray} has {weight_before} g left, the print job needs {used} g")
-                        runout[tray] = (str(filament.type_code), str(filament.color_code)) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
-                PrintJobUsage.create(print_job=print_job, tray=tray, weight=used, # pyright: ignore[reportUnknownMemberType]
-                                     type_code=str(mapping.get("filamentId", "")), filament_type=str(mapping.get("filamentType", "")),
-                                     color=str(mapping.get("sourceColor", "")), uid=uid, filament=filament,
-                                     weight_before=weight_before, weight_after=weight_after, status=status)
-        self.check_filament_runout(runout)
+                    usage.status = PrintJobUsage.SUBTRACTED
+                    usage.filament = filament
+                    usage.weight_before = weight_before
+                    usage.weight_after = weight_after
+                    logger.info(f"🟢 Tag {uid} in AMS tray {tray}: {weight_before} g - {used:.1f} g = {weight_after} g")
+                usage.save() # pyright: ignore[reportUnknownMemberType]
+            job.state = state
+            job.progress = progress
+            job.ended_at = utc_now()
+            job.save() # pyright: ignore[reportUnknownMemberType]
+        logger.info(f"🖨️  Print job {job.task_id} '{job.title}' {state}") # pyright: ignore[reportUnknownMemberType]
 
     def check_filament_runout(self, runout: dict[int, tuple[str, str]]):
         """Mark the slots whose filament would run out in the started print job and clear the other
@@ -628,10 +755,7 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.PrintJobStatus):
             logger.debug(f"Received printer job status")
-            was_printing: bool|None = self.shelf.is_printing
-            self.shelf.set_printjob_status(msg.status)
-            if self.shelf.is_printing and not was_printing:
-                self.start_print_job_fetch()
+            self.print_job_status(msg.status, msg.progress)
             self.shelf.printer_is_connected = True
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagFound):

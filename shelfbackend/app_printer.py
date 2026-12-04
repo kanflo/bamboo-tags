@@ -243,32 +243,6 @@ class BambuPrinter:
         if access_code is None or access_code == "":
             return None
 
-        # region = ""
-        # email = ""
-        # username = ""
-        # local_mqtt = True
-        # device_type = "P1S"
-        # serial = "<printer serial>"
-        # host = "<printer IP address>"
-        # username = "bblp"
-        # access_code = "<printer access code>"
-        # auth_token = ""
-        # config: dict[str, str|int|bool] = {
-        #     "host" : host,
-        #     "region" : region,
-        #     "email" : email,
-        #     "username" : username,
-        #     "auth_token" : auth_token,
-        #     "access_code" : access_code,
-        #     "device_type" : device_type,
-        #     "local_mqtt" : local_mqtt,
-        #     "serial" : serial,
-        #     "enable_camera" : False,
-        #     "enable_ftp" : False,
-        #     "disable_ssl_verify" : False,
-        # }
-
-
         config: dict[str, str|int|bool] = {
             "host" : host,
             "region" : "",
@@ -345,6 +319,14 @@ class BambuPrinter:
             else:
                 logger.error("🔴 Could not connect to printer")
                 self._client.exchange_message(messages.PrinterSettingsValidated(False))
+                # The backend keeps the saved settings, go back to them. connect() replaced the
+                # client of the saved settings with the one that failed.
+                if self.bambu_client is not None:
+                    self.bambu_client.disconnect()
+                    self.bambu_client = None
+                logger.info("Reconnecting to the printer with the saved settings")
+                if not await self.connect():
+                    logger.error("🔴 Could not reconnect to the printer with the saved settings")
         elif isinstance(message, messages.PausePrint):
             if self.bambu_client and self.bambu_client.connected:
                 logger.warning(f"⏸️  Pausing print: {message.reason}")
@@ -369,6 +351,7 @@ class BambuPrinter:
         connection_status: bool|None = None
         # The last print job state sent to the backend and when
         printjob_status: str|None = None
+        printjob_progress: int|None = None
         printjob_status_sent: float = 0
         while True:
             # Handle all messages received, the backend may push faster than once per round
@@ -382,6 +365,10 @@ class BambuPrinter:
 
             time.sleep(1)
             if self.bambu_client is None:
+                # Eg. the saved settings could not be restored after new settings failed
+                if connection_status:
+                    connection_status = False
+                    self._client.exchange_message(messages.PrinterDisconnected())
                 continue
 
             # TODO: We do not seem to handle printer going offline very well
@@ -391,7 +378,6 @@ class BambuPrinter:
                 if self.bambu_client.connected:
                     # d.info.hw_ver='AP04'
                     # d.info.sw_ver='01.06.01.00'
-                    # d.info.serial='<printer serial>'
                     # d.print_job.gcode_state == "FINISH"
                     # TODO : Handle d.info.hms
                     # TODO : Handle d.info.print_error
@@ -402,13 +388,21 @@ class BambuPrinter:
                     printjob_status = None
 
             if self.bambu_client.connected:
-                # Send the print job state when it changes, and every now and then in case the backend restarted
-                status: str = self.bambu_client.get_device().print_job.gcode_state
-                if status != printjob_status or time.time() - printjob_status_sent > PRINTJOB_STATUS_INTERVAL:
+                # Send the print job state and progress when they change, and every now and then in
+                # case the backend restarted. The backend subtracts the filament of a stopped print
+                # by the progress.
+                print_job = self.bambu_client.get_device().print_job
+                status: str = print_job.gcode_state
+                try:
+                    progress: int|None = int(print_job.print_percentage)
+                except (TypeError, ValueError):
+                    progress = None
+                if status != printjob_status or progress != printjob_progress or time.time() - printjob_status_sent > PRINTJOB_STATUS_INTERVAL:
                     if status != printjob_status:
                         logger.info(f"Print job status changed to {status}")
-                    if self._client.exchange_message(messages.PrintJobStatus(status)):
+                    if self._client.exchange_message(messages.PrintJobStatus(status, progress)):
                         printjob_status = status
+                        printjob_progress = progress
                         printjob_status_sent = time.time()
 
 # Use this for printing/not printing?

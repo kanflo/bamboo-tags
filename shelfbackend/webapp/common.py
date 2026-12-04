@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 # The filament types (type code -> description) used by the filament database editor
 FILAMENTS_PATH = Path(__file__).parent.parent.resolve() / "pybambu" / "filaments.json"
 
+# The fields of the tag data, "v1/owner/serial/maker/type code/color name/color code/temp/bed temp"
+TAG_FIELD_COUNT = 9
+
 # Filament weight of a fresh roll in grams
 FRESH_ROLL_FILAMENT_WEIGHT = 1000
 # Remaining filament below this share is shown as low, and very low
@@ -96,6 +99,9 @@ def get_filaments(client: ShelfClient) -> list[dict[str, Any]]|None:
 def write_tag(client: ShelfClient, slot_index: int, tag: Tag) -> str|None:
     """Write a tag in a slot via the ESP32 tag reader, retrying a few times.
     Returns None on success or an error message."""
+    if str(tag.data).count("/") != TAG_FIELD_COUNT - 1:
+        # A "/" in a name, it separates the fields and the tag would read as unwritten
+        return "'/' is not allowed in the owner, maker or color name"
     response = client.exchange_message(messages.GetShelfAddress())
     if not isinstance(response, messages.GetShelfAddressResponse) or response.shelf_address is None:
         logger.error("Failed to get shelf address from backend")
