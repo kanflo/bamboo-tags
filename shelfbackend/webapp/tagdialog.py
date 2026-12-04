@@ -131,7 +131,8 @@ class TagDialog:
                 self.color = ui.color_input("Color code", value=color_code, preview=True).classes("w-40")
             if self.fresh_tag:
                 ui.separator().classes("my-2")
-                self.fresh_roll = ui.switch("Fresh roll", on_change=self._on_fresh_roll_changed)
+                # On by default, most new tags go on new rolls
+                self.fresh_roll = ui.switch("Fresh roll", value=True, on_change=self._on_fresh_roll_changed)
                 with ui.element("div").classes("grid grid-cols-1 sm:grid-cols-3 gap-3 w-full"):
                     self.total_weight = ui.number("Total weight (g)", min=0, precision=0,
                                                   on_change=self._on_total_weight_changed)
@@ -139,7 +140,7 @@ class TagDialog:
                                                      on_change=lambda: self._update_weights())
                     self.spool_weight = ui.number("Spool weight (g)", min=0, precision=0,
                                                   on_change=self._on_spool_weight_changed)
-                self.total_weight.disable()
+                self._on_fresh_roll_changed()
                 ui.label("For a fresh roll, weigh it to learn the weight of the empty spool.").classes("text-xs opacity-70")
         self.d.add_close_button()
         self.save_button = self.d.add_button("Write tag", self.save, primary=True)
@@ -149,6 +150,8 @@ class TagDialog:
         if self.fresh_tag:
             self.spool_weights = await run.io_bound(get_spool_weights, link.client)
             self.quiet.set(self.spool_weight, lookup_spool_weight(self.spool_weights, self.tag.maker, self._selected_type_code()))
+            # A fresh roll gets its total weight from the spool weight
+            self._update_weights()
 
     def _selected_type_code(self) -> str:
         name = str(self.type.value)
