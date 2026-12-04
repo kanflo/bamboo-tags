@@ -155,7 +155,8 @@ class FilamentsPage:
             })
         self.table.rows = rows
         self.table.update()
-        self.count.text = f"{len(rows)} filament{'s' if len(rows) != 1 else ''}"
+        total_kg = sum(row["weight"] or 0 for row in rows) / 1000
+        self.count.text = f"{len(rows)} filament{'s' if len(rows) != 1 else ''}, {total_kg:.1f} kg"
 
     async def _on_row_click(self, e: Any):
         row = e.args[1]
