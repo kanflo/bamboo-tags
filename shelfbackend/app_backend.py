@@ -277,6 +277,9 @@ class FilamentBackend:
         self.pending_sends: queue.Queue[tuple[str, messages.Message]] = queue.Queue()
         # Tag lists read from the tag reader by a thread, applied to the shelf by the main loop
         self.shelf_tag_lists: queue.Queue[list[Any]] = queue.Queue()
+        # Filaments that would run out in a print job, (print generation, tray -> (type code, color)),
+        # found by the print job thread and applied to the shelf by the main loop
+        self.runout_checks: queue.Queue[tuple[int, dict[int, tuple[str, str]]]] = queue.Queue()
         self.shelf_sync_lock = threading.Lock()
         self.shelf_sync_running = False
         self.shelf_sync_again = False
@@ -451,7 +454,8 @@ class FilamentBackend:
                 self.pending_end = None
                 self._finish_print_job(job, state, progress)
         if job.state == PrintJob.PRINTING: # pyright: ignore[reportUnknownMemberType]
-            self.check_filament_runout(runout)
+            # Runs in the print job thread: the shelf is changed and sent by the main loop
+            self.runout_checks.put((generation, runout))
 
     def end_print_job(self, status: str, progress: int|None, ended_while_away: bool):
         """The printer stopped printing. Subtract the filament used by the print job: all of it
@@ -518,7 +522,7 @@ class FilamentBackend:
         self.shelf.refresh()
 
     def check_filament_runout(self, runout: dict[int, tuple[str, str]]):
-        """Mark the slots whose filament would run out in the started print job and clear the other
+        """Called by the main loop. Mark the slots whose filament would run out in the started print job and clear the other
         marks. A filament with a loaded backup of the same type code and color will not run out, the AMS
         switches to the backup. Pause the print if a filament would run out and the user wants that."""
         runout_slots: list[int] = []
@@ -1108,6 +1112,12 @@ class FilamentBackend:
             self.drop_dead_clients()
             while not self.shelf_tag_lists.empty():
                 self.apply_shelf_tags(self.shelf_tag_lists.get())
+            while not self.runout_checks.empty():
+                generation, runout = self.runout_checks.get()
+                if generation == self.print_generation:
+                    self.check_filament_runout(runout)
+                else:
+                    logger.info("A newer print job has started, not checking the runout of the earlier one")
             while not self.pending_sends.empty():
                 client_name, message = self.pending_sends.get()
                 self.send_to(client_name, message)
