@@ -514,6 +514,8 @@ class FilamentBackend:
             job.ended_at = utc_now()
             job.save() # pyright: ignore[reportUnknownMemberType]
         logger.info(f"🖨️  Print job {job.task_id} '{job.title}' {state}") # pyright: ignore[reportUnknownMemberType]
+        # Pushes a shelf update, the web app then fetches the new weights
+        self.shelf.refresh()
 
     def check_filament_runout(self, runout: dict[int, tuple[str, str]]):
         """Mark the slots whose filament would run out in the started print job and clear the other

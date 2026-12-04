@@ -1,6 +1,7 @@
 """The Filaments page: the filament database"""
 
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,6 +15,11 @@ from webapp.common import backend_ok, get_filaments, get_spool_weights, lookup_s
 from webapp.widgets import FormDialog, Quiet, content, frame
 
 logger = logging.getLogger(__name__)
+
+# Seconds between fetching the filaments, for changes the backend does not report
+REFETCH_INTERVAL = 30.0
+# Fetch at most this often, the shelf changes every few seconds while printing
+REFETCH_MIN_INTERVAL = 2.0
 
 COLUMNS: list[dict[str, Any]] = [
     {"name": "slot", "label": "Slot", "field": "slot", "sortable": True, "align": "center", "style": "width: 3rem"},
@@ -51,6 +57,10 @@ class FilamentsPage:
         self.filaments: list[dict[str, Any]] = []
         self.present_tags: list[str] = []
         self.version = -1
+        # When the filaments were last fetched, and the link version then
+        self.fetched_version = -1
+        self.fetched_at: float = 0
+        self.fetching = False
         self.types = read_filament_types()
 
         frame("Filaments", back=True)
@@ -78,16 +88,34 @@ class FilamentsPage:
             ui.notify("Failed to get the filaments from the backend", type="negative")
             filaments = []
         self.filaments = filaments
-        self.update()
+        self.fetched_version = link.version
+        self.fetched_at = time.time()
+        await self.update()
         ui.timer(0.5, self.update)
 
-    def update(self):
-        """Redraw when the tags in the shelf change"""
+    async def update(self):
+        """Redraw when the tags in the shelf or the filaments change. The filaments are fetched again
+        when the backend reports a change, eg. the weights after a print, and every REFETCH_INTERVAL
+        for changes made elsewhere, eg. in another browser."""
+        since = time.time() - self.fetched_at
+        if not self.fetching and link.connected and \
+                (link.version != self.fetched_version and since >= REFETCH_MIN_INTERVAL or since >= REFETCH_INTERVAL):
+            self.fetching = True
+            try:
+                self.fetched_version = link.version
+                self.fetched_at = time.time()
+                filaments = await run.io_bound(get_filaments, link.client)
+            finally:
+                self.fetching = False
+            if filaments is not None and filaments != self.filaments:
+                self.filaments = filaments
+                self.version = -1  # Redraw
         if link.version == self.version:
             return
+        redraw = self.version == -1
         self.version = link.version
         present = self._present_tags()
-        if present != self.present_tags or self.table.rows == [] and self.filaments:
+        if present != self.present_tags or redraw:
             self.present_tags = present
             self.draw()
 
