@@ -140,3 +140,6 @@ dmypy.json
 
 # The filament database, created by the backend when it is run without a config file
 shelfbackend/data/filaments.sql
+
+# macOS Finder metadata
+.DS_Store
