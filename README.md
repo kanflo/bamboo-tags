@@ -69,6 +69,6 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 | `system/` | systemd units, polkit rule and the sample config |
 | `hw/` | KiCad designs of the shelf PCB |
 | `docs/` | Design notes and datasheets |
-| `utils/`, `filamentdb/` | Older tools |
+| `utils/` | Older tools |
 | `old-shelfbackend/` | The previous backend, kept for reference |
 | `picow-tags/` | The first shelf, built on a Raspberry Pi Pico W, kept for reference |
