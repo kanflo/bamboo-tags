@@ -3,13 +3,13 @@
 	url = https://github.com/abobija/esp-idf-rc522
 [submodule "esp32-tags/components/rc522"]
 	path = esp32-tags/components/rc522
-	url = git@github.com:kanflo/esp-idf-rc522.git
+	url = https://github.com/kanflo/esp-idf-rc522.git
 [submodule "docs/esp32/YD-ESP32-S3"]
 	path = docs/esp32/YD-ESP32-S3
-	url = git@github.com:vcc-gnd/YD-ESP32-S3.git
+	url = https://github.com/vcc-gnd/YD-ESP32-S3.git
 [submodule "docs/esp32/YD-ESP32-S3-kicad"]
 	path = docs/esp32/YD-ESP32-S3-kicad
-	url = git@github.com:shkuznetsov/YD-ESP32-S3.git
+	url = https://github.com/shkuznetsov/YD-ESP32-S3.git
 [submodule "shelfbackend/ha-bambulab"]
 	path = shelfbackend/ha-bambulab
 	url = https://github.com/greghesp/ha-bambulab.git
