@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 import peewee
 from playhouse.migrate import SqliteMigrator, migrate
 
-from datatypes.shelf import FilamentShelf
+from datatypes.shelf import SHELF_SLOT_COUNT, FilamentShelf
 from datatypes.tag import Tag
 from datatypes.client import Client
 
@@ -36,7 +36,6 @@ from pybambu.bambu_cloud import BambuCloud
 
 logger = logging.getLogger(__name__)
 
-SHELF_SLOT_COUNT = 4
 # Seconds between checks that the AMS slots match the tags, see sync_printer()
 PRINTER_SYNC_INTERVAL = 2.0
 # Seconds before trying again to set an LED that could not be set
@@ -821,6 +820,10 @@ class FilamentBackend:
             self.print_job_status(msg.status, msg.progress)
             self.shelf.printer_is_connected = True
             self.send_message(sock, messages.BackendResponse())
+        elif isinstance(msg, (messages.TagFound, messages.UnformattedTagFound, messages.TagRemoved)) \
+                and not 0 <= msg.slot_index < SHELF_SLOT_COUNT:
+            logger.error(f"🔴 {type(msg).__name__} for slot index {msg.slot_index}, there is no such slot")
+            self.send_message(sock, messages.BackendResponse("No such slot"))
         elif isinstance(msg, messages.TagFound):
             logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
             self.tag_found(msg.slot_index, msg.tag)

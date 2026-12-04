@@ -12,6 +12,7 @@ from typing import Any
 from flask import Flask, request
 
 from client import ShelfClient
+from datatypes.shelf import SHELF_SLOT_COUNT
 from datatypes.tag import Tag
 import messages
 import readerapi
@@ -164,12 +165,26 @@ def rest_reboot():
     return "OK"
 
 
+def slot_index_arg() -> int|None:
+    """The slot index of the slot number (1..SHELF_SLOT_COUNT) in the request, None if missing or
+    not a slot. Python would take index -1 of slot 0 as the last slot."""
+    slot: str|None = request.args.get("slot")
+    try:
+        slot_number = int(slot) if slot is not None else 0
+    except ValueError:
+        slot_number = 0
+    if not 1 <= slot_number <= SHELF_SLOT_COUNT:
+        logger.error(f"No slot {slot} in {request.path}, slots are 1..{SHELF_SLOT_COUNT}")
+        return None
+    return slot_number - 1
+
+
 @app.route("/tagfound")
 def rest_tagfound():
     """Receive tag found from the tag reader and publish the tag to the backend."""
     try:
-        slot: str|None = request.args.get("slot")
-        if slot is None:
+        slot_index: int|None = slot_index_arg()
+        if slot_index is None:
             return "NOK"
         uid: str|None = request.args.get("uid")
         if uid is None:
@@ -177,8 +192,6 @@ def rest_tagfound():
         tag_data: str|None = request.args.get("tag")
         if tag_data is None:
             return "NOK"
-        slot_number: int = int(slot)
-        slot_index: int = slot_number - 1
         logger.info(f"Found tag, slot:{slot_index} data:{tag_data} uid:{uid}")
         if not shelf_client.exchange_message(messages.TagFound(slot_index, Tag(uid, tag_data))):
             logger.error("Failed to send TagFound message to backend")
@@ -192,11 +205,9 @@ def rest_tagfound():
 def rest_tag_removed():
     """Receive tag removed from the tag reader and publish the tag removal to the backend."""
     try:
-        slot: str|None = request.args.get("slot")
-        if slot is None:
+        slot_index: int|None = slot_index_arg()
+        if slot_index is None:
             return "NOK"
-        slot_number: int = int(slot)
-        slot_index: int = slot_number - 1
         logger.info(f"Tag removed, slot:{slot_index}")
         if not shelf_client.exchange_message(messages.TagRemoved(slot_index)):
             logger.error("Failed to send TagRemoved message to backend")
@@ -210,14 +221,12 @@ def rest_tag_removed():
 def rest_unformattedtagfound():
     """Receive unformatted tag found from the tag reader and publish the tag to the backend."""
     try:
-        slot: str|None = request.args.get("slot")
-        if slot is None:
+        slot_index: int|None = slot_index_arg()
+        if slot_index is None:
             return "NOK"
         uid: str|None = request.args.get("uid")
         if uid is None:
             return "NOK"
-        slot_number: int = int(slot)
-        slot_index: int = slot_number - 1
         logger.info(f"Unformatted tag, slot:{slot_index}")
         if not shelf_client.exchange_message(messages.UnformattedTagFound(slot_index, Tag(uid))):
             logger.error("Failed to send UnformattedTagFound message to backend")

@@ -9,6 +9,9 @@ from datatypes.slot import Slot
 
 logger = logging.getLogger(__name__)
 
+# The number of slots in the shelf, one per AMS slot. The tag reader numbers them 1..4.
+SHELF_SLOT_COUNT = 4
+
 # Print job (gcode) states of the printer that mean a print job is in progress
 PRINTING_STATES = ["prepare", "slicing", "running", "pause"]
 
