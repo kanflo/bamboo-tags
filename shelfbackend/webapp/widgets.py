@@ -32,7 +32,7 @@ body:not(.body--dark) { background: #f4f5f3; }
 .header-chip .q-chip__icon { color: inherit; }
 .attention-badge { min-height: 12px; height: 12px; width: 12px; padding: 0; top: 3px; right: 3px; border: 2px solid #fff; }
 .attention-dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; background: var(--q-negative); flex-shrink: 0; }
-.header-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 40px; pointer-events: none; }
+.header-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 36px; pointer-events: none; }
 .slot-card { transition: box-shadow .2s; }
 .slot-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
 """
@@ -55,7 +55,7 @@ def frame(title: str = "", back: bool = False) -> Frame:
     with ui.header(elevated=True).classes("p-0"), ui.column().classes("w-full gap-0"):
         with ui.row().classes("w-full items-center gap-2 no-wrap px-3 py-2 relative"):
             # Centered in the header, hidden on phones where the title and buttons need the room
-            ui.element("img").props(f'src="{STATIC_URL}/logo.png" alt="Bamboo Tags"').classes("header-logo gt-xs")
+            ui.element("img").props(f'src="{STATIC_URL}/logo.svg" alt="Bamboo Tags"').classes("header-logo gt-xs")
             if back:
                 ui.button(icon="arrow_back", on_click=lambda: ui.navigate.to("/")).props("flat round color=white")
             with ui.row().classes("items-center gap-2 no-wrap min-w-0 flex-1"):
