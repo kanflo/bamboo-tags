@@ -15,6 +15,7 @@ from webapp.backendlink import link
 from webapp.mainpage import MainPage
 from webapp.filamentspage import FilamentsPage
 from webapp.settingspage import SettingsPage
+from webapp.widgets import STATIC_DIR, STATIC_URL
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ def main():
     bambooconfig.load(args.config)
 
     logging.info("🔵 Started web app")
+    app.add_static_files(STATIC_URL, STATIC_DIR)
     app.on_startup(link.start)
     logger.info(f"Listening on {cfg.web_address}:{cfg.web_port}, open {app_url()}")
     ui.run(host=cfg.web_address, port=cfg.web_port, title="BambooTags", favicon="🎋",
