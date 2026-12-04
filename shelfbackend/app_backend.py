@@ -199,13 +199,26 @@ def lookup_empty_spool_weight(maker: str, type_code: str) -> int|None:
             return int(row.empty_weight) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     return None
 
-def get_my_ip() -> str:
-    """Get the IP address of the current machine."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.connect(("8.8.8.8", 80))
-    my_ip: str = s.getsockname()[0]
-    s.close()
-    return my_ip
+def get_my_ip() -> str|None:
+    """The IP address of this machine that the tag reader should call, None if it has none"""
+    # The address of the default route. Connecting a UDP socket sends nothing.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except OSError as e:
+        logger.warning(f"No default route ({e}), looking up the address of the host name")
+    # No default route, eg. a network without internet access
+    try:
+        addresses = {str(info[4][0]) for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError as e:
+        logger.error(f"Cannot look up the IP address of this machine: {e}")
+        return None
+    addresses = {a for a in addresses if not a.startswith("127.")}
+    if not addresses:
+        logger.error("This machine has no IP address but loopback")
+        return None
+    return sorted(addresses)[0]
 
 class FilamentBackend:
     """The filament backend, keeper of states"""
@@ -260,6 +273,11 @@ class FilamentBackend:
         self.start_cloud_check()
         # Messages for a client name from other threads, sent by the main loop
         self.pending_sends: queue.Queue[tuple[str, messages.Message]] = queue.Queue()
+        # Tag lists read from the tag reader by a thread, applied to the shelf by the main loop
+        self.shelf_tag_lists: queue.Queue[list[Any]] = queue.Queue()
+        self.shelf_sync_lock = threading.Lock()
+        self.shelf_sync_running = False
+        self.shelf_sync_again = False
         # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level
         self.debug_mode: bool|None = None
 
@@ -598,16 +616,42 @@ class FilamentBackend:
         threading.Thread(target=set_level, daemon=True).start()
 
     def sync_shelf_tags(self):
-        """Query the tag reader for the tags in the shelf and update the slots that differ.
-        A changed slot refreshes the shelf, which pushes a shelf update to the clients."""
-        if self.reader is None:
+        """Query the tag reader for the tags in the shelf, in a thread as the tag reader may take a
+        while to answer. The main loop updates the slots that differ (apply_shelf_tags)."""
+        reader: ReaderAPI|None = self.reader
+        if reader is None:
             logger.warning("No tag reader address, cannot sync shelf tags")
             return
-        status = self.reader.get_status()
-        tags = status.get("tags") if isinstance(status, dict) else None
-        if not isinstance(tags, list):
-            logger.warning("Could not get the tags from the tag reader")
-            return
+        with self.shelf_sync_lock:
+            if self.shelf_sync_running:
+                # The tags may have changed after the running query, query again when it is done
+                self.shelf_sync_again = True
+                return
+            self.shelf_sync_running = True
+        def query():
+            while True:
+                with self.shelf_sync_lock:
+                    self.shelf_sync_again = False
+                try:
+                    status = reader.get_status()
+                except Exception as e:
+                    # Never leave shelf_sync_running set, no sync would run again
+                    logger.error("Shelf sync failed", exc_info=e)
+                    status = None
+                tags = status.get("tags") if isinstance(status, dict) else None
+                if isinstance(tags, list):
+                    self.shelf_tag_lists.put(tags) # pyright: ignore[reportUnknownArgumentType]
+                else:
+                    logger.warning("Could not get the tags from the tag reader")
+                with self.shelf_sync_lock:
+                    if not self.shelf_sync_again:
+                        self.shelf_sync_running = False
+                        return
+        threading.Thread(target=query, name="shelf-sync", daemon=True).start()
+
+    def apply_shelf_tags(self, tags: list[Any]):
+        """Update the slots that differ from the tags reported by the tag reader. A changed slot
+        refreshes the shelf, which pushes a shelf update to the clients. Called by the main loop."""
         for t in tags: # pyright: ignore[reportUnknownVariableType]
             try:
                 slot_index = int(t["index"]) # pyright: ignore[reportUnknownArgumentType]
@@ -780,7 +824,6 @@ class FilamentBackend:
                 self.set_reader_log_level()
         elif isinstance(msg, messages.SyncShelfTags):
             logger.info(f"Received sync shelf tags request")
-            # Respond first, querying the tag reader may take a while
             self.send_message(sock, messages.BackendResponse())
             self.sync_shelf_tags()
         elif isinstance(msg, messages.UnformattedTagFound):
@@ -813,7 +856,8 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfAddress):
             logger.info(f"Received get shelf address request")
-            self.send_message(sock, messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{get_my_ip()}:{cfg.rest_port}"))
+            my_ip: str|None = get_my_ip()
+            self.send_message(sock, messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{my_ip}:{cfg.rest_port}" if my_ip else None))
         elif isinstance(msg, messages.TestPush):
             if test_mode:
                 logger.info(f"Received Test push")
@@ -1042,6 +1086,8 @@ class FilamentBackend:
                         self.send_message(sock, messages.BackendResponse("Protocol error"))
 
             self.drop_dead_clients()
+            while not self.shelf_tag_lists.empty():
+                self.apply_shelf_tags(self.shelf_tag_lists.get())
             while not self.pending_sends.empty():
                 client_name, message = self.pending_sends.get()
                 self.send_to(client_name, message)

@@ -331,7 +331,7 @@ class GetShelfAddress(Message):
 
 class GetShelfAddressResponse(Message):
     """Message for responding to GetShelfAddress with the address of the shelf."""
-    def __init__(self, shelf_address: str|None, rest_api_address: str):
+    def __init__(self, shelf_address: str|None, rest_api_address: str|None):
         super().__init__()
         self._shelf_address = shelf_address
         self._rest_api_address = rest_api_address
@@ -341,7 +341,8 @@ class GetShelfAddressResponse(Message):
         return self._shelf_address
 
     @property
-    def rest_api_address(self) -> str:
+    def rest_api_address(self) -> str|None:
+        """The address and port the tag reader calls the backend REST API at, None if not known"""
         return self._rest_api_address
 
 class GetSetting(Message):
