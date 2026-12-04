@@ -9,7 +9,7 @@ from datatypes.shelf import FilamentShelf
 from settings import SettingType
 from bambooconfig import cfg
 import messages
-from webapp.common import cloud_state
+from webapp.common import cloud_state, get_shelf_info, newer_firmware
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +19,8 @@ RECONNECT_INTERVAL = 2.0
 CLOUD_CHECK_INTERVAL = 30.0
 # Seconds between asking while the backend has not settled the cloud state, eg. just started
 CLOUD_RECHECK_INTERVAL = 3.0
+# Seconds between asking the shelf for its firmware version and looking in the firmware directory
+FIRMWARE_CHECK_INTERVAL = 60.0
 
 
 class BackendLink:
@@ -42,8 +44,13 @@ class BackendLink:
         self.developer_mode: bool = False
         # The Bambu Cloud state of the backend, None if not known
         self.cloud_state: messages.BambuCloudState|None = None
+        # The firmware version the shelf runs, None until it has answered
+        self.shelf_firmware: str|None = None
+        # A newer firmware version in the firmware directory, None if there is none or it is not known
+        self.firmware_update: str|None = None
         self._thread: threading.Thread|None = None
         self._cloud_thread: threading.Thread|None = None
+        self._firmware_thread: threading.Thread|None = None
 
     def start(self):
         if self._thread is None:
@@ -51,6 +58,8 @@ class BackendLink:
             self._thread.start()
             self._cloud_thread = threading.Thread(target=self._cloud_run, name="backend-link-cloud", daemon=True)
             self._cloud_thread.start()
+            self._firmware_thread = threading.Thread(target=self._firmware_run, name="backend-link-firmware", daemon=True)
+            self._firmware_thread.start()
 
     def _set_connected(self, connected: bool):
         if connected != self.connected:
@@ -125,6 +134,39 @@ class BackendLink:
                 was_connected = True
                 last_check = time.time()
                 self.check_cloud()
+
+    def _firmware_run(self):
+        """Keeps firmware_update up to date: asks the shelf for its version and looks for newer
+        firmware in the firmware directory every FIRMWARE_CHECK_INTERVAL"""
+        while True:
+            if self.connected:
+                try:
+                    address = self.client.get_setting(SettingType.SHELF_ADDRESS)
+                    if address:
+                        version = get_shelf_info(address).get("version")
+                        # An offline shelf keeps its last known version
+                        if version is not None:
+                            self.shelf_firmware = version
+                    self.check_firmware()
+                except Exception as e:
+                    logger.error("Firmware check failed", exc_info=e)
+            time.sleep(FIRMWARE_CHECK_INTERVAL)
+
+    def check_firmware(self, shelf_firmware: str|None = None) -> str|None:
+        """Look for newer firmware than the shelf runs (blocking). shelf_firmware is a version just
+        read from the shelf, eg. by the Settings page. Returns the newer version, None if none."""
+        if shelf_firmware is not None:
+            self.shelf_firmware = shelf_firmware
+        update = newer_firmware(self.shelf_firmware)
+        if update != self.firmware_update:
+            logger.info(f"Newer shelf firmware: {update}" if update else "The shelf runs the newest firmware")
+            self.firmware_update = update
+        return update
+
+    @property
+    def needs_attention(self) -> bool:
+        """Something in the Settings page needs attention, shown as a red dot on the Settings button"""
+        return self.cloud_logged_out or self.firmware_update is not None
 
     def refresh(self):
         """Fetch the shelf state from the backend"""

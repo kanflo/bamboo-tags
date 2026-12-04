@@ -99,7 +99,8 @@ class MainPage:
         with header.right:
             header_button("Filaments", "inventory_2", lambda: ui.navigate.to("/filaments"))
             settings_button = header_button("Settings", "settings", lambda: ui.navigate.to("/settings"))
-            # Not logged in to Bambu Cloud, so print jobs are not subtracted from the weights
+            # Not logged in to Bambu Cloud, so print jobs are not subtracted from the weights,
+            # or newer shelf firmware is available
             self.settings_badge = attention_badge(settings_button)
 
         self.dialog_host = ui.element("div")
@@ -109,7 +110,7 @@ class MainPage:
         ui.timer(0.3, self.update)
 
     async def update(self):
-        self.settings_badge.visible = link.cloud_logged_out
+        self.settings_badge.visible = link.needs_attention
         await self.fetch_weights()
         if link.version == self.version and link.developer_mode == self.developer_mode and not self.weights_changed:
             return

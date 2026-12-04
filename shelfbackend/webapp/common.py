@@ -177,6 +177,10 @@ def get_shelf_info(address: str) -> dict[str, str|None]:
     return {"name": None, "version": None}
 
 
+# A firmware version is its UTC build time and git revision, eg. "20261201-142530-6dd71ff"
+FIRMWARE_VERSION_PATTERN = r"(\d{8}-\d{6})-[a-f0-9]{7}(?:-dirty)?"
+
+
 def list_firmware() -> tuple[list[str], str|None]:
     """The firmware files in cfg.firmware_dir, newest first, and an error message if there are none"""
     firmware_dir = os.path.abspath(cfg.firmware_dir)
@@ -184,12 +188,36 @@ def list_firmware() -> tuple[list[str], str|None]:
         return [], f"Firmware directory {firmware_dir} not found."
     try:
         files = [fw for fw in os.listdir(firmware_dir)
-                 if re.match(r"esp32-tags-\d{8}-\d{6}-[a-f0-9]{7}(?:-dirty)?\.bin$", fw)]
+                 if re.fullmatch(f"esp32-tags-{FIRMWARE_VERSION_PATTERN}\\.bin", fw)]
     except OSError as e:
         return [], f"Cannot read firmware directory {firmware_dir}: {e}"
     if len(files) == 0:
         return [], f"No firmware files (esp32-tags-*.bin) in {firmware_dir}."
     return sorted(files, reverse=True), None
+
+
+def firmware_version(file_name: str) -> str:
+    """The version of a firmware file, eg. "20261201-142530-6dd71ff" for esp32-tags-20261201-142530-6dd71ff.bin"""
+    return file_name.removeprefix("esp32-tags-").removesuffix(".bin")
+
+
+def newer_firmware(running_version: str|None) -> str|None:
+    """The version of the newest firmware in the firmware directory if it was built later than the
+    running one, else None. None also if the running version is not known or not in the usual form."""
+    if running_version is None:
+        return None
+    running = re.fullmatch(FIRMWARE_VERSION_PATTERN, running_version)
+    if running is None:
+        return None
+    files, _ = list_firmware()
+    if not files:
+        return None
+    newest = firmware_version(files[0])
+    newest_match = re.fullmatch(FIRMWARE_VERSION_PATTERN, newest)
+    # The build time sorts as text
+    if newest_match is not None and newest_match.group(1) > running.group(1):
+        return newest
+    return None
 
 
 def unit_name(service: str) -> str:

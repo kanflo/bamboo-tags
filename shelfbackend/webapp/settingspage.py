@@ -54,15 +54,14 @@ class SettingsPage:
                 self.identify_item, self.identify_label = setting_item("Identify", "Blink the shelf LEDs", self.identify)
                 _, self.last_seen_label = setting_item("Last seen", "...")
                 self.firmware_item, self.firmware_label = setting_item("Firmware version", "...", self.shelf_ota)
+                # A red dot before the version when there is newer firmware
+                self.firmware_dot = self.dot_before(self.firmware_label)
             with self.section("Printer", "print"):
                 _, self.printer_label = setting_item("Printer settings", "...", self.edit_printer_settings)
             with self.section("Bambu Cloud", "cloud"):
                 _, self.cloud_label = setting_item("Status", "...", self.cloud_login)
-                # A red dot before "Not logged in": in the section of the label, laid out as a row
-                section = self.cloud_label.parent_slot.parent # pyright: ignore[reportOptionalMemberAccess]
-                section.classes("flex-row items-center no-wrap gap-2")
-                self.cloud_dot = attention_dot()
-                self.cloud_dot.move(section, target_index=0)
+                # A red dot before "Not logged in"
+                self.cloud_dot = self.dot_before(self.cloud_label)
             if cfg.developer_mode:
                 with self.section("Developer", "code"):
                     _, self.developer_label = setting_item("Developer tools", self.developer_status(), self.developer_tools)
@@ -71,6 +70,15 @@ class SettingsPage:
         ui.timer(0.5, self.update)
         ui.timer(SHELF_POLL_INTERVAL, self.poll_shelf, immediate=True)
         ui.timer(1.0, self.update_last_seen)
+
+    @staticmethod
+    def dot_before(label: ui.label) -> ui.element:
+        """A red dot before the value of a setting item: in the section of the label, laid out as a row"""
+        section = label.parent_slot.parent # pyright: ignore[reportOptionalMemberAccess]
+        section.classes("flex-row items-center no-wrap gap-2")
+        dot = attention_dot()
+        dot.move(section, target_index=0)
+        return dot
 
     @staticmethod
     def section(title: str, icon: str) -> ui.card:
@@ -84,6 +92,7 @@ class SettingsPage:
     def update(self):
         self.cloud_label.text = cloud_status_text(link.cloud_state)
         self.cloud_dot.visible = link.cloud_logged_out
+        self.firmware_dot.visible = link.firmware_update is not None
         if link.version == self.version:
             return
         self.version = link.version
@@ -118,6 +127,8 @@ class SettingsPage:
                 self.last_seen = time.time()
             self.name_label.text = self.shelf_name or "..."
             self.firmware_label.text = self.firmware_version or "..."
+            if self.firmware_version is not None:
+                await run.io_bound(link.check_firmware, self.firmware_version)
             self.set_shelf_items_enabled(self.shelf_name is not None)
             self.update_last_seen()
         finally:
