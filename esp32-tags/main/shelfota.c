@@ -11,6 +11,7 @@
 #include "esp_ota_ops.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
+#include "esp_timer.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "mqtt_client.h"
@@ -22,6 +23,9 @@
 #include "backend.h"
 #include "delay.h"
 #include "leds.h"
+
+// Give up an upgrade when no firmware data has arrived for this long, in seconds
+#define OTA_STALL_TIMEOUT_S  (30)
 
 
 #define OTA_IS_A_TASK
@@ -150,6 +154,10 @@ static void shelfota_task(void *args)
     uint32_t chunk_report_size = 32 * 1024;
     uint32_t last_reported_size = 0;
     uint32_t image_size = esp_https_ota_get_image_size(https_ota_handle);
+    // A read that times out also returns ESP_ERR_HTTPS_OTA_IN_PROGRESS, so a stalled download would
+    // keep the shelf in this loop for ever, with its REST API stopped. Give up when no data arrives.
+    uint32_t last_len_read = 0;
+    int64_t last_data_us = esp_timer_get_time();
     while (1) {
         err = esp_https_ota_perform(https_ota_handle);
         if (err != ESP_ERR_HTTPS_OTA_IN_PROGRESS) {
@@ -159,6 +167,14 @@ static void shelfota_task(void *args)
         // monitor the status of OTA upgrade by calling esp_https_ota_get_image_len_read, which gives length of image
         // data read so far.
         uint32_t image_len_read = esp_https_ota_get_image_len_read(https_ota_handle);
+        if (image_len_read != last_len_read) {
+            last_len_read = image_len_read;
+            last_data_us = esp_timer_get_time();
+        } else if (esp_timer_get_time() - last_data_us > (int64_t) OTA_STALL_TIMEOUT_S * 1000000) {
+            ESP_LOGE(TAG, "No firmware data for %d s after %" PRIu32 " of %" PRIu32 " bytes, giving up",
+                     OTA_STALL_TIMEOUT_S, image_len_read, image_size);
+            goto ota_end;
+        }
         if (image_len_read - last_reported_size >= chunk_report_size) {
             last_reported_size = image_len_read;
             uint32_t ota_progress = (image_size > 0) ? ((image_len_read * 100) / image_size) : 0;
