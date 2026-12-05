@@ -184,6 +184,9 @@ void restapi_init(char *backend_address, uint32_t backend_port)
     config.max_uri_handlers = MAX_URI_HANDLERS;
     config.lru_purge_enable = true;
     config.server_port = REST_API_PORT;
+    // The web server of WiFi provisioning uses the default control port, and is still running for
+    // a few seconds after the shelf has joined the network and this server is started
+    config.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
 
     memset(g_backend_address, 0, sizeof(g_backend_address));
     strncpy(g_backend_address, backend_address, MAX_BACKEND_ADDRESS-1);

@@ -148,6 +148,12 @@ The LEDs show what the shelf is doing:
 - **Connecting to your WiFi:** the green and red LEDs light up together, one
   slot after the other.
 
+**The app says it failed to confirm the WiFi connection.** Look at the shelf
+first, the setup may well have worked. When the shelf joins your WiFi, its
+setup hotspot moves to the channel of your network, and the phone may lose
+the hotspot before the app gets the final answer. If the LEDs have stopped the
+setup pattern, the shelf is on your network.
+
 **Try again.** A failed attempt, for example a connection error in the app,
 often works the second time. After a failure the shelf stays in setup mode,
 so you can simply start over in the app. This also goes for a mistyped WiFi
