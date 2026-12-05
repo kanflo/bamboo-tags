@@ -320,10 +320,12 @@ class FilamentBackend:
         self.shelf_sync_lock = threading.Lock()
         self.shelf_sync_running = False
         self.shelf_sync_again = False
-        # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level
+        # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level.
+        # Kept in the settings while on.
         self.debug_mode: bool|None = None
-        # Set with SetShelfDebugMode, the shelf sends its debug log lines
+        # Set with SetShelfDebugMode, the shelf sends its debug log lines. Kept in the settings.
         self.shelf_debug_mode: bool = False
+        self.load_debug_modes()
 
         # Sends the tags to the printer until the AMS slots match, see sync_printer()
         self.printer_sync = PrinterSync(SHELF_SLOT_COUNT)
@@ -759,6 +761,24 @@ class FilamentBackend:
                 logger.info(f"🟢 The shelf {address} is connected")
         threading.Thread(target=log_version, name="shelf-version", daemon=True).start()
 
+    def load_debug_modes(self):
+        """Turn on the verbose logging that was on when the backend stopped"""
+        if self.settings.get(SettingType.DEBUG_MODE) == "True":
+            logger.info("Verbose logging of the backend is on, set in the web app")
+            self.debug_mode = True
+            set_debug_mode(True)
+        self.shelf_debug_mode = self.settings.get(SettingType.SHELF_DEBUG_MODE) == "True"
+        if self.shelf_debug_mode:
+            logger.info("Verbose logging of the shelf is on, set in the web app")
+
+    def save_flag(self, key: SettingType, enabled: bool):
+        """Save an on/off setting, "True" when on, removed when off"""
+        if enabled:
+            self.settings.set(key, "True")
+        else:
+            self.settings.remove(key)
+        self.settings.save()
+
     def set_reader_log_level(self):
         """Make the tag reader send debug log lines in shelf debug mode, otherwise info lines and more
         severe. Done in a thread to not hold up the main loop if the tag reader is slow."""
@@ -955,6 +975,7 @@ class FilamentBackend:
             logger.info(f"Received set debug mode: {msg.enabled}")
             self.debug_mode = msg.enabled
             set_debug_mode(msg.enabled)
+            self.save_flag(SettingType.DEBUG_MODE, msg.enabled)
             self.send_message(sock, messages.BackendResponse())
             # Clients connecting later get the debug mode in HelloResponse
             for s in self.clients:
@@ -963,6 +984,7 @@ class FilamentBackend:
         elif isinstance(msg, messages.SetShelfDebugMode):
             logger.info(f"Received set shelf debug mode: {msg.enabled}")
             self.shelf_debug_mode = msg.enabled
+            self.save_flag(SettingType.SHELF_DEBUG_MODE, msg.enabled)
             self.send_message(sock, messages.BackendResponse())
             self.set_reader_log_level()
         elif isinstance(msg, messages.GetShelfDebugMode):
@@ -1031,6 +1053,9 @@ class FilamentBackend:
             logger.debug(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
             if msg.is_beating != self.shelf.esp32_is_connected:
                 self.log_shelf_connection(msg.is_beating)
+                if msg.is_beating and self.shelf_debug_mode:
+                    # Also after a backend restart, a shelf starts with sending info lines and more severe
+                    self.set_reader_log_level()
             self.shelf.esp32_is_connected = msg.is_beating
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ListClients):

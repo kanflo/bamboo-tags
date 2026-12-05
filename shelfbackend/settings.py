@@ -35,6 +35,10 @@ class SettingType(Enum):
     # "True" to show the developer tools, only used with developer_mode in the [web] section
     # of the config file
     DEVELOPER_MODE = "developer_mode"
+    # "True" for verbose logging in all services, removed when turned off so that -v still works
+    DEBUG_MODE = "debug_mode"
+    # "True" for debug log lines from the shelf
+    SHELF_DEBUG_MODE = "shelf_debug_mode"
 
 
 
