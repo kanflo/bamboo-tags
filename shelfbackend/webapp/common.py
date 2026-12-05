@@ -4,6 +4,7 @@ from the UI."""
 import logging
 import os
 import re
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -246,7 +247,7 @@ def systemctl(verb: str, unit: str, no_block: bool = False) -> str|None:
     """Run systemctl verb unit, returns None on success or an error message. The services are
     system units, the polkit rule installed by 'make install' allows the service user to do this.
     no_block only queues the job: needed when it stops the web app, as systemctl runs in its
-    service and would be killed before it returns."""
+    service. It may still be stopped with the web app before it returns, which is a success."""
     command = ["systemctl", "--no-ask-password", verb, unit]
     if no_block:
         command.insert(1, "--no-block")
@@ -256,6 +257,9 @@ def systemctl(verb: str, unit: str, no_block: bool = False) -> str|None:
     except (OSError, subprocess.SubprocessError) as e:
         return str(e)
     if result.returncode == 0:
+        return None
+    if no_block and result.returncode == -signal.SIGTERM:
+        # The job was queued and systemd is stopping the web app, systemctl along with it
         return None
     error = result.stderr.strip() or f"exit code {result.returncode}"
     if "authentication" in error.lower() or "access denied" in error.lower():
