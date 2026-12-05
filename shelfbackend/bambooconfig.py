@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 SETTINGS_FILE = "settings.json"
 DATABASE_FILE = "filaments.sql"
 LAST_TAG_FILE = "last_tag.yaml"
+SHELF_CRASH_FILE = "shelf_crash.json"
 FIRMWARE_DIR = "firmware"
 
 
@@ -71,6 +72,11 @@ class BambooConfig:
     def last_tag_file(self) -> str:
         """The last written tag, offered when writing the next one"""
         return os.path.join(self.data_dir, LAST_TAG_FILE)
+
+    @property
+    def shelf_crash_file(self) -> str:
+        """The last crash of the shelf, from the core dump in its health report"""
+        return os.path.join(self.data_dir, SHELF_CRASH_FILE)
 
     @property
     def firmware_dir(self) -> str:

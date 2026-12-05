@@ -321,11 +321,18 @@ class GetShelfHealth(Message):
 
 class ShelfHealthResponse(Message):
     """Response to GetShelfHealth: the latest report and when it arrived (time.time()), both None
-    if no report has arrived since the backend started"""
-    def __init__(self, report: dict[str, Any]|None, received_at: float|None):
+    if no report has arrived since the backend started. last_crash is the last crash reported, kept
+    over restarts of the backend: {"crash": the report's "crash", "received_at": time.time(),
+    "version": the firmware that crashed}, None if none."""
+    def __init__(self, report: dict[str, Any]|None, received_at: float|None, last_crash: dict[str, Any]|None = None):
         super().__init__()
         self._report = report
         self._received_at = received_at
+        self._last_crash = last_crash
+
+    @property
+    def last_crash(self) -> dict[str, Any]|None:
+        return self._last_crash
 
     @property
     def report(self) -> dict[str, Any]|None:

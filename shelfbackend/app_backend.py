@@ -3,6 +3,7 @@ The backend application for the filament self.
 """
 
 import argparse
+import json
 from typing import Any
 import sys
 import socket
@@ -26,6 +27,7 @@ from datatypes.client import Client
 import bambooconfig
 import journallog
 from bambooconfig import cfg
+from safefile import write_atomically
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI, DEFAULT_PORT as SHELF_DEFAULT_PORT
 import shelfdiscovery
@@ -329,6 +331,8 @@ class FilamentBackend:
         # The latest health report of the shelf and when it arrived, see ShelfHealth
         self.shelf_health: dict[str, Any]|None = None
         self.shelf_health_at: float|None = None
+        # The last crash the shelf reported, see ShelfHealthResponse. Kept in a file.
+        self.shelf_crash: dict[str, Any]|None = self.load_shelf_crash()
 
         # Sends the tags to the printer until the AMS slots match, see sync_printer()
         self.printer_sync = PrinterSync(SHELF_SLOT_COUNT)
@@ -765,6 +769,9 @@ class FilamentBackend:
         # A new start: the first report since the backend started, or a lower uptime
         new_start: bool = previous is None or count(report, "uptime_s") < count(previous, "uptime_s")
         reason = report.get("reset_reason")
+        crash = report.get("crash")
+        if isinstance(crash, dict):
+            self.shelf_crash_received(crash, report.get("version"))
         if new_start and reason in messages.SHELF_CRASH_REASONS:
             logger.warning(f"🔴 The shelf {self.shelf_name()} started after a {reason}. Since power on: "
                            f"{count(report, 'panics')} panics, {count(report, 'watchdogs')} watchdog resets, "
@@ -787,6 +794,32 @@ class FilamentBackend:
                         problems.append(f"{more} read errors in slot {index}")
         if problems:
             logger.warning(f"The shelf {self.shelf_name()} reports since its previous health report: {', '.join(problems)}")
+
+    def shelf_crash_received(self, crash: dict[str, Any], version: Any):
+        """Log and keep the crash summary of the shelf's core dump. The shelf sends it in one health
+        report and then erases its core dump."""
+        backtrace = crash.get("backtrace")
+        addresses = " ".join(a for a in backtrace if isinstance(a, str)) if isinstance(backtrace, list) else ""
+        logger.warning(f"🔴 The shelf {self.shelf_name()} crashed in task {crash.get('task')} at {crash.get('pc')}, "
+                       f"firmware {version} (ELF SHA256 {crash.get('elf_sha256')}...), backtrace: {addresses}. "
+                       f"Decode it in esp32-tags/ with xtensa-esp32s3-elf-addr2line -pfiaC -e release/bambootags-{version}.elf {addresses}")
+        self.shelf_crash = {"crash": crash, "received_at": time.time(), "version": version}
+        try:
+            write_atomically(cfg.shelf_crash_file, json.dumps(self.shelf_crash, indent=4))
+        except OSError as e:
+            logger.error(f"Failed to save the shelf's crash to {cfg.shelf_crash_file}: {e}")
+
+    def load_shelf_crash(self) -> dict[str, Any]|None:
+        """The last crash of the shelf saved by shelf_crash_received, None if none or unreadable"""
+        try:
+            with open(cfg.shelf_crash_file, "r") as f:
+                crash = json.load(f)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            logger.error(f"Cannot read the shelf's last crash from {cfg.shelf_crash_file}: {e}")
+            return None
+        return crash if isinstance(crash, dict) and isinstance(crash.get("crash"), dict) else None
 
     def log_shelf_connection(self, connected: bool):
         """Log that the shelf has started or stopped sending heartbeats, with its name and firmware
@@ -1109,7 +1142,7 @@ class FilamentBackend:
             self.shelf_health_received(msg.report)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfHealth):
-            self.send_message(sock, messages.ShelfHealthResponse(self.shelf_health, self.shelf_health_at))
+            self.send_message(sock, messages.ShelfHealthResponse(self.shelf_health, self.shelf_health_at, self.shelf_crash))
         elif isinstance(msg, messages.ListClients):
             logger.info(f"Received client list request")
             client_list: list[Client] = []

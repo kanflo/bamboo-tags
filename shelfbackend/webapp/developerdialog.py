@@ -103,6 +103,25 @@ def health_lines(report: dict[str, Any], received_at: float, now: float) -> list
     return rows
 
 
+def crash_lines(last_crash: dict[str, Any]|None, now: float) -> list[tuple[str, str, bool]]:
+    """The last crash of the shelf as (label, value, warning) rows, a warning within a day"""
+    if not isinstance(last_crash, dict) or not isinstance(last_crash.get("crash"), dict):
+        return [("Last crash", "none reported", False)]
+    crash: dict[str, Any] = last_crash["crash"]
+    received_at = last_crash.get("received_at")
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(received_at)) if isinstance(received_at, (int, float)) else "?"
+    recent = isinstance(received_at, (int, float)) and now - received_at < 24 * 3600
+    rows = [("Last crash", f"{when}, task {crash.get('task', '?')} at {crash.get('pc', '?')}", recent)]
+    backtrace = crash.get("backtrace")
+    if isinstance(backtrace, list) and backtrace:
+        text = " ".join(a for a in backtrace if isinstance(a, str))
+        if crash.get("backtrace_corrupted"):
+            text += " (corrupted)"
+        rows.append(("Backtrace", text, False))
+    rows.append(("Crashed firmware", f"{last_crash.get('version', '?')}, ELF SHA256 {crash.get('elf_sha256', '?')}...", False))
+    return rows
+
+
 STATUS_COLORS: dict[str, str] = {"active": "positive", "failed": "negative", "activating": "warning", "deactivating": "warning"}
 
 
@@ -192,14 +211,21 @@ class DeveloperDialog:
     async def update_health(self):
         """Show the shelf's latest health report, the shelf sends one every 5 minutes"""
         response = await run.io_bound(link.client.exchange_message, messages.GetShelfHealth())
-        if not isinstance(response, messages.ShelfHealthResponse) or response.report is None \
-                or response.received_at is None:
+        if not isinstance(response, messages.ShelfHealthResponse):
+            return
+        rows: list[tuple[str, str, bool]] = []
+        if response.report is not None and response.received_at is not None:
+            rows += health_lines(response.report, response.received_at, time.time())
+        if rows or response.last_crash is not None:
+            # The last crash is kept by the backend, also before the first report since its start
+            rows += crash_lines(response.last_crash, time.time())
+        if not rows:
             return
         self.health_grid.clear()
         with self.health_grid:
-            for label, value, warning in health_lines(response.report, response.received_at, time.time()):
+            for label, value, warning in rows:
                 ui.label(label).classes("opacity-70")
-                ui.label(value).classes("text-negative" if warning else "")
+                ui.label(value).classes(("text-negative " if warning else "") + ("font-mono text-xs" if label == "Backtrace" else ""))
 
     def _update_buttons(self):
         """Enable the buttons that make sense for the state of each service: no Start when it is

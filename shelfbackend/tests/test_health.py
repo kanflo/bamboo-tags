@@ -1,12 +1,20 @@
 """The shelf's health report: the REST API passes it on, the backend keeps it and logs crashes and
 errors, the web app shows it"""
+import json
 import logging
+import os
+import tempfile
+import time
 import unittest
 
 import app_rest
 import messages
+from bambooconfig import cfg
 from tests.helpers import make_backend
-from webapp.developerdialog import format_duration, health_lines
+from webapp.developerdialog import crash_lines, format_duration, health_lines
+
+CRASH = {"task": "led_task", "pc": "0x42001234", "backtrace": ["0x42001234", "0x42005678"],
+         "backtrace_corrupted": False, "exc_cause": 29, "exc_vaddr": "0x00000010", "elf_sha256": "0123456789"}
 
 
 def report(**fields) -> dict:
@@ -17,7 +25,7 @@ def report(**fields) -> dict:
         "heap_free": 150000, "heap_min_free": 120000, "heap_largest_block": 100000,
         "stack_free_min": {"heartbeat": 5000, "led_task": 900, "rc522": 1200},
         "wifi_rssi": -60, "wifi_disconnects": 0, "wifi_last_disconnect_reason": 0, "mutex_timeouts": 0,
-        "slots": [{"tags_read": 1, "read_errors": 0} for _ in range(4)],
+        "crash": None, "slots": [{"tags_read": 1, "read_errors": 0} for _ in range(4)],
     }
     r.update(fields)
     return r
@@ -25,7 +33,14 @@ def report(**fields) -> dict:
 
 class TestBackendHealth(unittest.TestCase):
     def setUp(self):
+        self.data_dir = tempfile.TemporaryDirectory()
+        self.saved_data_dir = cfg.data_dir
+        cfg.data_dir = self.data_dir.name
         self.backend = make_backend()
+
+    def tearDown(self):
+        cfg.data_dir = self.saved_data_dir
+        self.data_dir.cleanup()
 
     def send(self, r: dict) -> list[str]:
         """Handle a report, return the warnings logged"""
@@ -69,9 +84,36 @@ class TestBackendHealth(unittest.TestCase):
         # Fewer disconnects after a restart are not new ones, and a lower uptime is a new start
         self.assertEqual(self.send(report(uptime_s=60, wifi_disconnects=1, reset_reason="restart")), [])
 
+    def test_crash_logged_and_kept(self):
+        warnings = self.send(report(reset_reason="panic", panics=1, crash=CRASH))
+        self.assertTrue(any("led_task" in w and "0x42001234 0x42005678" in w for w in warnings))
+        # The shelf erases its core dump after this report, the backend keeps the crash
+        self.send(report(uptime_s=900))
+        self.backend.handle_message(None, messages.GetShelfHealth(), False)
+        last_crash = self.backend.sent[-1].last_crash
+        self.assertEqual(last_crash["crash"]["task"], "led_task")
+        self.assertEqual(last_crash["version"], "20261205-abc123")
+
+    def test_crash_kept_over_restarts(self):
+        self.send(report(reset_reason="panic", panics=1, crash=CRASH))
+        self.assertEqual(self.backend.load_shelf_crash()["crash"], CRASH)
+
+    def test_no_crash_file(self):
+        self.assertIsNone(self.backend.load_shelf_crash())
+
+    def test_corrupt_crash_file(self):
+        with open(cfg.shelf_crash_file, "w") as f:
+            f.write("{not json")
+        with self.assertLogs("app_backend", level=logging.ERROR):
+            self.assertIsNone(self.backend.load_shelf_crash())
+        with open(cfg.shelf_crash_file, "w") as f:
+            json.dump([1, 2], f)
+        self.assertIsNone(self.backend.load_shelf_crash())
+
     def test_odd_report_does_not_break(self):
         self.send({"slots": "x", "uptime_s": "y"})
         self.send({"slots": [None, 1], "stack_free_min": []})
+        self.send({"crash": {"backtrace": "x"}})
 
 
 class FakeClient:
@@ -136,6 +178,17 @@ class TestHealthLines(unittest.TestCase):
         for label in ("Started by", "Since power on", "WiFi", "Stack headroom", "Tags read"):
             self.assertTrue(rows[label][1], label)
         self.assertIn("1: 1 (2 failed)", rows["Tags read"][0])
+
+    def test_crash_rows(self):
+        now = time.time()
+        rows = crash_lines({"crash": CRASH, "received_at": now - 3600, "version": "v1"}, now)
+        self.assertEqual(rows[0][0], "Last crash")
+        self.assertIn("task led_task at 0x42001234", rows[0][1])
+        self.assertTrue(rows[0][2])
+        self.assertEqual(rows[1], ("Backtrace", "0x42001234 0x42005678", False))
+        # Older than a day is not a warning
+        self.assertFalse(crash_lines({"crash": CRASH, "received_at": now - 2 * 86400}, now)[0][2])
+        self.assertEqual(crash_lines(None, now), [("Last crash", "none reported", False)])
 
     def test_durations(self):
         self.assertEqual(format_duration(42), "42 s")
