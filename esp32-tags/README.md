@@ -307,8 +307,8 @@ esptool.py -p <serial port> write_flash 0x110000 bambootags-<version>.bin
 
 `release.sh` checks that `build/bambootags.bin` is signed with your key and
 names it after the firmware version. It copies it to `shelfbackend/data/firmware/`
-(the backend's data folder in the default config) and, with the USB image, to
-`release/`.
+(the backend's data folder in the default config) and, with the USB image and
+the firmware's ELF file for decoding crashes, to `release/`.
 
 ### Signing a build by hand
 
@@ -351,8 +351,34 @@ reports new tag read errors, mutex timeouts or WiFi disconnects.
 | `wifi_rssi`, `wifi_disconnects`, `wifi_last_disconnect_reason` | Signal strength in dBm, disconnects since the start and the last one's `wifi_err_reason_t` |
 | `mutex_timeouts` | Times the RC522 mutex could not be taken in time for a tag read, write or erase |
 | `slots` | Per slot: `tags_read` and `read_errors`, tags that could not be read after all attempts |
+| `crash` | The last crash from the core dump, `null` if none: `task`, `pc`, `backtrace`, `backtrace_corrupted`, `exc_cause`, `exc_vaddr` and the first characters of the crashed firmware's `elf_sha256` |
 
 Other than `starts` and the crash counters, the counts start from 0 at each start.
+
+#### Core dumps
+
+When the shelf crashes, it writes a core dump to its `coredump` partition. At
+the next start it puts a summary of the crash in its health report, and erases
+the core dump once the backend has accepted the report, so each crash is
+reported once. The backend logs the crash with an `addr2line` command line,
+keeps the last one in `shelf_crash.json` in its data folder, and Developer
+tools show it under "Last crash".
+
+To decode the backtrace, you need the ELF file of the firmware that crashed.
+`release.sh` keeps it as `release/bambootags-<version>.elf`, where the version
+is the one in the backend's log line and in Developer tools. For a build that
+was not released, it is `build/bambootags.elf` of that build: `elf_sha256` tells
+which build it was, compare it with the start of `sha256sum build/bambootags.elf`.
+From `esp32-tags/`, in an ESP-IDF shell:
+
+```bash
+xtensa-esp32s3-elf-addr2line -pfiaC -e release/bambootags-<version>.elf <backtrace addresses>
+```
+
+The `coredump` partition came with the health report. A shelf updated over
+the air keeps its old partition table and has no core dumps, it needs to be
+flashed over USB once, see [Flashing your own build over
+USB](#flashing-your-own-build-over-usb). It keeps its settings.
 
 `/forgetbackend` makes the shelf forget its backend and restart, keeping its
 WiFi details and name, as if it had just been set up. "Reset shelf setup" in

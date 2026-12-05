@@ -27,6 +27,11 @@ void health_count_wifi_disconnect(uint8_t reason);
 void health_note_stack(const char *name);
 
 /**
+ * @brief The backend has accepted a health report with the crash in it, erase the core dump
+ */
+void health_crash_reported(void);
+
+/**
  * @brief Write the health report as JSON
  *
  * @return The length written, or -1 if the buffer is too small
@@ -34,6 +39,6 @@ void health_note_stack(const char *name);
 int health_to_json(char *buffer, size_t size);
 
 // Large enough for health_to_json
-#define HEALTH_JSON_MAX_LENGTH  (1536)
+#define HEALTH_JSON_MAX_LENGTH  (2048)
 
 #endif // __HEALTH_H_

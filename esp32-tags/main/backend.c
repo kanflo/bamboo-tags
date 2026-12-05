@@ -541,6 +541,9 @@ static bool send_health(void)
         ESP_LOGD(TAG, "Health: %s", json);
         // Not shown on the LEDs, the heartbeat shows whether the backend is reached
         success = backend_request_status("/health", "", json, "Health", NULL);
+        if (success) {
+            health_crash_reported();
+        }
     }
     free(json);
     return success;

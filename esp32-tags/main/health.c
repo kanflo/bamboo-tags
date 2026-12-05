@@ -7,6 +7,8 @@
 #include <string.h>
 #include <stdarg.h>
 #include <inttypes.h>
+#include <stdlib.h>
+#include <ctype.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -18,6 +20,7 @@
 #include "esp_heap_caps.h"
 #include "esp_idf_version.h"
 #include "esp_wifi.h"
+#include "esp_core_dump.h"
 
 #include "health.h"
 #include "config.h"
@@ -55,6 +58,23 @@ static uint32_t wifi_disconnects;
 static uint8_t wifi_last_disconnect_reason;
 static noted_stack_t noted_stacks[NOTED_STACKS_MAX];
 
+// The crash in the core dump partition, read at start. The dump is kept over restarts and power
+// cycles until the backend has had a health report with it, see health_crash_reported().
+#define CRASH_BACKTRACE_MAX  (16)
+typedef struct {
+    bool present;
+    char task[16];
+    uint32_t pc;
+    uint32_t backtrace[CRASH_BACKTRACE_MAX];
+    uint32_t depth;
+    bool corrupted;
+    uint32_t exc_cause;
+    uint32_t exc_vaddr;
+    // The first characters of the crashed firmware's ELF SHA256, to find its ELF file
+    char elf_sha256[16];
+} crash_t;
+static crash_t crash;
+
 // Tasks whose stack headroom is reported if they run, besides those noted with health_note_stack
 static const char *const TASK_NAMES[] = {
     "main", "heartbeat", "backend_events", "led_task", "httpd", "wifi_clear", "shelfota_task",
@@ -76,6 +96,69 @@ static const char *reset_reason_name(esp_reset_reason_t reason)
         case ESP_RST_USB:       return "usb";
         case ESP_RST_JTAG:      return "jtag";
         default:                return "unknown";
+    }
+}
+
+/**
+ * @brief Read the crash summary of the core dump in flash, if there is one
+ */
+static void read_crash(void)
+{
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH && CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF
+    if (esp_core_dump_image_check() != ESP_OK) {
+        // No dump, or no core dump partition: a shelf updated over the air keeps its old
+        // partition table until it is flashed over USB
+        return;
+    }
+    esp_core_dump_summary_t *summary = malloc(sizeof(esp_core_dump_summary_t));
+    if (summary == NULL) {
+        ESP_LOGE(TAG, "Failed to allocate memory for the core dump summary");
+        return;
+    }
+    esp_err_t err = esp_core_dump_get_summary(summary);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to read the core dump summary: %s", esp_err_to_name(err));
+        // Unreadable, it would be read and fail again at every start
+        (void) esp_core_dump_image_erase();
+    } else {
+        crash.present = true;
+        strlcpy(crash.task, summary->exc_task, sizeof(crash.task));
+        crash.pc = summary->exc_pc;
+        crash.depth = summary->exc_bt_info.depth;
+        if (crash.depth > CRASH_BACKTRACE_MAX) {
+            crash.depth = CRASH_BACKTRACE_MAX;
+        }
+        memcpy(crash.backtrace, summary->exc_bt_info.bt, crash.depth * sizeof(uint32_t));
+        crash.corrupted = summary->exc_bt_info.corrupted;
+#if CONFIG_IDF_TARGET_ARCH_XTENSA
+        crash.exc_cause = summary->ex_info.exc_cause;
+        crash.exc_vaddr = summary->ex_info.exc_vaddr;
+#endif
+        // A string, but memcpy'd by ESP-IDF into a buffer that may lack its terminating NUL.
+        // Keep the hex digits only, it goes into JSON.
+        size_t i = 0;
+        while (i < sizeof(summary->app_elf_sha256) && i < sizeof(crash.elf_sha256) - 1 &&
+               isxdigit((unsigned char) summary->app_elf_sha256[i])) {
+            crash.elf_sha256[i] = (char) summary->app_elf_sha256[i];
+            i++;
+        }
+        crash.elf_sha256[i] = 0;
+        ESP_LOGE(TAG, "Core dump of a crash in task %s at PC 0x%08" PRIx32 ", firmware ELF SHA256 %s...",
+                 crash.task, crash.pc, crash.elf_sha256);
+    }
+    free(summary);
+#endif
+}
+
+void health_crash_reported(void)
+{
+    if (crash.present) {
+        ESP_LOGI(TAG, "The backend has the crash, erasing the core dump");
+        esp_err_t err = esp_core_dump_image_erase();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to erase the core dump: %s", esp_err_to_name(err));
+        }
+        crash.present = false;
     }
 }
 
@@ -104,6 +187,7 @@ void health_init(void)
     }
     ESP_LOGI(TAG, "Start %" PRIu32 " since power on: %" PRIu32 " panics, %" PRIu32 " watchdog resets, %" PRIu32 " brownouts",
              restarts.starts, restarts.panics, restarts.watchdogs, restarts.brownouts);
+    read_crash();
 }
 
 void health_count_tag_read(uint32_t slot_index)
@@ -241,6 +325,17 @@ int health_to_json(char *buffer, size_t size)
     put(&w, "\"wifi_disconnects\":%" PRIu32 ",", disconnects);
     put(&w, "\"wifi_last_disconnect_reason\":%u,", last_reason);
     put(&w, "\"mutex_timeouts\":%" PRIu32 ",", mutex_timeouts_copy);
+
+    if (crash.present) {
+        put(&w, "\"crash\":{\"task\":\"%s\",\"pc\":\"0x%08" PRIx32 "\",\"backtrace\":[", crash.task, crash.pc);
+        for (uint32_t i = 0; i < crash.depth; i++) {
+            put(&w, "%s\"0x%08" PRIx32 "\"", i == 0 ? "" : ",", crash.backtrace[i]);
+        }
+        put(&w, "],\"backtrace_corrupted\":%s,\"exc_cause\":%" PRIu32 ",\"exc_vaddr\":\"0x%08" PRIx32 "\",\"elf_sha256\":\"%s\"},",
+            crash.corrupted ? "true" : "false", crash.exc_cause, crash.exc_vaddr, crash.elf_sha256);
+    } else {
+        put(&w, "\"crash\":null,");
+    }
 
     put(&w, "\"slots\":[");
     for (int i = 0; i < CONFIG_READER_COUNT; i++) {

@@ -42,3 +42,9 @@ usb_image="$release_dir/bambootags-${version}-usb.bin"
 (cd build && esptool.py --chip esp32s3 merge_bin -o "../$usb_image" @flash_args)
 cp "$dest" "$release_dir/"
 echo "Made $usb_image"
+
+# The ELF file decodes the backtrace of a crash of this firmware, which the shelf reports from its
+# core dump, see "Core dumps" in README.md
+elf="$release_dir/bambootags-${version}.elf"
+cp build/bambootags.elf "$elf"
+echo "Kept $elf"

@@ -6,3 +6,4 @@ phy_init, data, phy,     0x10000,  0x1000,
 ota_0,    app,  ota_0,   0x110000, 3M,
 ota_1,    app,  ota_1,   0x410000, 3M,
 emul_efuse, data, 5, , 0x2000
+coredump, data, coredump, ,    128K,
