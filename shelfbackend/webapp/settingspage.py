@@ -12,6 +12,7 @@ from settings import BackendSettings, SettingType
 from bambooconfig import cfg
 import messages
 import readerapi
+import shelfdiscovery
 from webapp.backendlink import link
 from webapp.common import cloud_status_text, firmware_file, firmware_version, get_shelf_info, list_firmware, update_setting
 from webapp.clouddialog import CloudLoginDialog
@@ -150,24 +151,36 @@ class SettingsPage:
 
     # Shelf address
 
-    def edit_shelf_address(self):
+    async def edit_shelf_address(self):
+        """Pick one of the shelves found on the network, or enter an address by hand"""
+        OTHER = "_other"
         d = FormDialog(self.dialog_host, "Change shelf address")
         with d.body:
+            select = ui.select({OTHER: "Enter an address..."}, value=OTHER, label="Shelf").classes("w-full")
             address = ui.input("Shelf address", value=self.shelf_address or "",
                                placeholder="eg. bambootags-a1b2c3.local or 192.168.1.10").classes("w-full")
+            select.on_value_change(lambda e: address.set_visibility(e.value == OTHER))
+
+        # True while OK checks and saves an address, the search then leaves the selection and the
+        # status alone
+        saving = False
 
         async def ok():
-            value = str(address.value or "").strip()
+            nonlocal saving
+            value = str(address.value if select.value == OTHER else select.value or "").strip()
             if not value:
                 d.done("The shelf address cannot be empty.")
                 return
+            saving = True
             d.set_buttons_enabled(False)
             d.busy("Looking for the shelf.")
             if not await run.io_bound(readerapi.ReaderAPI(value).ping):
+                saving = False
                 d.done("No shelf found at that address.")
                 d.set_buttons_enabled(True)
                 return
             if not await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, value):
+                saving = False
                 d.done("Failed to update the shelf address in the backend.")
                 d.set_buttons_enabled(True)
                 return
@@ -179,6 +192,30 @@ class SettingsPage:
         d.add_close_button()
         d.add_button("OK", ok, primary=True)
         d.open()
+
+        # Look for shelves, the user can type an address meanwhile
+        d.busy("Looking for shelves on the network.")
+        shelves = await run.io_bound(shelfdiscovery.find_shelves, 3.0)
+        options: dict[str, str] = {shelf: shelf for shelf in shelves or []}
+        if self.shelf_address and self.shelf_address not in options:
+            options[self.shelf_address] = f"{self.shelf_address} (current, not found on the network)"
+        options[OTHER] = "Enter an address..."
+        select.set_options(options, value=select.value)
+        if saving:
+            return
+        if str(address.value or "") == (self.shelf_address or ""):
+            # Nothing typed yet: select the current shelf, or the first one found
+            if self.shelf_address in options:
+                select.value = self.shelf_address
+            elif shelves:
+                select.value = shelves[0]
+        address.set_visibility(select.value == OTHER)
+        if shelves is None:
+            d.done("Cannot look for shelves, enter the address of yours.")
+        elif not shelves:
+            d.done("No shelves found on the network, enter the address of yours.")
+        else:
+            d.done(f"Found {len(shelves)} shelf." if len(shelves) == 1 else f"Found {len(shelves)} shelves.")
 
     # Shelf name
 
