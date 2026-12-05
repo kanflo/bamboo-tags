@@ -342,27 +342,39 @@ class FilamentBackend:
         self.settings.save()
         self.use_shelf(address)
 
-    def forget_shelf(self):
-        """No shelf, as on a new installation. The discovery thread looks for one again."""
-        logger.info("Forgetting the shelf")
-        self.reader = None
+    def clear_shelf_state(self):
+        """Forget the tags and LEDs of the shelf, eg. when another shelf is used. Without this, the
+        LEDs of the previous shelf's tags would be set on the new shelf before its tags are read,
+        and an empty slot's LED cannot be turned off by the backend."""
         self.shelf.esp32_is_connected = False
         for slot_index in range(self.shelf.slot_count):
             if self.shelf.slot(slot_index).tag is not None:
                 self.shelf.clear_slot_tag(slot_index)
+        while not self.led_queue.empty():
+            try:
+                self.led_queue.get_nowait()
+            except queue.Empty:
+                break
         self.forget_leds()
+
+    def forget_shelf(self):
+        """No shelf, as on a new installation. The discovery thread looks for one again."""
+        logger.info("Forgetting the shelf")
+        self.reader = None
+        self.clear_shelf_state()
 
     def use_shelf(self, address: str):
         """Talk to the shelf at address from now on. A shelf at a new address may be another shelf,
         so tell it where the REST API is and read its tags, replacing those of the previous one."""
         previous: str|None = self.reader.reader_address if self.reader else None
-        self.reader = ReaderAPI(address)
-        self.forget_leds()
-        if self.reader.reader_address == previous:
+        if ReaderAPI(address).reader_address == previous:
+            self.forget_leds()
             return
+        # Before the new reader is set, so that the LED thread sends nothing of the previous shelf
+        # to it. Connected again with the first heartbeat of the new shelf.
+        self.clear_shelf_state()
+        self.reader = ReaderAPI(address)
         logger.info(f"Using the shelf {self.shelf_name()}")
-        # Connected again with the first heartbeat of the new shelf
-        self.shelf.esp32_is_connected = False
         my_ip: str|None = get_my_ip()
         rest_api_address: str|None = f"{my_ip}:{cfg.rest_port}" if my_ip else None
         reader = ReaderAPI(address, rest_api_address)
