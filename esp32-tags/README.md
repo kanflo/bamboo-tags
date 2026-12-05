@@ -108,7 +108,7 @@ a build signed by a new key (see step 4).
 The build signs the firmware with `keys/signing_key.pem`
 (`CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES` and
 `CONFIG_SECURE_BOOT_SIGNING_KEY` in `sdkconfig`). If the key is missing, the
-build stops and tells you how to create one.
+build stops before compiling and tells you how to create one.
 
 To check the signature of a build:
 
