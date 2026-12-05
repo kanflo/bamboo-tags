@@ -37,6 +37,35 @@ async def countdown_close(d: FormDialog, seconds: int = 3):
     d.close()
 
 
+# How long the address dialog waits for a new shelf to connect, in seconds
+CONNECT_TIMEOUT = 30
+
+
+async def wait_for_shelf(d: FormDialog, address: str, previous: str|None):
+    """Show the progress of a shelf change until the new shelf sends its first heartbeat. The
+    backend tells the previous shelf to forget it, that shelf restarts and then waits for a
+    backend. The backend marks the shelf disconnected on the change, a heartbeat connects it."""
+    released = f" {previous} restarts and then blinks green while it waits for a backend." if previous else ""
+    d.busy(f"Waiting for {address} to connect.{released}")
+    seen_disconnected = False
+    start = time.time()
+    while time.time() - start < CONNECT_TIMEOUT:
+        await asyncio.sleep(0.5)
+        shelf = link.shelf
+        if shelf is None:
+            continue
+        if not shelf.esp32_is_connected:
+            seen_disconnected = True
+        elif seen_disconnected:
+            d.done(f"{address} is connected, its LEDs now show its slots.{released}")
+            await asyncio.sleep(3)
+            d.close()
+            return
+    d.done(f"{address} has not connected yet. If its red LEDs flash, it cannot reach this backend, "
+           "check its log. The backend keeps trying.")
+    d.set_buttons_enabled(True)
+
+
 class SettingsPage:
     def __init__(self, choose_shelf: bool = False):
         self.shelf_address: str|None = None
@@ -181,6 +210,8 @@ class SettingsPage:
                 d.done("No shelf found at that address.")
                 d.set_buttons_enabled(True)
                 return
+            changed = value != self.shelf_address
+            previous = self.shelf_address
             if not await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, value):
                 saving = False
                 d.done("Failed to update the shelf address in the backend.")
@@ -188,7 +219,11 @@ class SettingsPage:
                 return
             self.shelf_address = value
             self.address_label.text = value
-            d.close()
+            if not changed:
+                d.close()
+                await self.poll_shelf()
+                return
+            await wait_for_shelf(d, value, previous)
             await self.poll_shelf()
 
         d.add_close_button()
