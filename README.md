@@ -65,7 +65,7 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 
 4. Open `http://<host>:8080`. In Settings, set the shelf address, the printer and log in to Bambu Cloud.
 
-`make venv` also fetches pybambu, the ha-bambulab submodule. `system/readme.txt` has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
+`make venv` also fetches pybambu, the ha-bambulab submodule. [system/README.md](system/README.md) has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
 
 ## Repository layout
 
