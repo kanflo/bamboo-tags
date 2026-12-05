@@ -242,12 +242,17 @@ def service_status() -> dict[str, str]:
     return status
 
 
-def systemctl(verb: str, unit: str) -> str|None:
+def systemctl(verb: str, unit: str, no_block: bool = False) -> str|None:
     """Run systemctl verb unit, returns None on success or an error message. The services are
-    system units, the polkit rule installed by 'make install' allows the service user to do this."""
+    system units, the polkit rule installed by 'make install' allows the service user to do this.
+    no_block only queues the job: needed when it stops the web app, as systemctl runs in its
+    service and would be killed before it returns."""
+    command = ["systemctl", "--no-ask-password", verb, unit]
+    if no_block:
+        command.insert(1, "--no-block")
     try:
         # --no-ask-password: fail at once if polkit does not allow it instead of waiting for a password
-        result = subprocess.run(["systemctl", "--no-ask-password", verb, unit], capture_output=True, text=True, timeout=SYSTEMCTL_TIMEOUT)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=SYSTEMCTL_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as e:
         return str(e)
     if result.returncode == 0:

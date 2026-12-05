@@ -141,7 +141,7 @@ class DeveloperDialog:
         else:
             self.d.busy(f"{verb.capitalize()}ing {service}.")
         logger.info(f"Running systemctl {verb} {unit_name(service)}")
-        error = await run.io_bound(systemctl, verb, unit_name(service))
+        error = await run.io_bound(systemctl, verb, unit_name(service), service == "web")
         if error is None:
             self.d.done(f"{service}: {verb} done at {time.strftime('%H:%M:%S')}.")
         else:
@@ -197,11 +197,12 @@ class DeveloperDialog:
             return
         self._set_busy(True)
         self.d.busy("Restarting all services, the page reconnects in a few seconds.")
-        error = await run.io_bound(systemctl, "restart", "bambootags.target")
+        # Without waiting, the web app is one of the services
+        error = await run.io_bound(systemctl, "restart", "bambootags.target", True)
         if error is not None:
             self.d.done(f"Restarting all services failed: {error}")
         else:
-            self.d.done(f"Restarted all services at {time.strftime('%H:%M:%S')}.")
+            self.d.done(f"Restarting all services, started at {time.strftime('%H:%M:%S')}.")
             self.restart_all_button.visible = False
         self._set_busy(False)
 
