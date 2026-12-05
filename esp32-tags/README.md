@@ -326,8 +326,13 @@ Install `bambootags-<version>.bin` as in step 3.
 
 The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
 `/version`, `/stats`, `/writetag`, `/erasetag`, `/led`, `/identify`,
-`/rename`, `/restart`, `/ota`, `/loglevel` and `/init`. To try one by hand:
+`/rename`, `/restart`, `/ota`, `/loglevel`, `/init` and `/forgetbackend`. To try one by hand:
 
 ```bash
 curl "http://<shelf address>:8000/status"
 ```
+
+`/forgetbackend` makes the shelf forget its backend and restart, keeping its
+WiFi details and name, as if it had just been set up. "Reset shelf setup" in
+the web app's Developer tools uses it, together with clearing the shelf
+address in the backend, to test the setup of a new installation.

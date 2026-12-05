@@ -54,6 +54,10 @@ class BackendSettings:
         """
         self._settings[key] = value
 
+    def remove(self, key: SettingType):
+        """Remove a setting, as if it had never been set"""
+        self._settings.pop(key, None)
+
     def get(self, key: SettingType) -> str|None:
         """Get a setting value.
 

@@ -342,6 +342,16 @@ class FilamentBackend:
         self.settings.save()
         self.use_shelf(address)
 
+    def forget_shelf(self):
+        """No shelf, as on a new installation. The discovery thread looks for one again."""
+        logger.info("Forgetting the shelf")
+        self.reader = None
+        self.shelf.esp32_is_connected = False
+        for slot_index in range(self.shelf.slot_count):
+            if self.shelf.slot(slot_index).tag is not None:
+                self.shelf.clear_slot_tag(slot_index)
+        self.forget_leds()
+
     def use_shelf(self, address: str):
         """Talk to the shelf at address from now on. A shelf at a new address may be another shelf,
         so tell it where the REST API is and read its tags, replacing those of the previous one."""
@@ -1007,10 +1017,17 @@ class FilamentBackend:
             logger.info(f"Received update setting request: {msg.setting} = {msg.value if loggable else '***'}")
             try:
                 setting_type = SettingType(msg.setting)
-                self.settings.set(setting_type, msg.value)
+                if setting_type == SettingType.SHELF_ADDRESS and not msg.value:
+                    # No shelf, as on a new installation
+                    self.settings.remove(setting_type)
+                else:
+                    self.settings.set(setting_type, msg.value)
                 self.settings.save()
                 if setting_type == SettingType.SHELF_ADDRESS:
-                    self.use_shelf(msg.value)
+                    if msg.value:
+                        self.use_shelf(msg.value)
+                    else:
+                        self.forget_shelf()
                 elif setting_type == SettingType.BAMBU_API_KEY:
                     self.start_cloud_check()
                 self.send_message(sock, messages.UpdateSettingResponse(msg.setting, True))

@@ -133,6 +133,24 @@ def reboot_shelf(client: ShelfClient) -> str|None:
     return None
 
 
+def reset_shelf_setup(client: ShelfClient) -> list[str]:
+    """Make the shelf and the backend look like a new installation, for testing the setup: the
+    shelf forgets the backend address and restarts, keeping its WiFi details, and the backend
+    forgets the shelf address and restarts. Returns what went wrong, empty on success."""
+    problems: list[str] = []
+    address = client.get_setting(SettingType.SHELF_ADDRESS)
+    if not address:
+        problems.append("No shelf address set, the shelf was left alone")
+    elif not readerapi.ReaderAPI(address).forget_backend():
+        problems.append(f"The shelf at {address} did not forget its backend (firmware without /forgetbackend?)")
+    if not update_setting(client, SettingType.SHELF_ADDRESS, ""):
+        problems.append("The backend did not clear the shelf address")
+    error = systemctl("restart", unit_name("backend"))
+    if error is not None:
+        problems.append(f"Restarting the backend failed: {error}")
+    return problems
+
+
 def backend_ok(response: messages.Message|None) -> tuple[bool, str]:
     """If a BackendResponse says OK, and the status to show if not"""
     if isinstance(response, messages.BackendResponse):

@@ -125,6 +125,17 @@ class ReaderAPI:
             logging.error(f"Error getting tag reader version: {e}")
             return {}
 
+    def forget_backend(self) -> bool:
+        """Makes the shelf forget the backend address and restart, as after WiFi setup. Returns
+        True if successful, False otherwise, eg. with firmware older than the endpoint."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/forgetbackend", timeout=5)
+            response.raise_for_status()
+            return True
+        except requests.RequestException as e:
+            logging.error(f"Error making the shelf forget its backend: {e}")
+            return False
+
     def reboot_reader(self) -> bool:
         """Reboots the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:

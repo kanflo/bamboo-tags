@@ -8,7 +8,7 @@ from typing import Any, Awaitable, Callable
 from nicegui import run, ui
 
 from webapp.backendlink import link
-from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, service_status, systemctl, unit_name
+from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, reset_shelf_setup, service_status, systemctl, unit_name
 from webapp.widgets import FormDialog
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ class DeveloperDialog:
 
     def __init__(self, host: ui.element):
         self.on_saved: Callable[[bool, bool, bool], Awaitable[str|None]]|None = None
+        self.host = host
         self.verbose_logging: bool = logging.getLogger().getEffectiveLevel() <= logging.DEBUG
         self.busy = False
         self.active_states: dict[str, str|None] = {s: None for s in SERVICES}
@@ -53,8 +54,11 @@ class DeveloperDialog:
                     self._service_row(service)
 
             ui.label("Shelf").classes("text-subtitle2 mt-3")
-            self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
-                .props("no-caps outline color=negative")
+            with ui.row().classes("gap-2"):
+                self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
+                    .props("no-caps outline color=negative")
+                self.reset_button = ui.button("Reset shelf setup", icon="restart_alt", on_click=self.confirm_reset) \
+                    .props("no-caps outline color=negative")
 
             ui.label("Code").classes("text-subtitle2 mt-3")
             with ui.row().classes("w-full items-center no-wrap gap-2"):
@@ -130,6 +134,7 @@ class DeveloperDialog:
         self.pull_button.set_enabled(not busy)
         self.restart_all_button.set_enabled(not busy)
         self.reboot_button.set_enabled(not busy)
+        self.reset_button.set_enabled(not busy)
         self._update_buttons()
 
     async def run_systemctl(self, service: str, verb: str):
@@ -164,6 +169,37 @@ class DeveloperDialog:
             logger.error(f"Rebooting the shelf failed: {error}")
             self.d.done(f"Rebooting the shelf failed: {error}")
         self._set_busy(False)
+
+    def confirm_reset(self):
+        """Reset the shelf setup after asking, see reset_shelf_setup"""
+        if self.busy:
+            return
+        confirm = FormDialog(self.host, "Reset shelf setup", width="28rem")
+        with confirm.body:
+            ui.label("Make the shelf and the backend look like a new installation, for testing the setup?")
+            ui.label("The shelf forgets the backend and restarts, keeping its WiFi details and name. "
+                     "The backend forgets the shelf address and restarts. With one shelf on the network, "
+                     "the backend finds it again within a minute.").classes("text-caption opacity-70")
+
+        async def reset():
+            confirm.close()
+            self._set_busy(True)
+            self.d.busy("Resetting the shelf setup.")
+            logger.info("Resetting the shelf setup")
+            problems = await run.io_bound(reset_shelf_setup, link.client)
+            if problems is None:
+                # Cancelled, eg. the page was closed
+                return
+            if problems:
+                logger.error(f"Resetting the shelf setup: {'; '.join(problems)}")
+                self.d.done("Reset the shelf setup with problems: " + "; ".join(problems) + ".")
+            else:
+                self.d.done(f"Reset the shelf setup at {time.strftime('%H:%M:%S')}. The main page shows the setup guide.")
+            self._set_busy(False)
+
+        confirm.add_close_button()
+        confirm.add_button("Reset", reset, primary=True, color="negative")
+        confirm.open()
 
     async def pull(self):
         if self.busy:

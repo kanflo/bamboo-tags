@@ -55,6 +55,7 @@ static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
 static esp_err_t restart_handler(httpd_req_t *req);
+static esp_err_t forgetbackend_handler(httpd_req_t *req);
 static esp_err_t ota_handler(httpd_req_t *req);
 static esp_err_t loglevel_handler(httpd_req_t *req);
 
@@ -119,6 +120,12 @@ static const httpd_uri_t restart_endpoint = {
     .uri       = "/restart",
     .method    = HTTP_GET,
     .handler   = restart_handler,
+};
+
+static const httpd_uri_t forgetbackend_endpoint = {
+    .uri       = "/forgetbackend",
+    .method    = HTTP_GET,
+    .handler   = forgetbackend_handler,
 };
 
 static const httpd_uri_t ota_endpoint = {
@@ -207,6 +214,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &version_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &rename_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &restart_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &forgetbackend_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &ota_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &loglevel_endpoint) == ESP_OK);
 #if CONFIG_EXAMPLE_BASIC_AUTH
@@ -856,6 +864,18 @@ static esp_err_t restart_handler(httpd_req_t *req)
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
     delay_ms(250);
     esp_restart(); // Reboots the ESP32
+    return ESP_OK;
+}
+
+/* Forget the backend address and restart, as after WiFi setup. The shelf then waits for a backend
+ * to call /init. For testing the setup, the WiFi details and the shelf name are kept. */
+static esp_err_t forgetbackend_handler(httpd_req_t *req)
+{
+    ESP_LOGI(TAG, "Forgetting the backend address and restarting");
+    settings_set_string(settings_item_backend_address, "");
+    httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
+    delay_ms(250);
+    esp_restart();
     return ESP_OK;
 }
 
