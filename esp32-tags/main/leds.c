@@ -115,18 +115,27 @@ static void led_waiting_for_backend(void)
     delay_ms(WAITING_LONG_DELAY);
 }
 
+/* Identify: green and red together sweep back and forth over the slots, like a scanner. Not
+ * like any other pattern, a shelf waiting for a backend already blinks green. */
 static void led_identify_flash(void)
 {
-    #define IDENT_DELAY  (500)
-    gpio_set_level(GPIO_GREEN_LED1, LED_ON);
-    gpio_set_level(GPIO_GREEN_LED2, LED_ON);
-    gpio_set_level(GPIO_GREEN_LED3, LED_ON);
-    gpio_set_level(GPIO_GREEN_LED4, LED_ON);
-    delay_ms(IDENT_DELAY);
-    gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
-    gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
-    gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
-    gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
+    #define IDENT_STEP_DELAY  (120)
+    #define IDENT_SWEEPS      (3)
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        gpio_set_level(green_led_pins[i], LED_OFF);
+        gpio_set_level(red_led_pins[i], LED_OFF);
+    }
+    // 0, 1, 2, 3, 2, 1 for each sweep, then back at 0
+    uint32_t steps = IDENT_SWEEPS * 2 * (CONFIG_READER_COUNT - 1) + 1;
+    for (uint32_t step = 0; step < steps; step++) {
+        uint32_t pos = step % (2 * (CONFIG_READER_COUNT - 1));
+        uint32_t slot = pos < CONFIG_READER_COUNT ? pos : 2 * (CONFIG_READER_COUNT - 1) - pos;
+        gpio_set_level(green_led_pins[slot], LED_ON);
+        gpio_set_level(red_led_pins[slot], LED_ON);
+        delay_ms(IDENT_STEP_DELAY);
+        gpio_set_level(green_led_pins[slot], LED_OFF);
+        gpio_set_level(red_led_pins[slot], LED_OFF);
+    }
 }
 
 static void led_ota_updating(void)

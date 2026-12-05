@@ -101,7 +101,18 @@ save("wifi-connecting", chase(100, 1000, green=True, red=True))
 save("waiting-for-backend", [(100, ALL, NONE), (1900, NONE, NONE)])
 save("backend-unreachable", [(50, NONE, ALL), (1000, NONE, NONE)])
 save("updating", [(500, ALL, NONE), (500, NONE, NONE)])
-save("identify", [(500, ALL, NONE), (1500, NONE, NONE)])
+def sweep(step_ms: int, sweeps: int):
+    """One slot at a time with both LEDs, back and forth: 0, 1, 2, 3, 2, 1, ... 0"""
+    steps = []
+    for step in range(sweeps * 2 * (SLOTS - 1) + 1):
+        pos = step % (2 * (SLOTS - 1))
+        slot = pos if pos < SLOTS else 2 * (SLOTS - 1) - pos
+        lit = [i == slot for i in range(SLOTS)]
+        steps.append((step_ms, lit, lit))
+    return steps
+
+
+save("identify", sweep(120, 3) + [(1000, NONE, NONE)])
 save("wifi-clear", [(1000, NONE, first(1)), (1000, NONE, first(2)), (1000, NONE, first(3)),
                     (1500, NONE, first(4)), (1000, NONE, NONE)])
 

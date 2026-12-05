@@ -192,7 +192,7 @@ Patterns for the whole shelf:
 | ![Waiting for the backend](docs/leds/waiting-for-backend.gif) | **Waiting for the backend.** The shelf is on your WiFi and waits for a backend to find it. Nothing is wrong. |
 | ![Backend unreachable](docs/leds/backend-unreachable.gif) | **Can't reach its backend.** The shelf has a backend address but gets no answer. Check that the backend is running. |
 | ![Updating](docs/leds/updating.gif) | **Updating its firmware.** Leave the power on until it is done. |
-| ![Identify](docs/leds/identify.gif) | **Identify.** One green flash when you press Identify in the web app, to tell your shelves apart. |
+| ![Identify](docs/leds/identify.gif) | **Identify.** Green and red sweep back and forth three times when you press Identify or Blink in the web app, to tell your shelves apart. |
 | ![WiFi Clear held](docs/leds/wifi-clear.gif) | **WiFi Clear button held.** One more red LED for each second. After 4 seconds the shelf forgets its WiFi details and restarts when you let go. |
 
 Patterns for a slot, once the shelf talks to its backend:
