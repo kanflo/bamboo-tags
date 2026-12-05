@@ -11,7 +11,7 @@ void backend_post_tag_found(uint16_t slot_number, const char *tag_data, const ch
 void backend_post_unformatted_tag_found(uint16_t slot_number, const char *uid);
 void backend_post_tag_removed(uint16_t slot_number);
 bool backend_reboot(void);
-bool backend_heartbeat(void);
+bool backend_heartbeat(int *http_status);
 
 bool backend_ota_start(void);
 bool backend_ota_progress(uint32_t progress);

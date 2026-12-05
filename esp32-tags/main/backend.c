@@ -24,10 +24,17 @@
 #include "delay.h"
 #include "leds.h"
 #include "udplog.h"
+#include "settings.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 
 static const char *TAG = "backend";
 
 #define HEARTBEAT_DELAY_S  (30)
+// The backend REST API answers a shelf other than the one the backend uses with this status
+#define HTTP_STATUS_REFUSED  (403)
+// A shelf refused for this long, in seconds, forgets the backend
+#define REFUSED_FORGET_S  (5 * 60)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port = 0;
@@ -67,10 +74,27 @@ static bool send_tag_removed(uint16_t slot_number);
 
 static void backend_heartbeat_task(void *arg)
 {
+    // Since when the backend has refused every heartbeat (HTTP 403), 0 if it has not
+    int64_t refused_since_us = 0;
     while (heartbeat_task_running) {
         bool success = false;
-        if (backend_address_known() && backend_heartbeat()) {
-            success = true;
+        if (backend_address_known()) {
+            int http_status = 0;
+            success = backend_heartbeat(&http_status);
+            if (success || http_status != HTTP_STATUS_REFUSED) {
+                // Answered, or not reached: a backend that is down keeps its shelf
+                refused_since_us = 0;
+            } else if (refused_since_us == 0) {
+                refused_since_us = esp_timer_get_time();
+            } else if (esp_timer_get_time() - refused_since_us > (int64_t) REFUSED_FORGET_S * 1000000) {
+                // The backend uses another shelf, eg. this one was replaced. Wait for a backend that
+                // wants this shelf, as after WiFi setup.
+                ESP_LOGW(TAG, "The backend has refused this shelf for %d s, forgetting it", REFUSED_FORGET_S);
+                settings_set_string(settings_item_backend_address, "");
+                ESP_LOGI(TAG, "Restarting on purpose, the shelf then waits for a backend to call /init");
+                delay_ms(250);
+                esp_restart();
+            }
         }
         delay_ms(success ? 1000 * HEARTBEAT_DELAY_S : 1000);
     }
@@ -225,8 +249,11 @@ void backend_deinit(void)
  * @param what What is called, for the log
  * @return true If the backend handled the call
  */
-static bool backend_request(const char *path, const char *query, const char *what)
+static bool backend_request_status(const char *path, const char *query, const char *what, int *http_status_out)
 {
+    if (http_status_out != NULL) {
+        *http_status_out = 0;
+    }
     if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
         return false;
@@ -253,6 +280,9 @@ static bool backend_request(const char *path, const char *query, const char *wha
         ESP_LOGE(TAG, "%s request failed, no response", what);
     } else {
         int http_status = esp_http_client_get_status_code(client);
+        if (http_status_out != NULL) {
+            *http_status_out = http_status;
+        }
         char body[RESPONSE_MAX_LENGTH + 1] = {0};
         int length = esp_http_client_read_response(client, body, RESPONSE_MAX_LENGTH);
         if (length < 0) {
@@ -273,6 +303,11 @@ static bool backend_request(const char *path, const char *query, const char *wha
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
     return success;
+}
+
+static bool backend_request(const char *path, const char *query, const char *what)
+{
+    return backend_request_status(path, query, what, NULL);
 }
 
 /**
@@ -426,10 +461,10 @@ bool backend_reboot(void)
  * @return true Call success
  * @return false Call failed
  */
-bool backend_heartbeat(void)
+bool backend_heartbeat(int *http_status)
 {
     ESP_LOGD(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
-    return show_result(backend_request("/heartbeat", "", "Heartbeat"));
+    return show_result(backend_request_status("/heartbeat", "", "Heartbeat", http_status));
 }
 
 bool backend_ota_start(void)

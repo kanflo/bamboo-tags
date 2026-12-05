@@ -190,7 +190,7 @@ Patterns for the whole shelf:
 | ![WiFi setup](docs/leds/wifi-setup.gif) | **Waiting for WiFi setup.** Set up WiFi from your phone, see [WiFi setup](#wifi-setup). |
 | ![Connecting to WiFi](docs/leds/wifi-connecting.gif) | **Connecting to your WiFi.** If it goes on and on, see [If WiFi setup fails](#if-wifi-setup-fails). |
 | ![Waiting for the backend](docs/leds/waiting-for-backend.gif) | **Waiting for the backend.** The shelf is on your WiFi and waits for a backend to find it. Nothing is wrong. |
-| ![Backend unreachable](docs/leds/backend-unreachable.gif) | **Can't reach its backend.** The shelf has a backend address but gets no answer. Check that the backend is running. |
+| ![Backend unreachable](docs/leds/backend-unreachable.gif) | **Can't reach its backend.** The shelf has a backend address but gets no answer, or the backend refuses it because it uses another shelf. Check that the backend is running. A shelf refused for 5 minutes forgets the backend and waits for one. |
 | ![Updating](docs/leds/updating.gif) | **Updating its firmware.** Leave the power on until it is done. |
 | ![Identify](docs/leds/identify.gif) | **Identify.** Green and red sweep back and forth three times when you press Identify or Blink in the web app, to tell your shelves apart. |
 | ![WiFi Clear held](docs/leds/wifi-clear.gif) | **WiFi Clear button held.** One more red LED for each second. After 4 seconds the shelf forgets its WiFi details and restarts when you let go. |
