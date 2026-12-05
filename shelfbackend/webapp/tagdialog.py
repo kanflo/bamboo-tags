@@ -23,7 +23,7 @@ def _load_last_tag_file() -> dict[str, Any]:
             data = yaml.safe_load(f)
     except FileNotFoundError:
         return {}
-    except yaml.YAMLError as e:
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
         logger.warning(f"{cfg.last_tag_file} is corrupted, starting without the last tag: {e}")
         return {}
     return data if isinstance(data, dict) else {}

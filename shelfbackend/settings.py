@@ -110,15 +110,18 @@ class BackendSettings:
         try:
             with open(cfg.settings_file, "r") as f:
                 settings = json.load(f)
+            if not isinstance(settings, dict):
+                raise ValueError(f"a {type(settings).__name__}, not an object")
         except FileNotFoundError:
             logger.info("Settings file not found, creating new empty one.")
             self.defaults()
             self.save()
-        except json.JSONDecodeError:
-            # Kept for a look or to put back by hand, the defaults replace it
+        except ValueError as e:
+            # Not JSON (json.JSONDecodeError), not text (UnicodeDecodeError) or not an object. Kept
+            # for a look or to put back by hand, the defaults replace it.
             corrupt = f"{cfg.settings_file}.corrupt"
             os.replace(cfg.settings_file, corrupt)
-            logger.error(f"🔴 The settings file is corrupted, starting from the default settings. "
+            logger.error(f"🔴 The settings file is corrupted ({e}), starting from the default settings. "
                          f"The corrupted file is kept as {corrupt}")
             self.defaults()
             self.save()

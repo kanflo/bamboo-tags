@@ -62,6 +62,48 @@ class TestSettingsFile(DataDirTest):
             self.assertEqual(f.read(), '{"shelf_address": "a.lo')
 
 
+class TestCorruptSettings(DataDirTest):
+    def check_kept_as_corrupt(self, content: bytes):
+        with open(cfg.settings_file, "wb") as f:
+            f.write(content)
+        settings = BackendSettings()
+        settings.load()
+        self.assertEqual(settings.get(SettingType.USER_SIGNATURE), "Bamboo User")
+        with open(f"{cfg.settings_file}.corrupt", "rb") as f:
+            self.assertEqual(f.read(), content)
+
+    def test_not_text(self):
+        self.check_kept_as_corrupt(b'{"shelf_address": "\xff\xfe"}')
+
+    def test_not_an_object(self):
+        self.check_kept_as_corrupt(b"[]")
+        os.remove(f"{cfg.settings_file}.corrupt")
+        self.check_kept_as_corrupt(b"null")
+
+
+class TestConcurrentSaves(DataDirTest):
+    def test_each_save_is_whole(self):
+        import threading
+        path = os.path.join(self.data_dir.name, "f.txt")
+        texts = [str(i) * 10000 for i in range(8)]
+        threads = [threading.Thread(target=write_atomically, args=(path, text)) for text in texts]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        with open(path) as f:
+            self.assertIn(f.read(), texts)
+        self.assertEqual(os.listdir(self.data_dir.name), ["f.txt"])
+
+    def test_mode_of_replaced_file_kept(self):
+        path = os.path.join(self.data_dir.name, "f.txt")
+        with open(path, "w") as f:
+            f.write("old")
+        os.chmod(path, 0o640)
+        write_atomically(path, "new")
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+
+
 class TestLastTagFile(DataDirTest):
     def test_saved_and_loaded(self):
         from datatypes.tag import Tag
