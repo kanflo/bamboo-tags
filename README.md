@@ -67,7 +67,7 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 
 `make venv` also fetches pybambu, the ha-bambulab submodule. [system/README.md](system/README.md) has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
 
-`make test` runs the backend tests in `shelfbackend/tests/` with pytest. It makes a venv of its own, `shelfbackend/venvtest`, on first use, so the services don't get pytest. It needs Python 3.10 or later; on a system whose `python3` is older, give another with `make test PYTHON=python3.12`.
+`make test` runs the backend tests in `shelfbackend/tests/` with pytest. It makes a venv of its own, `shelfbackend/venvtest`, on first use, so the services don't get pytest. It needs Python 3.10 or later; on a system whose `python3` is older, give another with `make test PYTHON=python3.12`. [shelfbackend/tests/README.md](shelfbackend/tests/README.md) has more, including how to run single tests.
 
 ## Repository layout
 
