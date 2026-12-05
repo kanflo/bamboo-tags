@@ -66,6 +66,11 @@ class FilamentShelf:
     def esp32_is_connected(self) -> bool:
         return self._esp32_connected
 
+    @property
+    def esp32_last_seen(self) -> float:
+        """When the shelf last sent a heartbeat (time.time()), 0 if it is not connected"""
+        return self._esp32_last_seen
+
     @esp32_is_connected.setter
     def esp32_is_connected(self, connected: bool):
         self._esp32_connected = connected

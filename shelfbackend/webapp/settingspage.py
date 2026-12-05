@@ -41,22 +41,19 @@ async def countdown_close(d: FormDialog, seconds: int = 3):
 CONNECT_TIMEOUT = 30
 
 
-async def wait_for_shelf(d: FormDialog, address: str, previous: str|None):
-    """Show the progress of a shelf change until the new shelf sends its first heartbeat. The
-    backend tells the previous shelf to forget it, that shelf restarts and then waits for a
-    backend. The backend marks the shelf disconnected on the change, a heartbeat connects it."""
+async def wait_for_shelf(d: FormDialog, address: str, previous: str|None, last_seen_before: float):
+    """Show the progress of a shelf change until the new shelf sends a heartbeat. The backend tells
+    the previous shelf to forget it, that shelf restarts and then waits for a backend.
+    last_seen_before is the shelf's esp32_last_seen before the change: a heartbeat after the
+    change sets another time. Not a change of the connected state, the new shelf may answer
+    within a second and the web app may never see it disconnected."""
     released = f" {previous} restarts and then blinks green while it waits for a backend." if previous else ""
     d.busy(f"Waiting for {address} to connect.{released}")
-    seen_disconnected = False
     start = time.time()
     while time.time() - start < CONNECT_TIMEOUT:
         await asyncio.sleep(0.5)
         shelf = link.shelf
-        if shelf is None:
-            continue
-        if not shelf.esp32_is_connected:
-            seen_disconnected = True
-        elif seen_disconnected:
+        if shelf is not None and shelf.esp32_is_connected and shelf.esp32_last_seen != last_seen_before:
             d.done(f"{address} is connected, its LEDs now show its slots.{released}")
             await asyncio.sleep(3)
             d.close()
@@ -212,6 +209,7 @@ class SettingsPage:
                 return
             changed = value != self.shelf_address
             previous = self.shelf_address
+            last_seen_before = link.shelf.esp32_last_seen if link.shelf is not None else 0.0
             if not await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, value):
                 saving = False
                 d.done("Failed to update the shelf address in the backend.")
@@ -223,7 +221,7 @@ class SettingsPage:
                 d.close()
                 await self.poll_shelf()
                 return
-            await wait_for_shelf(d, value, previous)
+            await wait_for_shelf(d, value, previous, last_seen_before)
             await self.poll_shelf()
 
         d.add_close_button()
