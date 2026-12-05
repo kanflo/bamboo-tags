@@ -202,6 +202,38 @@ def lookup_empty_spool_weight(maker: str, type_code: str) -> int|None:
             return int(row.empty_weight) # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     return None
 
+def same_shelf(old: ReaderAPI, old_name: str|None, new_address: str) -> bool:
+    """If the shelf answering at the old address, with old_name from its /version, is the shelf at
+    new_address, eg. after a rename or with an IP address instead of its name"""
+    new_host = new_address.rsplit(":", 1)[0] if new_address.count(":") == 1 else new_address
+    if old_name and new_host.removesuffix(".local") == old_name.removesuffix(".local"):
+        return True
+    old_host = old.reader_address.rsplit(":", 1)[0]
+    try:
+        return socket.gethostbyname(old_host) == socket.gethostbyname(new_host)
+    except OSError:
+        return False
+
+
+def release_shelf(old: ReaderAPI, new_address: str):
+    """Tell the shelf that is no longer used to forget this backend, so that it stops sending to it
+    and shows that it waits for a backend. Not if it is the shelf at new_address under another
+    name, eg. after a rename."""
+    old_address = old.reader_address.removesuffix(f":{SHELF_DEFAULT_PORT}")
+    info = old.get_version()
+    if not info:
+        logger.info(f"The previous shelf {old_address} did not answer, it keeps the address of this backend")
+        return
+    if same_shelf(old, info.get("name"), new_address):
+        logger.debug(f"The previous shelf {old_address} is the shelf at {new_address}")
+        return
+    if old.forget_backend():
+        logger.info(f"Told the previous shelf {old_address} to forget this backend, it now waits for one")
+    else:
+        logger.warning(f"The previous shelf {old_address} did not forget this backend, its firmware may be "
+                       "too old. Reset its settings to stop it from calling this backend")
+
+
 def get_my_ip() -> str|None:
     """The IP address of this machine that the tag reader should call, None if it has none"""
     # The address of the default route. Connecting a UDP socket sends nothing.
@@ -379,7 +411,10 @@ class FilamentBackend:
         rest_api_address: str|None = f"{my_ip}:{cfg.rest_port}" if my_ip else None
         reader = ReaderAPI(address, rest_api_address)
         name = self.shelf_name()
+        previous_reader: ReaderAPI|None = ReaderAPI(previous) if previous else None
         def init():
+            if previous_reader is not None:
+                release_shelf(previous_reader, address)
             if rest_api_address and reader.init_reader():
                 logger.info(f"The shelf {name} now uses the REST API at {rest_api_address}")
             else:
