@@ -429,13 +429,13 @@ static esp_err_t init_handler(httpd_req_t *req)
             return ESP_ERR_NO_MEM;
         }
         if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found URL query => %s", buf);
+            ESP_LOGD(TAG, "Found URL query => %s", buf);
             char param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN], dec_param[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
             /* Get value of expected key from query string */
             // @todo: this could look a lot cleaner
             if (httpd_query_key_value(buf, "port", param, sizeof(param)) == ESP_OK) {
                 new_backend_port = atoi((char*) param);
-                ESP_LOGI(TAG, "port=%" PRIu32, new_backend_port);
+                ESP_LOGD(TAG, "port=%" PRIu32, new_backend_port);
                 if (new_backend_port == 0) {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal port parameter");
                     free(buf);
@@ -447,9 +447,9 @@ static esp_err_t init_handler(httpd_req_t *req)
                 return ESP_OK;
             }
             if (httpd_query_key_value(buf, "server", param, sizeof(param)) == ESP_OK) {
-                ESP_LOGI(TAG, "server=%s", param);
+                ESP_LOGD(TAG, "server=%s", param);
                 example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
-                ESP_LOGI(TAG, "Decoded server=%s", dec_param);
+                ESP_LOGD(TAG, "Decoded server=%s", dec_param);
                 if (strlen(dec_param) == 0) {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Empty server parameter");
                     free(buf);
@@ -528,19 +528,19 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             memset(tag_data, 0, buf_len);
 
             if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "tag", encoded_param_data, buf_len) == ESP_OK) {
-                    ESP_LOGI(TAG, "tag=%s", encoded_param_data);
+                    ESP_LOGD(TAG, "tag=%s", encoded_param_data);
                     example_uri_decode(tag_data, encoded_param_data, strnlen(encoded_param_data, buf_len));
-                    ESP_LOGI(TAG, "Decoded tag=%s", tag_data);
+                    ESP_LOGD(TAG, "Decoded tag=%s", tag_data);
                 } else {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing tag parameter");
                     break;
                 }
                 if (httpd_query_key_value(buf, "slot", encoded_param_data, buf_len) == ESP_OK) {
                     slot_number = atoi((char*) encoded_param_data);
-                    ESP_LOGI(TAG, "slot=%" PRIu32, slot_number);
+                    ESP_LOGD(TAG, "slot=%" PRIu32, slot_number);
                     if (slot_number < 1 || slot_number > CONFIG_READER_COUNT) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Slot number error");
                         break;
@@ -566,10 +566,10 @@ static esp_err_t writetag_handler(httpd_req_t *req)
         if (write_data) {
             uint16_t crc = crc16(tag_data, strlen(tag_data));
             snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
-            ESP_LOGI(TAG, "write_data=%s", write_data);
+            ESP_LOGD(TAG, "write_data=%s", write_data);
             // Reads the tag back too, which updates the tag data /status reports
             tag_status = tag_write(slot_number - 1, (uint8_t*) write_data, write_data_len);
-            ESP_LOGI(TAG, "status=%u", tag_status);
+            ESP_LOGD(TAG, "status=%u", tag_status);
             status = tag_status == tag_status_ok ? ESP_OK : ESP_FAIL;
         }
     }
@@ -671,7 +671,7 @@ static esp_err_t led_handler(httpd_req_t *req)
     esp_err_t status = ESP_FAIL;
     led_state_t led_state = led_state_off;
 
-    ESP_LOGI(TAG, "Set LED");
+    ESP_LOGD(TAG, "Set LED");
 
     // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
@@ -701,11 +701,11 @@ static esp_err_t led_handler(httpd_req_t *req)
             memset(state, 0, buf_len);
 
             if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "state", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(state, encoded_param_data, strnlen(encoded_param_data, buf_len));
-                    ESP_LOGI(TAG, "state=%s", state);
+                    ESP_LOGD(TAG, "state=%s", state);
                     if (strcmp(state, "off") == 0) {
                         led_state = led_state_off;
                     } else if (strcmp(state, "ams_updating") == 0) {
@@ -724,7 +724,7 @@ static esp_err_t led_handler(httpd_req_t *req)
                 }
                 if (httpd_query_key_value(buf, "slot", encoded_param_data, buf_len) == ESP_OK) {
                     slot_number = atoi((char*) encoded_param_data);
-                    ESP_LOGI(TAG, "slot=%" PRIu32, slot_number);
+                    ESP_LOGD(TAG, "slot=%" PRIu32, slot_number);
                     if (slot_number < 1 || slot_number > CONFIG_READER_COUNT) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Slot number error");
                         break;
@@ -745,11 +745,11 @@ static esp_err_t led_handler(httpd_req_t *req)
     } while(0);
 
     if (request_ok) {
-        ESP_LOGI(TAG, "LED request OK");
+        ESP_LOGI(TAG, "Slot %" PRIu32 " LED set to %s", slot_number, state);
         status = ESP_OK;
         led_set(slot_number-1, led_state);
     } else {
-        ESP_LOGI(TAG, "LED request NOK");
+        ESP_LOGW(TAG, "LED request NOK");
     }
 
     if (buf) free(buf);
@@ -814,11 +814,11 @@ static esp_err_t rename_handler(httpd_req_t *req)
             memset(name, 0, buf_len);
 
             if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "name", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(name, encoded_param_data, strnlen(encoded_param_data, buf_len));
-                    ESP_LOGI(TAG, "name=%s", name);
+                    ESP_LOGD(TAG, "name=%s", name);
                     if (!valid_hostname(name)) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal name, use up to 63 letters, digits and hyphens");
                         break;
@@ -940,11 +940,11 @@ static esp_err_t ota_handler(httpd_req_t *req)
             memset(firmware, 0, buf_len);
 
             if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-                ESP_LOGI(TAG, "Found URL query => %s", buf);
+                ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "firmware", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(firmware, encoded_param_data, strnlen(encoded_param_data, buf_len));
-                    ESP_LOGI(TAG, "firmware=%s", firmware);
+                    ESP_LOGD(TAG, "firmware=%s", firmware);
                     if (!valid_firmware_name(firmware)) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal firmware parameter");
                         break;
