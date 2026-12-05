@@ -676,12 +676,18 @@ class FilamentBackend:
 
     def tag_found(self, slot_index: int, tag: Tag):
         """A written tag was found in a slot. sync_printer() sends it to the printer, at once."""
+        # The tag reader shows "updating" on its own when it reads or writes a tag, set the LED again
+        self.led_states[slot_index] = None
+        self.next_printer_sync = 0
+        current: Tag|None = self.shelf.slot(slot_index).tag
+        if current is not None and current.is_valid and current.uid == tag.uid and current.data == tag.data:
+            # Told twice, by the tag reader and by the web app that wrote it. Sending it to the
+            # printer again would only repeat the same setting.
+            logger.debug(f"Slot {slot_index} already has this tag")
+            return
         self.shelf.set_slot_tag(slot_index, tag)
         self.add_tag_to_db(tag)
         self.printer_sync.restart(slot_index)
-        # The tag reader shows "updating" on its own when it reads a tag
-        self.led_states[slot_index] = None
-        self.next_printer_sync = 0
 
     def sync_printer(self):
         """Send the tags of the slots that are not in sync to the printer, again until the AMS

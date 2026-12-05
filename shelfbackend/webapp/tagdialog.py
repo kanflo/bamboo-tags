@@ -248,15 +248,25 @@ class TagDialog:
             saved = _load_last_tag_file().get("next_serial")
             next_serial = saved if isinstance(saved, int) else 1
         _save_last_tag(self.tag, next_serial)
-        await run.io_bound(self._publish, filament_weight, spool_weight, initial_weight)
+        published: bool = await run.io_bound(self._publish, filament_weight, spool_weight, initial_weight)
         self.d.close()
-        ui.notify(f"Wrote the tag in slot {self.slot_index+1}", type="positive")
+        if published:
+            ui.notify(f"Wrote the tag in slot {self.slot_index+1}", type="positive")
+        else:
+            # Newer shelf firmware reports the written tag to the backend too
+            ui.notify(f"Wrote the tag in slot {self.slot_index+1}, but the backend did not answer. "
+                      "The printer gets the filament when the backend hears about the tag from the shelf.", type="warning")
 
-    def _publish(self, filament_weight: int|None, spool_weight: int|None, initial_weight: int|None):
-        """Let the backend know about the new tag and save the weights"""
+    def _publish(self, filament_weight: int|None, spool_weight: int|None, initial_weight: int|None) -> bool:
+        """Let the backend know about the new tag, which it sends to the printer, and save the
+        weights. False if the backend did not take the tag."""
         client = link.client
         response = client.exchange_message(messages.TagFound(self.slot_index, self.tag))
-        logger.info(f"Published tag to backend: {response}")
+        published: bool = isinstance(response, messages.BackendResponse) and response.status == "OK"
+        if published:
+            logger.info(f"Published tag to backend: {response}")
+        else:
+            logger.warning(f"The backend did not take the written tag: {response}")
         if filament_weight is not None or spool_weight is not None:
             response = client.exchange_message(messages.SetFilamentWeightMessage(self.tag.uid, filament_weight, spool_weight, initial_weight))
             logger.info(f"Saved filament weight {filament_weight}g, spool weight {spool_weight}g: {response}")
@@ -264,3 +274,4 @@ class TagDialog:
         if self.spool_weight_edited and spool_weight is not None and spool_weight != known and len(self.tag.maker.strip()) > 0:
             response = client.exchange_message(messages.SaveSpoolWeightMessage(self.tag.maker, self.tag.type_code, spool_weight, True))
             logger.info(f"Saved spool weight {self.tag.maker}/{self.tag.type_code} = {spool_weight}g: {response}")
+        return published

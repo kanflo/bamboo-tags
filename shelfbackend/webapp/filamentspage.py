@@ -457,8 +457,13 @@ class FilamentEditDialog:
         error = write_tag(link.client, slot_index, tag)
         if error is not None:
             return error
-        # Let the backend know about the new tag content, this also updates the database
-        link.client.exchange_message(messages.TagFound(slot_index, tag))
+        # Let the backend know about the new tag content, which it sends to the printer. This also
+        # updates the database.
+        response = link.client.exchange_message(messages.TagFound(slot_index, tag))
+        if not (isinstance(response, messages.BackendResponse) and response.status == "OK"):
+            # Not an error for the dialog: the tag is written, and saving the filament next reports
+            # a backend that does not answer. Newer shelf firmware reports the written tag too.
+            logger.warning(f"The backend did not take the written tag: {response}")
         filament["filament_description"] = tag.filament_description
         return None
 

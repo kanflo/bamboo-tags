@@ -55,6 +55,7 @@ venv/bin/python -m unittest discover -s tests -t .
 | File | Covers |
 | --- | --- |
 | `test_backend_debug.py` | Verbose logging of the backend and the shelf, kept over restarts |
+| `test_backend_tags.py` | Tags found in the shelf, incl. a written tag reported by both the shelf and the web app |
 | `test_backend_leds.py` | Slot LEDs set by the backend, incl. turning a slot off when its tag is removed |
 | `test_framing.py` | The framing of messages between the backend and its clients |
 | `test_messages.py` | Messages as written to the log, with secrets hidden |
