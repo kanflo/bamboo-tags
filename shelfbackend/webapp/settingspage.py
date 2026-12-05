@@ -206,22 +206,26 @@ class SettingsPage:
                 d.done("Failed to rename the shelf.")
                 d.set_buttons_enabled(True)
                 return
-            d.busy("Connecting to the shelf.")
-            start = time.time()
-            while not await run.io_bound(api.ping):
-                if time.time() - start > 30:
-                    d.done("The shelf did not come back after renaming.")
-                    d.set_buttons_enabled(True)
-                    return
-                await asyncio.sleep(5)
+            # A .local address is the shelf's name, so it changes with the name. Save the new address
+            # before waiting, the shelf has its new name even if it is slow to come back, and look for
+            # it under that name, it restarts with it and may not answer to the old one.
             if ".local" in self.shelf_address:
                 address = f"{value}.local"
                 if not await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, address):
-                    d.done("Failed to update the shelf address in the backend.")
+                    d.done(f"The shelf is renamed, but the backend still has the old address. Set it to {address}.")
                     d.set_buttons_enabled(True)
                     return
                 self.shelf_address = address
                 self.address_label.text = address
+                api = readerapi.ReaderAPI(address)
+            d.busy("Connecting to the shelf.")
+            start = time.time()
+            while not await run.io_bound(api.ping):
+                if time.time() - start > 30:
+                    d.done(f"The shelf did not come back as {self.shelf_address} after renaming.")
+                    d.set_buttons_enabled(True)
+                    return
+                await asyncio.sleep(5)
             d.close()
             await self.poll_shelf()
 
