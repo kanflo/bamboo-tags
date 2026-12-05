@@ -31,8 +31,9 @@ async def filaments_page():
 
 
 @ui.page("/settings")
-def settings_page():
-    SettingsPage()
+def settings_page(choose_shelf: bool = False):
+    """choose_shelf opens the shelf address dialog, for the link on the main page"""
+    SettingsPage(choose_shelf)
 
 
 def app_url() -> str:

@@ -38,7 +38,7 @@ async def countdown_close(d: FormDialog, seconds: int = 3):
 
 
 class SettingsPage:
-    def __init__(self):
+    def __init__(self, choose_shelf: bool = False):
         self.shelf_address: str|None = None
         self.shelf_name: str|None = None
         self.firmware_version: str|None = None
@@ -71,6 +71,8 @@ class SettingsPage:
         ui.timer(0.5, self.update)
         ui.timer(SHELF_POLL_INTERVAL, self.poll_shelf, immediate=True)
         ui.timer(1.0, self.update_last_seen)
+        if choose_shelf:
+            ui.timer(0.1, self.edit_shelf_address, once=True)
 
     @staticmethod
     def dot_before(label: ui.label) -> ui.element:

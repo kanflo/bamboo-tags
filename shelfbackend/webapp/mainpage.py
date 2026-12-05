@@ -20,6 +20,22 @@ logger = logging.getLogger(__name__)
 SLOT_COUNT = 4
 # Seconds between fetching the remaining weights, they change after a print job without a shelf update
 WEIGHTS_INTERVAL = 30.0
+# Seconds between asking the backend for the shelf address while there is none
+ADDRESS_INTERVAL = 5.0
+
+# Shown instead of the slots while the backend has no shelf address, on a new installation
+CONNECT_GUIDE = """
+1. **Install the firmware** on the shelf over USB, see *Installing on a new shelf* in
+   `esp32-tags/README.md`.
+2. **Connect the shelf to your WiFi.** Power it on, the green LEDs light up one after the other
+   while it waits. On your phone, open the *ESP SoftAP Prov* app and pick the shelf's hotspot,
+   `bambootags-xxxxxx`. Then choose your WiFi network and enter its password. When the LEDs
+   stop, the shelf is on your WiFi.
+3. **Wait a moment.** The backend looks for shelves on your network and connects to yours by
+   itself. This page then shows its slots.
+
+If you have more than one shelf, or yours is on another network, choose it yourself.
+"""
 
 
 @dataclass(frozen=True)
@@ -105,12 +121,29 @@ class MainPage:
 
         self.dialog_host = ui.element("div")
         with content():
+            with ui.card().classes("w-full gap-2 p-4 sm:p-6") as self.guide:
+                with ui.row().classes("items-center gap-2 no-wrap"):
+                    ui.icon("link", size="sm", color="primary")
+                    ui.label("Connect your shelf").classes("text-h6")
+                ui.markdown(CONNECT_GUIDE).classes("text-body2")
+                with ui.row().classes("items-center gap-3"):
+                    ui.button("Choose shelf", icon="shelves", on_click=lambda: ui.navigate.to("/settings?choose_shelf=true")) \
+                        .props("no-caps unelevated")
+                    with ui.row().classes("items-center gap-2 no-wrap opacity-70"):
+                        ui.spinner(size="1em")
+                        ui.label("Looking for your shelf").classes("text-caption")
+            self.guide.visible = False
             self.grid = ui.element("div").classes("grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 w-full")
+        # The shelf address, None until the backend has one, and when it was last asked for
+        self.shelf_address: str|None = None
+        self.address_checked: float = 0
+        self.checking_address = False
         self.weights_changed = False
         ui.timer(0.3, self.update)
 
     async def update(self):
         self.settings_badge.visible = link.needs_attention
+        await self.check_address()
         await self.fetch_weights()
         if link.version == self.version and link.developer_mode == self.developer_mode and not self.weights_changed:
             return
@@ -131,6 +164,26 @@ class MainPage:
             self.views = list(views)
             self.developer_mode = link.developer_mode
             self.draw_slots()
+
+    async def check_address(self):
+        """Ask the backend for the shelf address until it has one, and show the guide meanwhile"""
+        if self.shelf_address or self.checking_address or not link.connected:
+            return
+        if time.time() - self.address_checked < ADDRESS_INTERVAL:
+            return
+        self.checking_address = True
+        try:
+            self.address_checked = time.time()
+            address = await run.io_bound(link.client.get_setting, SettingType.SHELF_ADDRESS)
+        except Exception as e:
+            logger.error("Failed to get the shelf address", exc_info=e)
+            return
+        finally:
+            self.checking_address = False
+        self.shelf_address = address or None
+        no_shelf = self.shelf_address is None
+        self.guide.visible = no_shelf
+        self.grid.visible = not no_shelf
 
     async def fetch_weights(self):
         """Fetch the remaining weights when the shelf changed (eg. a new tag) and every WEIGHTS_INTERVAL"""
