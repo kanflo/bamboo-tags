@@ -13,7 +13,7 @@
  *  /rename?name=<server>
  *    Rename the device, reflected in mDNS hostname. Causes a reboot. Returns "OK\n" or "ERROR\n"
  *  /led?slot=<slot>&state=<state>
- *    Set led (slot:1..4, state:[ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
+ *    Set led (slot:1..4, state:[off, ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
  *  /writetag?slot=<slot>&tag=<data>
  *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
  *  /status

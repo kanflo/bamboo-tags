@@ -31,6 +31,8 @@ SLOW_RESEND_INTERVAL = 60.0
 LED_UPDATING = "ams_updating"
 LED_SYNCED = "ams_synced"
 LED_ERROR = "ams_error"
+# Set by the backend only for a slot whose tag was removed, the tag reader turns it off itself
+LED_OFF = "off"
 
 
 @dataclass

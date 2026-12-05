@@ -29,7 +29,7 @@ from bambooconfig import cfg
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI, DEFAULT_PORT as SHELF_DEFAULT_PORT
 import shelfdiscovery
-from printersync import PrinterSync
+from printersync import LED_OFF, PrinterSync
 from snitch import ShelfSnitch
 from client import set_debug_mode
 import pybambu_setup  # Must be imported before pybambu # pyright: ignore[reportUnusedImport]
@@ -706,8 +706,16 @@ class FilamentBackend:
             reader: ReaderAPI|None = self.reader
             if reader is None:
                 continue
+            if self.led_states[slot_index] != state:
+                # Replaced while queued, eg. the tag was removed or another one put in the slot
+                logger.debug(f"Not setting the slot {slot_index} LED to {state}, no longer wanted")
+                continue
             if reader.set_led(slot_index+1, state):
                 logger.info(f"Slot {slot_index} LED set to {state}")
+            elif state == LED_OFF:
+                # Not tried again, the tag reader turns it off itself. Firmware before the off
+                # state refuses it.
+                logger.warning(f"Failed to turn off the LED of slot {slot_index}")
             else:
                 logger.error(f"Failed to set the LED of slot {slot_index} to {state}, trying again in {LED_RETRY_INTERVAL:.0f} s")
                 if self.led_states[slot_index] == state:
@@ -1000,7 +1008,13 @@ class FilamentBackend:
         elif isinstance(msg, messages.TagRemoved):
             logger.info(f"Tag removed from slot {msg.slot_index}")
             self.shelf.clear_slot_tag(msg.slot_index)
-            self.led_states[msg.slot_index] = None
+            # The tag reader turns the LED off, but a state of the removed tag that the LED thread
+            # was sending may arrive after that. Turn it off again if the backend has set it.
+            if self.led_states[msg.slot_index] not in (None, LED_OFF):
+                self.led_states[msg.slot_index] = LED_OFF
+                self.led_queue.put((msg.slot_index, LED_OFF))
+            else:
+                self.led_states[msg.slot_index] = None
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderHeartbeat):
             logger.debug(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")

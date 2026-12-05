@@ -706,7 +706,9 @@ static esp_err_t led_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "state", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(state, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGI(TAG, "state=%s", state);
-                    if (strcmp(state, "ams_updating") == 0) {
+                    if (strcmp(state, "off") == 0) {
+                        led_state = led_state_off;
+                    } else if (strcmp(state, "ams_updating") == 0) {
                         led_state = led_state_ams_updating;
                     } else if (strcmp(state, "ams_synced") == 0) {
                         led_state = led_state_ams_synced;

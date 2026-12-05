@@ -95,7 +95,7 @@ class ReaderAPI:
         """Sets the LED state of the ESP32 tag reader. Returns True if successful, False otherwise.
         Args:
             slot_number (int): The number of the LED slot to set (1-4)
-            state (str): The state to set the LED to. One of "ams_updating", "ams_synced", "ams_error"
+            state (str): The state to set the LED to. One of "off", "ams_updating", "ams_synced", "ams_error"
         """
         try:
             response = self.session.get(f"http://{self.reader_address}/led?slot={slot_number}&state={state}", timeout=5)
@@ -163,7 +163,7 @@ class ReaderAPI:
     *  /rename?name=<server>
     *    Rename the device, reflected in mDNS hostname
     *  /led?slot=<slot>&state=<state>
-    *    Set led (slot:1..4, state:[ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
+    *    Set led (slot:1..4, state:[off, ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
     *  /writetag?slot=<slot>&tag=<data>
     *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
     *  /erasetag?slot=<slot>
