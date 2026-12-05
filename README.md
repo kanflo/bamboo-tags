@@ -13,6 +13,17 @@ For obvious reasons, Bambu Lab will never disclose the format and encryption use
 
 Luckily, the AMS can be configured using Bambu Studio which means that this door (probably) never will be closed. That door means that we can create an eco system with our own tags and tag readers (in an open format :smirk:). My end game is placing the tag readers inside the AMS. Given time constraints I opted for placing them outside of the AMS, on the shelf where I place the empty filament boxes. Putting RFID tags on the boxes and placing the boxes in the same order as the filament is placed inside the AMS provides all the information we need to configure the AMS with the correct filament type and color.
 
+## The shelf
+
+![The assembled shelf](docs/bambootags-3.png)
+
+The shelf has one arm per AMS slot, each with a green and a red LED at its tip. Behind the back panel, a tag reader stands up behind each slot.
+
+| Inside the shelf | The electronics |
+| --- | --- |
+| ![The shelf PCB and tag readers in the printed parts](docs/bambootags-2.png) | ![The shelf PCB with the ESP32-S3 board and four tag readers](docs/bambootags-1.png) |
+| The shelf PCB runs along the back and out along each arm to the LEDs, held by the 3D printed parts. | The YD-ESP32-S3 board in the middle and the four MFRC522 tag readers, one per slot. |
+
 ## Shopping list
 
 - A YD-ESP32-S3 board, which plugs into the shelf PCB through the adapter in `hw/filament-shelf-yd-esp32-s3/`.
