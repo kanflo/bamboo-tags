@@ -1047,7 +1047,10 @@ class FilamentBackend:
             else:
                 self.send_message(sock, messages.BackendResponse("Not in test mode"))
         elif isinstance(msg, messages.GetSetting):
-            logger.info(f"Received get setting request: {msg.setting}")
+            if msg.setting == SettingType.SHELF_ADDRESS:
+                logger.debug(f"Received get setting request: {msg.setting}")
+            else:
+                logger.info(f"Received get setting request: {msg.setting}")
             setting_value: str|None = self.settings.get(msg.setting)
             if self.settings.is_sensitive(msg.setting):
                 logger.warning(f"🔴 Received get request for sensitive setting {msg.setting}, ignoring")
@@ -1056,7 +1059,11 @@ class FilamentBackend:
             if setting_value is not None:
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, setting_value))
             else:
-                logger.error(f"🔴 Setting {msg.setting} not found")
+                if msg.setting == SettingType.SHELF_ADDRESS:
+                    # Asked for every few seconds by the setup guide in the web app until there is one
+                    logger.debug("No shelf address yet")
+                else:
+                    logger.error(f"🔴 Setting {msg.setting} not found")
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, None, "Setting not found"))
         elif isinstance(msg, messages.UpdateSetting):
             # Don't log passwords and tokens

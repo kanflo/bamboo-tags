@@ -10,8 +10,9 @@ from nicegui import run, ui
 from datatypes.shelf import FilamentShelf
 from settings import SettingType
 import readerapi
+import shelfdiscovery
 from webapp.backendlink import link
-from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, remaining_color, remaining_percent
+from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, remaining_color, remaining_percent, update_setting
 from webapp.tagdialog import TagDialog
 from webapp.widgets import FormDialog, attention_badge, content, frame, header_button
 
@@ -22,6 +23,8 @@ SLOT_COUNT = 4
 WEIGHTS_INTERVAL = 30.0
 # Seconds between asking the backend for the shelf address while there is none
 ADDRESS_INTERVAL = 5.0
+# How often the guide looks for shelves on the network, in seconds
+SHELF_SEARCH_INTERVAL = 10.0
 
 # Shown instead of the slots while the backend has no shelf address, on a new installation
 CONNECT_GUIDE = """
@@ -34,7 +37,8 @@ CONNECT_GUIDE = """
 3. **Wait a moment.** The backend looks for shelves on your network and connects to yours by
    itself. This page then shows its slots.
 
-If you have more than one shelf, or yours is on another network, choose it yourself.
+If you have more than one shelf, choose yours below. "Blink" lights the LEDs of the shelf you
+picked. If your shelf is on another network, enter its address.
 """
 
 
@@ -126,18 +130,29 @@ class MainPage:
                     ui.icon("link", size="sm", color="primary")
                     ui.label("Connect your shelf").classes("text-h6")
                 ui.markdown(CONNECT_GUIDE).classes("text-body2")
+                # Shown when there are several shelves, the backend picks a single one by itself
+                with ui.row().classes("items-center gap-2 w-full") as self.shelf_chooser:
+                    self.shelf_select = ui.select({}, label="Shelves found").classes("min-w-64")
+                    ui.button("Blink", icon="highlight", on_click=self.identify_chosen) \
+                        .props("no-caps flat").tooltip("Blink the LEDs of this shelf, to tell your shelves apart")
+                    self.use_button = ui.button("Use this shelf", icon="check", on_click=self.use_chosen).props("no-caps unelevated")
+                self.shelf_chooser.visible = False
                 with ui.row().classes("items-center gap-3"):
-                    ui.button("Choose shelf", icon="shelves", on_click=lambda: ui.navigate.to("/settings?choose_shelf=true")) \
-                        .props("no-caps unelevated")
+                    ui.button("Enter an address", icon="edit", on_click=lambda: ui.navigate.to("/settings?choose_shelf=true")) \
+                        .props("no-caps flat")
                     with ui.row().classes("items-center gap-2 no-wrap opacity-70"):
                         ui.spinner(size="1em")
-                        ui.label("Looking for your shelf").classes("text-caption")
+                        self.guide_status = ui.label("Looking for your shelf").classes("text-caption")
             self.guide.visible = False
             self.grid = ui.element("div").classes("grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 w-full")
         # The shelf address, None until the backend has one, and when it was last asked for
         self.shelf_address: str|None = None
         self.address_checked: float = 0
         self.checking_address = False
+        # The shelves on the network while there is no shelf address, and when they were looked for
+        self.shelves_found: list[str] = []
+        self.shelves_searched: float = 0
+        self.searching_shelves = False
         self.weights_changed = False
         ui.timer(0.3, self.update)
 
@@ -184,6 +199,58 @@ class MainPage:
         no_shelf = self.shelf_address is None
         self.guide.visible = no_shelf
         self.grid.visible = not no_shelf
+        if no_shelf:
+            await self.find_shelves()
+
+    async def find_shelves(self):
+        """Look for shelves on the network, and offer them when there are several. With one, the
+        backend uses it by itself."""
+        if self.searching_shelves or time.time() - self.shelves_searched < SHELF_SEARCH_INTERVAL:
+            return
+        self.searching_shelves = True
+        try:
+            shelves = await run.io_bound(shelfdiscovery.find_shelves, 3.0)
+        finally:
+            self.searching_shelves = False
+            self.shelves_searched = time.time()
+        if shelves is None:
+            self.guide_status.text = "Cannot look for shelves (zeroconf is missing), enter the address of your shelf"
+            return
+        self.shelves_found = shelves
+        if len(shelves) == 0:
+            self.guide_status.text = "Looking for your shelf"
+        elif len(shelves) == 1:
+            self.guide_status.text = f"Found {shelves[0]}, connecting to it"
+        else:
+            self.guide_status.text = f"Found {len(shelves)} shelves, choose yours"
+        self.shelf_chooser.visible = len(shelves) > 1
+        if len(shelves) > 1:
+            current = self.shelf_select.value
+            self.shelf_select.set_options(shelves, value=current if current in shelves else None)
+
+    async def identify_chosen(self):
+        address = self.shelf_select.value
+        if not address:
+            ui.notify("Choose a shelf first")
+            return
+        if not await run.io_bound(readerapi.ReaderAPI(address).identify):
+            ui.notify(f"{address} did not answer", type="negative")
+
+    async def use_chosen(self):
+        address = self.shelf_select.value
+        if not address:
+            ui.notify("Choose a shelf first")
+            return
+        self.use_button.set_enabled(False)
+        self.guide_status.text = f"Connecting to {address}"
+        ok = await run.io_bound(update_setting, link.client, SettingType.SHELF_ADDRESS, address)
+        self.use_button.set_enabled(True)
+        if not ok:
+            ui.notify("Failed to set the shelf address in the backend", type="negative")
+            return
+        # Shows the slots at once instead of after ADDRESS_INTERVAL
+        self.address_checked = 0
+        await self.check_address()
 
     async def fetch_weights(self):
         """Fetch the remaining weights when the shelf changed (eg. a new tag) and every WEIGHTS_INTERVAL"""
