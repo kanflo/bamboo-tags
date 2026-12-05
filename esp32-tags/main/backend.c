@@ -38,8 +38,10 @@ static const char *TAG = "backend";
 // Between heartbeats the backend refuses, it will not change its mind every second. /init wakes the
 // heartbeat task at once.
 #define REFUSED_RETRY_S  (10)
-// Between heartbeats that get no answer
+// Between heartbeats that get no answer, doubled for each one up to the longest. The backend calls
+// /init when it is back, which wakes the heartbeat task at once.
 #define RETRY_DELAY_S  (1)
+#define RETRY_DELAY_MAX_S  (30)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port = 0;
@@ -81,6 +83,8 @@ static void backend_heartbeat_task(void *arg)
 {
     // Since when the backend has refused every heartbeat (HTTP 403), 0 if it has not
     int64_t refused_since_us = 0;
+    // The wait after the next heartbeat that gets no answer
+    uint32_t retry_delay_s = RETRY_DELAY_S;
     while (heartbeat_task_running) {
         bool success = false;
         int http_status = 0;
@@ -101,10 +105,24 @@ static void backend_heartbeat_task(void *arg)
                 esp_restart();
             }
         }
-        uint32_t delay_s = success ? HEARTBEAT_DELAY_S
-                         : http_status == HTTP_STATUS_REFUSED ? REFUSED_RETRY_S : RETRY_DELAY_S;
-        // Woken early by backend_init() with a new address
-        (void) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000 * delay_s));
+        uint32_t delay_s;
+        if (success) {
+            delay_s = HEARTBEAT_DELAY_S;
+            retry_delay_s = RETRY_DELAY_S;
+        } else if (http_status == HTTP_STATUS_REFUSED) {
+            delay_s = REFUSED_RETRY_S;
+            retry_delay_s = RETRY_DELAY_S;
+        } else if (!backend_address_known()) {
+            delay_s = RETRY_DELAY_S;
+        } else {
+            // The backend is down or restarting, or the network is
+            delay_s = retry_delay_s;
+            retry_delay_s = retry_delay_s * 2 > RETRY_DELAY_MAX_S ? RETRY_DELAY_MAX_S : retry_delay_s * 2;
+        }
+        // Woken early by backend_init() with a new address, try often again
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000 * delay_s)) > 0) {
+            retry_delay_s = RETRY_DELAY_S;
+        }
     }
     ESP_LOGI(TAG, "Backend heartbeat task exiting");
     vTaskDelete(NULL);
