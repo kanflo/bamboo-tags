@@ -137,6 +137,42 @@ qrencode -o wifi-prov-bambootags-xxxxxx.png '{"ver":"v1","name":"bambootags-xxxx
 Print it and stick it on the shelf, so the next setup only takes a scan.
 `docs/wifi-prov-bambootags-cc6220.png` is an example.
 
+### If WiFi setup fails
+
+The LEDs show what the shelf is doing:
+
+- **Waiting for setup:** the green LEDs light up one after the other, then go
+  out one after the other.
+- **Connecting to your WiFi:** the green and red LEDs light up together, one
+  slot after the other.
+
+**Try again.** A failed attempt, for example a connection error in the app,
+often works the second time. After a failure the shelf stays in setup mode,
+so you can simply start over in the app. This also goes for a mistyped WiFi
+password: the shelf can't join the network and waits for new details.
+
+If it keeps failing:
+
+- Keep your phone on the shelf's hotspot during setup. The hotspot has no
+  internet, and some phones switch back to your home WiFi or warn about it.
+  Choose to stay connected, or turn off mobile data for a moment.
+- Allow the app to use your location if it asks. Phones need it to list WiFi
+  networks.
+- Use a 2.4 GHz network. The shelf can't connect to 5 GHz-only networks.
+- Move the shelf, or your phone, closer to the WiFi router for the setup.
+
+**Starting setup over.** If the shelf keeps trying to connect (the green and
+red pattern), for example because your WiFi name or password has changed,
+press and hold the **WiFi Clear** button on the shelf for 4 seconds. The LEDs
+light up one by one while you hold it. After 4 seconds the shelf forgets its
+WiFi details, and when you let go it restarts and waits for setup again. Let
+go earlier to cancel.
+
+The shelf's log tells why it failed, for example "authentication failed" for
+a wrong password or "access point not found" for a wrong network name. See
+[Connecting the shelf over USB](#connecting-the-shelf-over-usb) and run
+`idf.py -p <serial port> monitor`. As a last resort, see [Recovery](#recovery).
+
 ## Updating over the air
 
 Copy the firmware, `bambootags-<version>.bin` (not the `-usb.bin` image), to
