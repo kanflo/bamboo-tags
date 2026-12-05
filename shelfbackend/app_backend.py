@@ -322,6 +322,8 @@ class FilamentBackend:
         self.shelf_sync_again = False
         # Debug mode set with SetDebugMode, None until set so that each app keeps its own log level
         self.debug_mode: bool|None = None
+        # Set with SetShelfDebugMode, the shelf sends its debug log lines
+        self.shelf_debug_mode: bool = False
 
         # Sends the tags to the printer until the AMS slots match, see sync_printer()
         self.printer_sync = PrinterSync(SHELF_SLOT_COUNT)
@@ -417,6 +419,9 @@ class FilamentBackend:
                 release_shelf(previous_reader, address)
             if rest_api_address and reader.init_reader():
                 logger.info(f"The shelf {name} now uses the REST API at {rest_api_address}")
+                if self.shelf_debug_mode:
+                    # A shelf starts with sending info lines and more severe
+                    self.set_reader_log_level()
             else:
                 logger.info(f"The shelf {name} did not answer, the REST API keeps trying")
             self.sync_shelf_tags()
@@ -755,13 +760,13 @@ class FilamentBackend:
         threading.Thread(target=log_version, name="shelf-version", daemon=True).start()
 
     def set_reader_log_level(self):
-        """Make the tag reader send debug log lines in debug mode, otherwise info lines and more
+        """Make the tag reader send debug log lines in shelf debug mode, otherwise info lines and more
         severe. Done in a thread to not hold up the main loop if the tag reader is slow."""
         reader: ReaderAPI|None = self.reader
         if reader is None:
             logger.warning("No tag reader address, cannot set its log level")
             return
-        level: str = "debug" if self.debug_mode else "info"
+        level: str = "debug" if self.shelf_debug_mode else "info"
         def set_level():
             if reader.set_log_level(level):
                 logger.info(f"Tag reader log level set to {level}")
@@ -951,11 +956,17 @@ class FilamentBackend:
             self.debug_mode = msg.enabled
             set_debug_mode(msg.enabled)
             self.send_message(sock, messages.BackendResponse())
-            self.set_reader_log_level()
             # Clients connecting later get the debug mode in HelloResponse
             for s in self.clients:
                 if self.clients[s].push_requested:
                     self.send_message(s, messages.SetDebugMode(msg.enabled))
+        elif isinstance(msg, messages.SetShelfDebugMode):
+            logger.info(f"Received set shelf debug mode: {msg.enabled}")
+            self.shelf_debug_mode = msg.enabled
+            self.send_message(sock, messages.BackendResponse())
+            self.set_reader_log_level()
+        elif isinstance(msg, messages.GetShelfDebugMode):
+            self.send_message(sock, messages.ShelfDebugModeResponse(self.shelf_debug_mode))
         elif isinstance(msg, messages.ShelfState):
             logger.debug(f"Received shelf state")
             self.send_message(sock, messages.ShelfState(self.shelf))
@@ -994,7 +1005,7 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
             self.forget_leds()
             # The tag reader starts with sending info lines and more severe
-            if self.debug_mode:
+            if self.shelf_debug_mode:
                 self.set_reader_log_level()
         elif isinstance(msg, messages.SyncShelfTags):
             logger.info(f"Received sync shelf tags request")

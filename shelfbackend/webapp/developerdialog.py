@@ -7,6 +7,7 @@ from typing import Any, Awaitable, Callable
 
 from nicegui import run, ui
 
+import messages
 from webapp.backendlink import link
 from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, reset_shelf_setup, service_status, systemctl, unit_name
 from webapp.widgets import FormDialog
@@ -26,15 +27,17 @@ STATUS_COLORS: dict[str, str] = {"active": "positive", "failed": "negative", "ac
 
 
 class DeveloperDialog:
-    """Developer mode and verbose logging, the status of the services with buttons for starting,
-    stopping and restarting them, a button that reboots the shelf and git pull of the checkout.
-    on_saved(developer_mode, verbose_logging, verbose_changed) is awaited on OK and returns an
-    error message or None."""
+    """Developer mode and verbose logging of the backend and of the shelf, the status of the
+    services with buttons for starting, stopping and restarting them, a button that reboots the
+    shelf and git pull of the checkout. on_saved(developer_mode, backend_verbose, shelf_verbose) is
+    awaited on OK and returns an error message or None. A verbose setting is None if unchanged."""
 
     def __init__(self, host: ui.element):
-        self.on_saved: Callable[[bool, bool, bool], Awaitable[str|None]]|None = None
+        self.on_saved: Callable[[bool, bool|None, bool|None], Awaitable[str|None]]|None = None
         self.host = host
         self.verbose_logging: bool = logging.getLogger().getEffectiveLevel() <= logging.DEBUG
+        # Read from the backend in open(), None if that failed
+        self.shelf_verbose_logging: bool|None = None
         self.busy = False
         self.active_states: dict[str, str|None] = {s: None for s in SERVICES}
         self.status_labels: dict[str, ui.label] = {}
@@ -44,8 +47,13 @@ class DeveloperDialog:
         with self.d.body:
             self.developer_mode = ui.switch("Developer mode", value=link.developer_mode)
             ui.label("Shows developer tools, eg. a button that erases a tag.").classes("text-caption opacity-70 -mt-2 ml-12")
-            self.verbose = ui.switch("Verbose logging", value=self.verbose_logging)
-            ui.label("Debug logging in all services, as 'debug on' in the CLI, and debug log lines from the shelf to the shelf log.") \
+            ui.label("Verbose logging").classes("text-subtitle2 mt-3")
+            self.verbose = ui.switch("Backend", value=self.verbose_logging)
+            ui.label("Debug logging in all services, as 'debug on' in the CLI.") \
+                .classes("text-caption opacity-70 -mt-2 ml-12")
+            self.shelf_verbose = ui.switch("Shelf", value=False)
+            self.shelf_verbose.set_enabled(False)
+            ui.label("Debug log lines from the shelf to the shelf log, as 'shelfdebug on' in the CLI.") \
                 .classes("text-caption opacity-70 -mt-2 ml-12")
 
             ui.label("Services").classes("text-subtitle2 mt-3")
@@ -90,6 +98,11 @@ class DeveloperDialog:
 
     async def open(self):
         self.d.open()
+        response = await run.io_bound(link.client.exchange_message, messages.GetShelfDebugMode())
+        if isinstance(response, messages.ShelfDebugModeResponse):
+            self.shelf_verbose_logging = response.enabled
+            self.shelf_verbose.value = response.enabled
+            self.shelf_verbose.set_enabled(True)
         self.git_label.text = await run.io_bound(git_version)
 
     def _update_buttons(self):
@@ -245,8 +258,12 @@ class DeveloperDialog:
     async def ok(self):
         if self.on_saved is not None:
             self.d.set_buttons_enabled(False)
-            error = await self.on_saved(bool(self.developer_mode.value), bool(self.verbose.value),
-                                        bool(self.verbose.value) != self.verbose_logging)
+            backend_verbose: bool = bool(self.verbose.value)
+            shelf_verbose: bool = bool(self.shelf_verbose.value)
+            error = await self.on_saved(
+                bool(self.developer_mode.value),
+                backend_verbose if backend_verbose != self.verbose_logging else None,
+                shelf_verbose if self.shelf_verbose_logging is not None and shelf_verbose != self.shelf_verbose_logging else None)
             self.d.set_buttons_enabled(True)
             if error is not None:
                 self.d.done(error)

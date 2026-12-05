@@ -487,15 +487,19 @@ class SettingsPage:
         dialog.on_saved = self._developer_saved
         await dialog.open()
 
-    async def _developer_saved(self, developer_mode: bool, verbose_logging: bool, verbose_changed: bool) -> str|None:
+    async def _developer_saved(self, developer_mode: bool, backend_verbose: bool|None, shelf_verbose: bool|None) -> str|None:
         if not await run.io_bound(update_setting, link.client, SettingType.DEVELOPER_MODE, str(developer_mode)):
             return "Failed to save developer mode in the backend."
         link.set_developer_mode(developer_mode)
-        if verbose_changed:
-            # The backend sets the log level of all services and the shelf
-            set_debug_mode(verbose_logging)
-            response = await run.io_bound(link.client.exchange_message, messages.SetDebugMode(verbose_logging))
+        if backend_verbose is not None:
+            # The backend sets the log level of all services
+            set_debug_mode(backend_verbose)
+            response = await run.io_bound(link.client.exchange_message, messages.SetDebugMode(backend_verbose))
             if not isinstance(response, messages.BackendResponse):
-                return "Failed to set verbose logging."
+                return "Failed to set verbose logging of the backend."
+        if shelf_verbose is not None:
+            response = await run.io_bound(link.client.exchange_message, messages.SetShelfDebugMode(shelf_verbose))
+            if not isinstance(response, messages.BackendResponse):
+                return "Failed to set verbose logging of the shelf."
         self.developer_label.text = self.developer_status()
         return None

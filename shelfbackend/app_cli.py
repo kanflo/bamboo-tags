@@ -109,12 +109,19 @@ def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
 def cmd_debug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     if len(args) != 1 or args[0] not in ["on", "off"]:
         print("Usage: debug on|off")
-        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off),")
-        print("and makes the shelf send debug log lines (on) or only info lines and more severe (off) to the shelf log")
+        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off)")
         return False
     enabled: bool = args[0] == "on"
     set_debug_mode(enabled)
     return c.exchange_message(messages.SetDebugMode(enabled))
+
+
+def cmd_shelfdebug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
+    if len(args) != 1 or args[0] not in ["on", "off"]:
+        print("Usage: shelfdebug on|off")
+        print("Makes the shelf send debug log lines (on) or only info lines and more severe (off) to the shelf log")
+        return False
+    return c.exchange_message(messages.SetShelfDebugMode(args[0] == "on"))
 
 
 def cmd_help(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
@@ -141,6 +148,7 @@ commands: list[Command] = [
     BackendCommand(["serverquit", "sq"], "Tell server to tell all clients to quit", cmd_server_quit),
     BackendCommand(["push", "p"], "Test push message to all clients", cmd_push),
     BackendCommand(["debug", "d"], "Set debug mode on or off for backend and all clients", cmd_debug),
+    BackendCommand(["shelfdebug"], "Set debug log lines from the shelf on or off", cmd_shelfdebug),
     Command(["q", "quit"], "Quit CLI", cmd_exit),
 ]
 
