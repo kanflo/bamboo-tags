@@ -38,12 +38,9 @@ class BambooConfig:
     backend_host: str = "127.0.0.1"
     backend_port: int = 65432
 
-    # [rest] REST API called by the tag reader, and the OTA firmware server
+    # [rest] REST API called by the tag reader, it also serves the firmware for OTA updates
     rest_address: str = "0.0.0.0"
     rest_port: int = 8000
-    ota_port: int = 4443
-    ota_cert_file: str = "server.crt"
-    ota_key_file: str = "server.key"
 
     # [web] The web UI
     web_address: str = "0.0.0.0"
@@ -90,9 +87,6 @@ _OPTIONS: dict[tuple[str, str], str] = {
     ("backend", "port"): "backend_port",
     ("rest", "address"): "rest_address",
     ("rest", "port"): "rest_port",
-    ("rest", "ota_port"): "ota_port",
-    ("rest", "ota_cert_file"): "ota_cert_file",
-    ("rest", "ota_key_file"): "ota_key_file",
     ("web", "address"): "web_address",
     ("web", "port"): "web_port",
     ("web", "developer_mode"): "developer_mode",
@@ -176,7 +170,7 @@ def _make_data_dir():
 # NiceGUI app, the config file in /etc is never overwritten by 'make install' so it may still have it.
 _OLD_SECTIONS: dict[str, str] = {"remi": "web"}
 
-_PATHS = {"data_dir", "ota_cert_file", "ota_key_file"}
+_PATHS = {"data_dir"}
 
 # Options for the data files before they were all put in data_dir, and the file name there now
 _MOVED: dict[tuple[str, str], str] = {

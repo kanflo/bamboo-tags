@@ -168,20 +168,6 @@ espsecure.py sign_data --version 2 --keyfile signing_key.pem --output bambootags
 
 Install `bambootags-<version>.bin` as in step 3.
 
-### Shelves running firmware from before signed updates
-
-Firmware from before signed updates downloads updates over HTTPS from port
-4443 of the backend, and only from a server with the certificate it was built
-with (`shelfbackend/server.crt` and `server.key`). The backend runs that
-server as long as the two files exist. Such a shelf checks no signatures, so
-it installs the first signed firmware over the air as usual. From then on it
-only takes firmware signed with the same key.
-
-Going back to the previous firmware after a failed upgrade (rollback) is
-handled by the bootloader, which is never updated over the air. A shelf gets
-it with one USB flash (`idf.py -p <serial port> flash`). Until then, a failed
-upgrade has to be fixed over USB.
-
 ## REST API
 
 The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,

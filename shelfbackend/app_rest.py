@@ -1,13 +1,8 @@
 import argparse
-import functools
 import threading
 import logging
 import time
-import http.server
-import ssl
-from multiprocessing import Process
 import os
-from typing import Any
 
 from flask import Flask, request, send_from_directory
 
@@ -32,50 +27,6 @@ shelf_client = ShelfClient(client_name="RestAPI")
 # and does not recover until /init endpoint is called again
 last_heartbeat: float = 0
 TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
-
-class NoDirectoryListingHandler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *args: Any, firmware_dir: str, **kwargs: Any):
-        # Serve files from the firmware directory
-        self.logger = logging.getLogger("otaserver")
-        super().__init__(*args, directory=firmware_dir, **kwargs)
-
-    def list_directory(self, path: Any) -> None:
-        """Return a 404 error instead of listing directory contents."""
-        del path
-        self.send_error(404, "Directory listing not allowed.")
-
-    def end_headers(self):
-        """Override to include specific headers if required."""
-        self.send_header("Access-Control-Allow-Origin", "*")
-        super().end_headers()
-
-    def log_message(self, format: Any, *args: Any):
-        """Redirect HTTP logging messages to the logger with custom formatting."""
-        self.logger.info(format % args)
-
-
-def run_https_ota_server(ota_port: int, firmware_dir: str, cert_file: str, key_file: str):
-    """Run an HTTPS server that serves the OTA update files to tag readers running old firmware,
-    which download them over HTTPS and pin the certificate of server.crt. Firmware with signed
-    updates downloads them from /firmware/ instead (see esp32-tags/README.md), this server
-    can go once no tag reader runs old firmware.
-    """
-    # Define the server address and port
-    SERVER_ADDRESS = ("", ota_port)
-
-    # Create an HTTP server instance with the custom handler
-    handler = functools.partial(NoDirectoryListingHandler, firmware_dir=os.path.abspath(firmware_dir))
-    httpd = http.server.HTTPServer(SERVER_ADDRESS, handler)
-
-    # Create SSL context
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(certfile=cert_file, keyfile=key_file)
-
-    # Wrap the server socket with SSL
-    httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
-
-    logger.info(f"Serving OTA updates from {firmware_dir} on https://localhost:{ota_port}")
-    httpd.serve_forever()
 
 
 def send_shelf_init():
@@ -311,14 +262,6 @@ if __name__ == "__main__":
         logger.warning("Failed to connect to backend, retrying in 5 seconds")
         time.sleep(5)
     logger.info("Connected to backend")
-
-    if os.path.exists(cfg.ota_cert_file) and os.path.exists(cfg.ota_key_file):
-        # For tag readers running firmware from before signed updates
-        server_process = Process(target=run_https_ota_server, daemon=True,
-                                 args=(cfg.ota_port, cfg.firmware_dir, cfg.ota_cert_file, cfg.ota_key_file))
-        server_process.start()
-    else:
-        logger.info("No OTA certificate, tag readers running firmware from before signed updates cannot be upgraded over the air")
 
     heartbeat_thread = threading.Thread(target=heartbeat_check_thread, daemon=True)
     heartbeat_thread.start()
