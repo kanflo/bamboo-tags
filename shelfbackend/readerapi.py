@@ -77,7 +77,8 @@ class ReaderAPI:
             response.raise_for_status()
             return True
         except requests.RequestException as e:
-            logging.error(f"Error initializing tag reader: {e}")
+            # Retried every 35 s while the shelf is away, the caller logs the outcome
+            logging.debug(f"Error initializing tag reader: {e}")
             return False
 
     def rename_reader(self, name: str) -> bool:

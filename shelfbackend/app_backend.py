@@ -27,7 +27,7 @@ import bambooconfig
 import journallog
 from bambooconfig import cfg
 from settings import BackendSettings, SettingType, BAMBU_REGION
-from readerapi import ReaderAPI
+from readerapi import ReaderAPI, DEFAULT_PORT as SHELF_DEFAULT_PORT
 import shelfdiscovery
 from printersync import PrinterSync
 from snitch import ShelfSnitch
@@ -641,6 +641,32 @@ class FilamentBackend:
         self.led_retry_at = [0.0] * SHELF_SLOT_COUNT
         self.next_printer_sync = 0
 
+    def shelf_name(self) -> str:
+        """The shelf address for log lines, without the default port, eg. bambootags-a1b2c3.local"""
+        if self.reader is None:
+            return "(no address)"
+        return self.reader.reader_address.removesuffix(f":{SHELF_DEFAULT_PORT}")
+
+    def log_shelf_connection(self, connected: bool):
+        """Log that the shelf has started or stopped sending heartbeats, with its name and firmware
+        version when it connects. The version is fetched in a thread to not hold up the main loop."""
+        reader: ReaderAPI|None = self.reader
+        address = self.shelf_name()
+        if not connected:
+            logger.warning(f"🔴 The shelf {address} stopped answering")
+            return
+        if reader is None:
+            logger.info(f"🟢 The shelf {address} is connected")
+            return
+        def log_version():
+            info = reader.get_version()
+            name, version = info.get("name"), info.get("version")
+            if version:
+                logger.info(f"🟢 The shelf {name or address} is connected at {address}, firmware {version}")
+            else:
+                logger.info(f"🟢 The shelf {address} is connected")
+        threading.Thread(target=log_version, name="shelf-version", daemon=True).start()
+
     def set_reader_log_level(self):
         """Make the tag reader send debug log lines in debug mode, otherwise info lines and more
         severe. Done in a thread to not hold up the main loop if the tag reader is slow."""
@@ -868,7 +894,7 @@ class FilamentBackend:
             self.tag_found(msg.slot_index, msg.tag)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderRebooted):
-            logger.info("Tag reader rebooted")
+            logger.info(f"The shelf {self.shelf_name()} restarted")
             if self.ota_in_progress:
                 # It restarts after reporting the end of an upgrade, not during one
                 self.ota_failed("the tag reader restarted during the upgrade")
@@ -893,6 +919,8 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderHeartbeat):
             logger.debug(f"Received ESP32 heartbeat, is beating: {msg.is_beating}")
+            if msg.is_beating != self.shelf.esp32_is_connected:
+                self.log_shelf_connection(msg.is_beating)
             self.shelf.esp32_is_connected = msg.is_beating
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ListClients):

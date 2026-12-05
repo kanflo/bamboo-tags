@@ -2,6 +2,7 @@ import argparse
 import threading
 import logging
 import time
+from enum import Enum
 import os
 
 from flask import Flask, request, send_from_directory
@@ -29,37 +30,41 @@ last_heartbeat: float = 0
 TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
 
 
-def send_shelf_init():
-    """Send the /init command to the tag reader to initialize it and let it know where this REST API runs."""
-    logger.info("Sending shelf init to tag reader")
-    shelf_address: str = ""
-    rest_api_address: str = ""
+class InitResult(Enum):
+    DONE = "done"
+    FAILED = "failed"
+    NO_ADDRESS = "no address"  # Not an error, the backend has not found a shelf yet
 
+
+def send_shelf_init(quiet: bool = False) -> InitResult:
+    """Send the /init command to the tag reader to initialize it and let it know where this REST API runs.
+    quiet logs the attempt at DEBUG, for repeated attempts at a shelf that does not answer."""
+    log_attempt = logger.debug if quiet else logger.info
     response: messages.Message|messages.GetShelfAddressResponse|None = shelf_client.exchange_message(messages.GetShelfAddress())
     if not response:
         logger.error("Failed to get shelf address from backend")
-        return
+        return InitResult.FAILED
 
     if not isinstance(response, messages.GetShelfAddressResponse):
         logger.error("Invalid response type from backend, expected GetShelfAddressResponse")
-        return
+        return InitResult.FAILED
 
     if response.shelf_address is None:
-        logger.error("Shelf address is not set in backend, cannot initialize tag reader")
-        return
+        return InitResult.NO_ADDRESS
 
-    shelf_address = response.shelf_address
-    rest_api_address = response.rest_api_address
-    logger.info(f"Got shelf address from backend: {shelf_address}")
+    shelf_address: str = response.shelf_address
+    rest_api_address: str = response.rest_api_address
+    log_attempt(f"Telling the shelf {shelf_address} to use the REST API at {rest_api_address}")
 
     api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address, rest_api_address)
-    if api.init_reader():
-        logger.info("Successfully initialized tag reader")
-        # Let the backend pick up the tags already in the shelf
-        if not shelf_client.exchange_message(messages.SyncShelfTags()):
-            logger.error("Failed to send SyncShelfTags message to backend")
-    else:
-        logger.error("Failed to initialize tag reader")
+    if not api.init_reader():
+        log_attempt(f"The shelf {shelf_address} did not answer, retrying every {TAG_READER_HEARTBEAT_INTERVAL_S} s")
+        return InitResult.FAILED
+    logger.info(f"The shelf {shelf_address} now uses the REST API at {rest_api_address}")
+    # Let the backend pick up the tags already in the shelf
+    if not shelf_client.exchange_message(messages.SyncShelfTags()):
+        logger.error("Failed to send SyncShelfTags message to backend")
+    return InitResult.DONE
 
 
 class HeartbeatRequestFilter(logging.Filter):
@@ -78,17 +83,28 @@ class HeartbeatRequestFilter(logging.Filter):
 
 def heartbeat_check_thread():
     """A thread that checks if the heartbeat from the tag reader has been received recently.
-    If not, it calls the /init endpoint again to reinitialize the connection."""
-    global last_heartbeat
+    If not, it calls the /init endpoint again to reinitialize the connection. Logs each change
+    once, the repeated attempts at a shelf that does not answer are logged at DEBUG."""
     logger.info("Starting heartbeat check thread")
-    send_shelf_init()
+    last_result: InitResult|None = None
+
+    def init(quiet: bool):
+        nonlocal last_result
+        result = send_shelf_init(quiet)
+        if result == InitResult.NO_ADDRESS and last_result != InitResult.NO_ADDRESS:
+            logger.info("No shelf address yet, waiting for the backend to find a shelf")
+        last_result = result
+
+    init(quiet=False)
     while True:
         time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
         logger.debug(f"Time since last heartbeat: {int(time.time() - last_heartbeat)}s")
         if time.time() - last_heartbeat > TAG_READER_HEARTBEAT_INTERVAL_S:
-            logger.warning("🔴 No heartbeat received from tag reader")
+            if last_result == InitResult.DONE:
+                logger.warning("🔴 No heartbeat received from the shelf, trying to reconnect")
             try:
-                send_shelf_init()
+                # Quiet after the first failed attempt, as it is retried every interval
+                init(quiet=last_result in (InitResult.FAILED, InitResult.NO_ADDRESS))
                 if not shelf_client.is_connected():
                     logger.warning("Not connected to backend, trying to reconnect")
                     shelf_client.connect()
@@ -96,6 +112,9 @@ def heartbeat_check_thread():
                     logger.error("Failed to send TagReaderHeartbeat message to backend")
             except Exception as e:
                 logger.error("Error sending TagReaderHeartbeat message to backend", exc_info=e)
+        elif last_result != InitResult.DONE:
+            # The shelf found the REST API by itself, eg. after a restart with a saved address
+            last_result = InitResult.DONE
 
 
 @app.route("/heartbeat")
@@ -111,7 +130,7 @@ def rest_heartbeat():
 @app.route("/reboot")
 def rest_reboot():
     """Called when the tag reader has rebooted."""
-    logger.info("Tag reader rebooted")
+    logger.info(f"The shelf at {request.remote_addr} restarted")
     if not shelf_client.exchange_message(messages.TagReaderRebooted()):
         logger.error("Failed to send TagReaderRebooted message to backend")
     return "OK"
