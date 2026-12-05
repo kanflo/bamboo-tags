@@ -4,11 +4,33 @@ ESP-IDF firmware for the ESP32-S3 in the shelf. It reads the four tag readers,
 drives the slot LEDs and has a small REST API for the backend. See the
 [top level README](../README.md) for how the shelf fits into the system.
 
+## Connecting the shelf over USB
+
+The shelf runs on a YD-ESP32-S3 board, which has two USB-C connectors side by
+side at one end. Use the one next to the small CH343 chip and the TX/RX LEDs:
+on the side of the board with the module and the buttons, with the connectors
+facing you, it's the **right** one. It goes through a USB-to-serial chip, so it
+works whatever state the firmware is in, and it also shows the shelf's log. The
+other connector is the ESP32-S3's own USB port.
+
+Use a USB-C cable that carries data, as some cables only charge. Windows and
+macOS may need the CH343 driver, which is in `docs/esp32/YD-ESP32-S3/`.
+
+The serial port is usually `COM<n>` on Windows, `/dev/cu.wchusbserial…` or
+`/dev/cu.usbmodem…` on macOS and `/dev/ttyACM0` on Linux. In the browser tool
+below you pick it from a list.
+
+The board has two buttons next to the module: **RST** (reset) and **BOOT**.
+The tools normally put the board in flashing mode by themselves. If they fail
+to connect, put it in flashing mode by hand: hold BOOT, press and release RST,
+then let go of BOOT. When flashing is done, press RST to start the new
+firmware.
+
 ## Installing on a new shelf
 
 Each release has a USB image, `bambootags-<version>-usb.bin`, with everything
 the shelf needs: the bootloader, the partition table and the firmware.
-Connect the shelf with a USB cable and write the image at address `0x0`,
+Connect the shelf as described above and write the image at address `0x0`,
 either from the browser with [ESP Tool](https://espressif.github.io/esptool-js/)
 (Chrome or Edge) or with esptool:
 
@@ -18,6 +40,30 @@ esptool.py -p <serial port> write_flash 0x0 bambootags-<version>-usb.bin
 
 The USB image erases the settings, so set up WiFi again afterwards. Later
 updates go over the air and need no cable.
+
+## Recovery
+
+The USB image also brings back a shelf that is in trouble, for example one
+that:
+
+- keeps restarting or never gets its LEDs going, even after the automatic
+  rollback to the previous firmware
+- can't join the network because of wrong WiFi or backend settings
+- refuses every update because the firmware it runs is signed with a key you
+  no longer have
+
+Install the USB image of the latest release as for a new shelf. It replaces
+the bootloader, the partition table and the firmware, and erases the settings.
+The shelf then opens its WiFi setup hotspot, see [WiFi setup](#wifi-setup).
+
+If the shelf still misbehaves, erase the whole flash first and then write the
+USB image again:
+
+```bash
+esptool.py -p <serial port> erase_flash
+```
+
+In ESP Tool, press "Erase Flash" before "Program".
 
 ## Building
 
@@ -36,7 +82,8 @@ set in `sdkconfig`.
 
 ## Flashing your own build over USB
 
-Connect the shelf with a USB cable and run:
+Connect the shelf as described in
+[Connecting the shelf over USB](#connecting-the-shelf-over-usb) and run:
 
 ```bash
 idf.py -p <serial port> flash
