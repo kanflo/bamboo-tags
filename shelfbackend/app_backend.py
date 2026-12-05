@@ -28,6 +28,7 @@ import journallog
 from bambooconfig import cfg
 from settings import BackendSettings, SettingType, BAMBU_REGION
 from readerapi import ReaderAPI
+import shelfdiscovery
 from printersync import PrinterSync
 from snitch import ShelfSnitch
 from client import set_debug_mode
@@ -280,6 +281,10 @@ class FilamentBackend:
         # Filaments that would run out in a print job, (print generation, tray -> (type code, color)),
         # found by the print job thread and applied to the shelf by the main loop
         self.runout_checks: queue.Queue[tuple[int, dict[int, tuple[str, str]]]] = queue.Queue()
+        # The address of the only shelf on the network, found by the discovery thread and used by the
+        # main loop if there is still no shelf address
+        self.discovered_shelves: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=self._shelf_discovery_thread, name="shelf-discovery", daemon=True).start()
         self.shelf_sync_lock = threading.Lock()
         self.shelf_sync_running = False
         self.shelf_sync_again = False
@@ -309,6 +314,34 @@ class FilamentBackend:
         # (generation, state, progress) of a print job that ended before it was found in the cloud
         self.pending_end: tuple[int, str, int|None]|None = None
         threading.Thread(target=self._led_thread, name="leds", daemon=True).start()
+
+    def _shelf_discovery_thread(self):
+        """Look for shelves over mDNS while there is no shelf address. If there is only one, the main
+        loop uses it, with more the user picks one in the web app."""
+        DISCOVERY_INTERVAL_S = 30
+        reported: list[str]|None = None
+        while True:
+            if not self.settings.get(SettingType.SHELF_ADDRESS):
+                shelves = shelfdiscovery.find_shelves()
+                if shelves is None:
+                    # The zeroconf package is missing, logged by find_shelves
+                    return
+                if len(shelves) == 1:
+                    self.discovered_shelves.put(shelves[0])
+                elif shelves != reported:
+                    if shelves:
+                        logger.warning(f"Found {len(shelves)} shelves, set the address of yours in the web app: {', '.join(shelves)}")
+                    else:
+                        logger.info("No shelf address, and no shelf found on the network yet")
+                reported = shelves
+            time.sleep(DISCOVERY_INTERVAL_S)
+
+    def set_shelf_address(self, address: str):
+        """Use the shelf at address, eg. "bambootags-a1b2c3.local" or "192.168.1.10:8000", and save it"""
+        self.settings.set(SettingType.SHELF_ADDRESS, address)
+        self.settings.save()
+        self.reader = ReaderAPI(address)
+        self.forget_leds()
 
     def start_cloud_check(self):
         """Check in the background if the saved Bambu token can access Bambu Cloud"""
@@ -871,10 +904,7 @@ class FilamentBackend:
         elif isinstance(msg, messages.SetShelfAddress):
             # Address is expected to be valid and something like "bambootags.local:8000"
             logger.info(f"Received set shelf address request: {msg.address}")
-            self.settings.set(SettingType.SHELF_ADDRESS, msg.address)
-            self.settings.save()
-            self.reader = ReaderAPI(msg.address)
-            self.forget_leds()
+            self.set_shelf_address(msg.address)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfAddress):
             logger.info(f"Received get shelf address request")
@@ -1112,6 +1142,11 @@ class FilamentBackend:
             self.drop_dead_clients()
             while not self.shelf_tag_lists.empty():
                 self.apply_shelf_tags(self.shelf_tag_lists.get())
+            while not self.discovered_shelves.empty():
+                address = self.discovered_shelves.get()
+                if not self.settings.get(SettingType.SHELF_ADDRESS):
+                    logger.info(f"🟢 Found the shelf {address} on the network, using it")
+                    self.set_shelf_address(address)
             while not self.runout_checks.empty():
                 generation, runout = self.runout_checks.get()
                 if generation == self.print_generation:

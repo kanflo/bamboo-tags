@@ -25,11 +25,14 @@
  *  /ota?firmware=<firmware>
  *    Initiate OTA update with the specified firmware
  *
- * Please keen this API and ../new-shelfbackend/readerapi.py in sync
+ * Please keep this API and ../../shelfbackend/readerapi.py in sync
  */
 
 #include <stdio.h>
 #include <stdint.h>
+
+/* The port of the REST API, also advertised over mDNS */
+#define REST_API_PORT (8000)
 
 void restapi_init(char *backend_address, uint32_t backend_port);
 void restapi_deinit(void);

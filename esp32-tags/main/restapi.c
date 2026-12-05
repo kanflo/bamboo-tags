@@ -42,7 +42,6 @@ static const char *TAG = "api";
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port;
 
-static uint32_t local_rest_port = 8000;
 
 static httpd_handle_t g_server = NULL;
 
@@ -184,7 +183,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_uri_handlers = MAX_URI_HANDLERS;
     config.lru_purge_enable = true;
-    config.server_port = local_rest_port;
+    config.server_port = REST_API_PORT;
 
     memset(g_backend_address, 0, sizeof(g_backend_address));
     strncpy(g_backend_address, backend_address, MAX_BACKEND_ADDRESS-1);

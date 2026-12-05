@@ -187,27 +187,14 @@ static void initialise_mdns(const char *mdns_hostname)
     // Set mDNS hostname (required if you want to advertise services)
     ESP_ERROR_CHECK(mdns_hostname_set(mdns_hostname));
     ESP_LOGI(TAG, "mDNS hostname set to %s", mdns_hostname);
-    // Set default mDNS instance name
-    ESP_ERROR_CHECK(mdns_instance_name_set("The open Bambulab tag reader"));
-#if 0
-    //structure with TXT records
-    mdns_txt_item_t serviceTxtData[3] = {
-        {"board", "esp32"},
-        {"u", "user"},
-        {"p", "password"}
+    // The instance name is shown when browsing, the hostname tells shelves apart
+    ESP_ERROR_CHECK(mdns_instance_name_set(mdns_hostname));
+    // Advertise the REST API. A backend without a shelf address looks for this service, and uses
+    // the shelf if it finds only one.
+    mdns_txt_item_t txt[] = {
+        {"version", BUILD_FULL_REV},
     };
-
-    //initialize service
-    ESP_ERROR_CHECK(mdns_service_add("BambooTags", "_http", "_tcp", 80, serviceTxtData, 3));
-    ESP_ERROR_CHECK(mdns_service_subtype_add_for_host("BambooTags", "_http", "_tcp", NULL, "_server"));
-#endif
-
-#if 0
-    //add another TXT item
-    ESP_ERROR_CHECK(mdns_service_txt_item_set("_http", "_tcp", "path", "/foobar"));
-    //change TXT item value
-    ESP_ERROR_CHECK(mdns_service_txt_item_set_with_explicit_value_len("_http", "_tcp", "u", "admin", strlen("admin")));
-#endif
+    ESP_ERROR_CHECK(mdns_service_add(NULL, "_bambootags", "_tcp", REST_API_PORT, txt, sizeof(txt) / sizeof(txt[0])));
 }
 
 void gpio_init(void)

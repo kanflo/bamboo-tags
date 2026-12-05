@@ -78,7 +78,8 @@ class BackendSettings:
 
     def defaults(self):
         """Set default values for settings if they are not already set."""
-        # No shelf address: each shelf has its own name, eg. bambootags-a1b2c3.local, set in the web app
+        # No shelf address: each shelf has its own name, eg. bambootags-a1b2c3.local. The backend uses
+        # the shelf it finds on the network if there is only one, otherwise it is set in the web app.
         self.set(SettingType.BAMBU_API_KEY, "")
         self.set(SettingType.BAMBU_USER_EMAIL, "")
         self.set(SettingType.BAMBU_USER_PASSWORD, "")

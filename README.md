@@ -63,7 +63,7 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
    make start
    ```
 
-4. Open `http://<host>:8080`. In Settings, set the shelf address, `bambootags-xxxxxx.local` with the name of its setup hotspot (see [WiFi setup](esp32-tags/README.md#wifi-setup)), the printer and log in to Bambu Cloud.
+4. Open `http://<host>:8080`. In Settings, set the printer and log in to Bambu Cloud. The backend finds the shelf by itself if it is the only one on your network. Otherwise set the shelf address, `bambootags-xxxxxx.local` with the name of its setup hotspot (see [WiFi setup](esp32-tags/README.md#wifi-setup)).
 
 `make venv` also fetches pybambu, the ha-bambulab submodule. [system/README.md](system/README.md) has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
 
