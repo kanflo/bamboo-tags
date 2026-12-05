@@ -154,7 +154,7 @@ class SettingsPage:
         d = FormDialog(self.dialog_host, "Change shelf address")
         with d.body:
             address = ui.input("Shelf address", value=self.shelf_address or "",
-                               placeholder="eg. bambootags.local or 192.168.1.10").classes("w-full")
+                               placeholder="eg. bambootags-a1b2c3.local or 192.168.1.10").classes("w-full")
 
         async def ok():
             value = str(address.value or "").strip()

@@ -8,6 +8,7 @@
 #include <nvs_flash.h>
 #include <nvs.h>
 #include "esp_system.h"
+#include "esp_mac.h"
 
 #include "settings.h"
 
@@ -155,6 +156,15 @@ static bool item_exists(settings_item_id_t item_id)
     return exists;
 }
 
+/* The default hostname of this shelf, the prefix and the last three bytes of the WiFi station MAC */
+void settings_default_hostname(char* hostname, size_t max_len)
+{
+    uint8_t mac[6];
+    // Read from eFuse, works before WiFi is started
+    ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_STA));
+    snprintf(hostname, max_len, DEFAULT_HOSTNAME_PREFIX "%02x%02x%02x", mac[3], mac[4], mac[5]);
+}
+
 /* Set default values for settings that have not been stored, existing settings are kept */
 static void default_settings(void)
 {
@@ -163,8 +173,10 @@ static void default_settings(void)
         settings_set_uint32(settings_item_version, SETTINGS_VERSION);
     }
     if (!item_exists(settings_item_mdns_hostname)) {
-        // The backend finds new devices using the default hostname
-        settings_set_string(settings_item_mdns_hostname, DEFAULT_MDNS_HOSTNAME);
+        // The backend finds the shelf by its hostname, so each shelf gets its own
+        char hostname[DEFAULT_HOSTNAME_LENGTH + 1];
+        settings_default_hostname(hostname, sizeof(hostname));
+        settings_set_string(settings_item_mdns_hostname, hostname);
     }
     if (!item_exists(settings_item_backend_address)) {
         settings_set_string(settings_item_backend_address, "");

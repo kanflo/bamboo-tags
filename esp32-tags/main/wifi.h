@@ -4,9 +4,6 @@
 
 #include "esp_netif.h"
 
-/* Prefix of the SoftAP SSID used during provisioning, the last three bytes of the MAC are appended */
-#define WIFI_PROV_SSID_PREFIX "bambootags-"
-
 /* How long the Wi-Fi clear button must be held to clear the credentials */
 #define WIFI_CLEAR_HOLD_MS  (4000)
 

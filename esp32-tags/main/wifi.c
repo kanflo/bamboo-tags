@@ -108,10 +108,9 @@ static void start_provisioning(void)
     };
     ESP_ERROR_CHECK(wifi_prov_mgr_init(config));
 
-    uint8_t mac[6];
-    char service_name[sizeof(WIFI_PROV_SSID_PREFIX) + 6];
-    ESP_ERROR_CHECK(esp_wifi_get_mac(WIFI_IF_STA, mac));
-    snprintf(service_name, sizeof(service_name), WIFI_PROV_SSID_PREFIX "%02x%02x%02x", mac[3], mac[4], mac[5]);
+    // The default hostname, also when the shelf has been renamed, as the QR code for setup has it
+    char service_name[DEFAULT_HOSTNAME_LENGTH + 1];
+    settings_default_hostname(service_name, sizeof(service_name));
 
     ESP_LOGI(TAG, "Starting provisioning hotspot '%s'", service_name);
     led_global_set(led_global_state_wifi_provisioning);

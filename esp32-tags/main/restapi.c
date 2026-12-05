@@ -379,11 +379,13 @@ static esp_err_t version_handler(httpd_req_t *req)
     }
 
     esp_err_t status;
-    bool name_ok = settings_get_string(settings_item_mdns_hostname, mdns_name, sizeof(mdns_name));
+    if (!settings_get_string(settings_item_mdns_hostname, mdns_name, sizeof(mdns_name)) || strlen(mdns_name) == 0) {
+        settings_default_hostname(mdns_name, sizeof(mdns_name));
+    }
     (void) httpd_resp_send_str(req, "{\n");
 
     (void) httpd_resp_send_str(req, "  \"name\": \"");
-    (void) httpd_resp_send_str(req, name_ok ? mdns_name : DEFAULT_MDNS_HOSTNAME);
+    (void) httpd_resp_send_str(req, mdns_name);
     (void) httpd_resp_send_str(req, "\",\n");
 
     (void) httpd_resp_send_str(req, "  \"version\": \"");

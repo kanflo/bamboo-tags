@@ -97,14 +97,21 @@ network, it also sends its log over UDP to the backend host.
 
 ## WiFi setup
 
-A shelf without WiFi details opens a WiFi hotspot named `bambootags-xxxxxx`,
-where `xxxxxx` is the end of the shelf's MAC address, so each shelf has its own
-name. The hotspot is open, with no password.
+Each shelf has its own name, `bambootags-xxxxxx`, where `xxxxxx` is the end of
+the shelf's MAC address. A shelf without WiFi details opens a WiFi hotspot with
+that name. The hotspot is open, with no password.
 
 Install "ESP SoftAP Prov" on your phone and use it to give the shelf your WiFi
 details. You can scan a QR code for the shelf, or press "I don't have a QR
 code" and pick the hotspot from the list. If scanning the QR code gives a
 connection error, use "I don't have a QR code" instead.
+
+Once the shelf is on your network it is reachable as `bambootags-xxxxxx.local`.
+Enter that as the shelf address in the Settings page of the web app, so the
+backend can find the shelf. If you rename the shelf in the web app, the
+address follows the new name, while the setup hotspot keeps the original
+name. Shelves with older firmware were all called `bambootags`, and keep that
+name until they are renamed or their settings are erased.
 
 ### Making a QR code for a shelf
 

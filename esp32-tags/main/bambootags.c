@@ -177,8 +177,7 @@ static void get_hostname(char *hostname, size_t max_len)
 {
     if (!settings_get_string(settings_item_mdns_hostname, hostname, max_len) || strlen(hostname) == 0) {
         ESP_LOGI(TAG, "Failed to get mDNS hostname from settings, using default");
-        strncpy(hostname, DEFAULT_MDNS_HOSTNAME, max_len - 1);
-        hostname[max_len - 1] = 0;
+        settings_default_hostname(hostname, max_len);
     }
 }
 
@@ -357,7 +356,6 @@ void app_main(void)
 
     uint8_t mac[6];
     esp_wifi_get_mac(ESP_IF_WIFI_STA, mac);
-    // @todo: use to set default mDNS hostname, e.g. "bamboo-tags-xxxxxx"
     ESP_LOGI(TAG, "MAC Address: %02x:%02x:%02x:%02x:%02x:%02x\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
     led_global_set(led_global_state_none);
