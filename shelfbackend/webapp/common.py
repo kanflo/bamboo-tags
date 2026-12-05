@@ -175,6 +175,8 @@ def get_shelf_info(address: str) -> dict[str, str|None]:
 
 # A firmware version is its UTC build time and git revision, eg. "20261201-142530-6dd71ff"
 FIRMWARE_VERSION_PATTERN = r"(\d{8}-\d{6})-[a-f0-9]{7}(?:-dirty)?"
+# Firmware files are named bambootags-<version>.bin, as release.sh names them
+FIRMWARE_PREFIX = "bambootags-"
 
 
 def list_firmware() -> tuple[list[str], str|None]:
@@ -184,17 +186,22 @@ def list_firmware() -> tuple[list[str], str|None]:
         return [], f"Firmware directory {firmware_dir} not found."
     try:
         files = [fw for fw in os.listdir(firmware_dir)
-                 if re.fullmatch(f"esp32-tags-{FIRMWARE_VERSION_PATTERN}\\.bin", fw)]
+                 if re.fullmatch(f"{FIRMWARE_PREFIX}{FIRMWARE_VERSION_PATTERN}\\.bin", fw)]
     except OSError as e:
         return [], f"Cannot read firmware directory {firmware_dir}: {e}"
     if len(files) == 0:
-        return [], f"No firmware files (esp32-tags-*.bin) in {firmware_dir}."
+        return [], f"No firmware files ({FIRMWARE_PREFIX}*.bin) in {firmware_dir}."
     return sorted(files, reverse=True), None
 
 
 def firmware_version(file_name: str) -> str:
-    """The version of a firmware file, eg. "20261201-142530-6dd71ff" for esp32-tags-20261201-142530-6dd71ff.bin"""
-    return file_name.removeprefix("esp32-tags-").removesuffix(".bin")
+    """The version of a firmware file, eg. "20261201-142530-6dd71ff" for bambootags-20261201-142530-6dd71ff.bin"""
+    return file_name.removeprefix(FIRMWARE_PREFIX).removesuffix(".bin")
+
+
+def firmware_file(version: str) -> str:
+    """The file name of a firmware version, the reverse of firmware_version"""
+    return f"{FIRMWARE_PREFIX}{version}.bin"
 
 
 def newer_firmware(running_version: str|None) -> str|None:

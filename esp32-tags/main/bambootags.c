@@ -17,6 +17,7 @@
 #include "protocol_examples_common.h"
 #include "driver/gpio.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
 
 #include "mdns.h"
 
@@ -44,6 +45,10 @@
 
 // Times a tag is read before giving up, a tag moved while being read fails
 #define TAG_READ_ATTEMPTS (3)
+
+// A new firmware that is not up and running this long after an upgrade is rolled back, eg. one
+// that never gets on the network. Crashing before then rolls it back at once.
+#define ROLLBACK_TIMEOUT_S (5 * 60)
 
 static const char *TAG = "main";
 SemaphoreHandle_t rc522_mutex;
@@ -271,11 +276,65 @@ static bool init_scanner(uint32_t index, rc522_spi_config_t *config, rc522_drive
     return true;
 }
 
+static void rollback_timeout(void *arg)
+{
+    ESP_LOGE(TAG, "The new firmware did not start within %d s, rolling back to the previous firmware", ROLLBACK_TIMEOUT_S);
+    (void) esp_ota_mark_app_invalid_rollback_and_reboot();
+    // Only returns if there is no firmware to go back to
+    ESP_LOGE(TAG, "No previous firmware to roll back to");
+}
+
+// Set when this firmware runs on trial after an upgrade
+static bool firmware_on_trial = false;
+static esp_timer_handle_t rollback_timer = NULL;
+
+/**
+ * After an upgrade the bootloader starts the new firmware on trial, it goes back to the previous
+ * firmware if the new one restarts before it is marked as working. Starts a timer that rolls
+ * back a firmware that hangs.
+ */
+static void start_rollback_timer(void)
+{
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK ||
+        state != ESP_OTA_IMG_PENDING_VERIFY) {
+        return;
+    }
+    firmware_on_trial = true;
+    ESP_LOGW(TAG, "First start of new firmware, it is rolled back unless it starts within %d s", ROLLBACK_TIMEOUT_S);
+    const esp_timer_create_args_t args = {
+        .callback = rollback_timeout,
+        .name = "rollback",
+    };
+    if (esp_timer_create(&args, &rollback_timer) != ESP_OK ||
+        esp_timer_start_once(rollback_timer, (uint64_t) ROLLBACK_TIMEOUT_S * 1000000) != ESP_OK) {
+        // A crash still rolls back
+        ESP_LOGE(TAG, "Failed to start the rollback timer");
+    }
+}
+
+/* The firmware is up and running, keep it */
+static void mark_firmware_valid(void)
+{
+    if (!firmware_on_trial) {
+        return;
+    }
+    if (rollback_timer != NULL) {
+        (void) esp_timer_stop(rollback_timer);
+    }
+    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+        ESP_LOGI(TAG, "New firmware marked as working");
+    } else {
+        ESP_LOGE(TAG, "Failed to mark the new firmware as working");
+    }
+}
+
 void app_main(void)
 {
     // First, so that the boot log is kept until it can be sent
     udplog_init();
     settings_init();
+    start_rollback_timer();
     gpio_init();
     led_init();
 
@@ -327,6 +386,10 @@ void app_main(void)
     init_scanner(1, &scanner_2_config, &driver_2, &scanner_2);
     init_scanner(2, &scanner_3_config, &driver_3, &scanner_3);
     init_scanner(3, &scanner_4_config, &driver_4, &scanner_4);
+
+    // On the network with the REST API running, so the shelf can be upgraded again. A scanner
+    // that failed is not reason to roll back, it may be the hardware.
+    mark_firmware_valid();
 }
 
 /** Stop scanner tasks */

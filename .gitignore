@@ -143,3 +143,15 @@ shelfbackend/data/filaments.sql
 
 # macOS Finder metadata
 .DS_Store
+
+# Firmware signing keys, never commit them (esp32-tags/README.md)
+esp32-tags/keys/
+
+# Release images made by release.sh
+esp32-tags/release/
+
+# Runtime state written by the backend
+shelfbackend/data/last_tag.yaml
+
+# Components downloaded by idf.py
+test/basic/managed_components/

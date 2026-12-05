@@ -1,11 +1,5 @@
 menu "Shelf OTA Configuration"
 
-    config SHELFOTA_SKIP_COMMON_NAME_CHECK
-        bool "Skip server certificate CN fieldcheck"
-        default n
-        help
-            This allows you to skip the validation of OTA server certificate CN field.
-
     config SHELFOTA_SKIP_VERSION_CHECK
         bool "Skip firmware version check"
         default n

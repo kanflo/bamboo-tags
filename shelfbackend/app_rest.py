@@ -9,7 +9,7 @@ from multiprocessing import Process
 import os
 from typing import Any
 
-from flask import Flask, request
+from flask import Flask, request, send_from_directory
 
 from client import ShelfClient
 from datatypes.shelf import SHELF_SLOT_COUNT
@@ -55,9 +55,10 @@ class NoDirectoryListingHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def run_https_ota_server(ota_port: int, firmware_dir: str, cert_file: str, key_file: str):
-    """Run an HTTPS server that serves the OTA update files for the ESP32 tag reader.
-    Generate a self-signed certificate for the server if it does not exist. The certificate is valid for 365 days and is generated with the following command:
-    openssl req -new -x509 -days 365 -nodes -out server.crt -keyout server.key
+    """Run an HTTPS server that serves the OTA update files to tag readers running old firmware,
+    which download them over HTTPS and pin the certificate of server.crt. Firmware with signed
+    updates downloads them from /firmware/ instead (see esp32-tags/README.md), this server
+    can go once no tag reader runs old firmware.
     """
     # Define the server address and port
     SERVER_ADDRESS = ("", ota_port)
@@ -236,6 +237,15 @@ def rest_unformattedtagfound():
         return "NOK"
     return "OK"
 
+@app.route("/firmware/<name>")
+def rest_firmware(name: str):
+    """Serve a firmware image to the tag reader for an upgrade. Plain HTTP, the tag reader only
+    installs an image signed with the same key as its running firmware."""
+    logger.info(f"Serving firmware {name}")
+    # send_from_directory refuses names outside the directory
+    return send_from_directory(os.path.abspath(cfg.firmware_dir), name, mimetype="application/octet-stream")
+
+
 @app.route("/ota/start")
 def rest_ota_start():
     """Start the OTA process for the tag reader."""
@@ -302,9 +312,13 @@ if __name__ == "__main__":
         time.sleep(5)
     logger.info("Connected to backend")
 
-    server_process = Process(target=run_https_ota_server, daemon=True,
-                             args=(cfg.ota_port, cfg.firmware_dir, cfg.ota_cert_file, cfg.ota_key_file))
-    server_process.start()
+    if os.path.exists(cfg.ota_cert_file) and os.path.exists(cfg.ota_key_file):
+        # For tag readers running firmware from before signed updates
+        server_process = Process(target=run_https_ota_server, daemon=True,
+                                 args=(cfg.ota_port, cfg.firmware_dir, cfg.ota_cert_file, cfg.ota_key_file))
+        server_process.start()
+    else:
+        logger.info("No OTA certificate, tag readers running firmware from before signed updates cannot be upgraded over the air")
 
     heartbeat_thread = threading.Thread(target=heartbeat_check_thread, daemon=True)
     heartbeat_thread.start()

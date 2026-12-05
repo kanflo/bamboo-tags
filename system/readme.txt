@@ -5,7 +5,7 @@ The services in shelfbackend/ run in place from this checkout as the owner of th
 checkout, in the slice bambootags.slice and grouped by bambootags.target:
 
   bambootags-backend   app_backend.py, keeper of all state, the others connect to it
-  bambootags-rest      app_rest.py, REST API for the shelf + OTA firmware server
+  bambootags-rest      app_rest.py, REST API for the shelf, serves its OTA firmware
   bambootags-printer   app_printer.py, printer sync (uses venv311)
   bambootags-web       app_web.py, the web UI (NiceGUI, port 8080)
   bambootags-shelflog app_shelflog.py, receives the log of the shelf (ESP32) over UDP

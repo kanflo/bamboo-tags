@@ -1,0 +1,196 @@
+# Shelf firmware
+
+ESP-IDF firmware for the ESP32-S3 in the shelf. It reads the four tag readers,
+drives the slot LEDs and has a small REST API for the backend. See the
+[top level README](../README.md) for how the shelf fits into the system.
+
+## Installing on a new shelf
+
+Each release has a USB image, `bambootags-<version>-usb.bin`, with everything
+the shelf needs: the bootloader, the partition table and the firmware.
+Connect the shelf with a USB cable and write the image at address `0x0`,
+either from the browser with [ESP Tool](https://espressif.github.io/esptool-js/)
+(Chrome or Edge) or with esptool:
+
+```bash
+esptool.py -p <serial port> write_flash 0x0 bambootags-<version>-usb.bin
+```
+
+The USB image erases the settings, so set up WiFi again afterwards. Later
+updates go over the air and need no cable.
+
+## Building
+
+You need [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v5.4.4/esp32s3/get-started/)
+5.4. Run the commands below in an ESP-IDF shell, in this folder.
+
+The build signs the firmware, so the first time you need a signing key, see
+[Create your signing key](#1-create-your-signing-key). Then:
+
+```bash
+idf.py build
+```
+
+The target (`esp32s3`) and the partition table (`partitions.csv`) are already
+set in `sdkconfig`.
+
+## Flashing your own build over USB
+
+Connect the shelf with a USB cable and run:
+
+```bash
+idf.py -p <serial port> flash
+```
+
+This writes the bootloader, the partition table and the firmware. Settings
+such as WiFi, the shelf name and the backend address are kept.
+
+`idf.py -p <serial port> monitor` shows the log. Once the shelf is on the
+network, it also sends its log over UDP to the backend host.
+
+## WiFi setup
+
+Install "ESP SoftAP Prov" on your phone and use it to give the shelf your WiFi
+details. If scanning the QR code gives a connection error, press "I don't have
+a QR code" instead.
+
+## Updating over the air
+
+Copy the firmware, `bambootags-<version>.bin` (not the `-usb.bin` image), to
+the backend's `firmware` folder and press the upgrade button in the web app.
+
+If you run the official releases, that is all. There are no keys or
+certificates for you to deal with. The rest of this page is for people who
+build the firmware themselves.
+
+## Signed firmware
+
+A shelf installs a firmware update only if it is signed with the same key as
+the firmware it is already running. The official releases are signed with the
+project's key, and the shelf refuses anything else.
+
+### How it works
+
+- The firmware is built with "Require signed app images" turned on
+  (`CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT`). The ESP32-S3 uses RSA-3072
+  signatures (the Secure Boot V2 format), but hardware Secure Boot is **not**
+  enabled. No eFuses are burned and the shelf can always be reflashed over USB.
+- The signature is appended to the firmware image. When an update is
+  downloaded, the running firmware checks that the new image is signed with
+  the same key as itself. If it isn't, the update is refused and the shelf
+  keeps running its current firmware.
+- The connection to the backend does not need to be trusted. The shelf
+  downloads updates over plain HTTP from the backend REST API
+  (`/firmware/<file name>`). Whoever serves the update, only a correctly
+  signed image is installed.
+- After an upgrade, the new firmware starts on trial. If it crashes, or is not
+  up and running on the network within 5 minutes, the shelf goes back to the
+  previous firmware by itself. The web app then shows the old version.
+
+### 1. Create your signing key
+
+```bash
+mkdir -p keys
+espsecure.py generate_signing_key --version 2 --scheme rsa3072 keys/signing_key.pem
+```
+
+`openssl genrsa -out keys/signing_key.pem 3072` makes an equivalent key.
+
+The `keys/` folder is ignored by git. **Never commit the key.** Anyone who
+has it can make firmware your shelves will accept.
+
+**Back the key up**, for example in your password manager. If you lose it,
+your shelves will refuse every new build until you reflash them over USB with
+a build signed by a new key (see step 4).
+
+### 2. Build
+
+The build signs the firmware with `keys/signing_key.pem`
+(`CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES` and
+`CONFIG_SECURE_BOOT_SIGNING_KEY` in `sdkconfig`). If the key is missing, the
+build stops and tells you how to create one.
+
+To check the signature of a build:
+
+```bash
+espsecure.py verify_signature --version 2 --keyfile keys/signing_key.pem build/bambootags.bin
+```
+
+### 3. Install it over the air
+
+Run `release.sh`, or copy `build/bambootags.bin` to the backend's `firmware`
+folder yourself, named `bambootags-<version>.bin`. The web app only offers
+files named like that. The version is the one the build prints, such as
+`20261201-142530-6dd71ff`. Then upgrade from the web app as usual.
+
+This works only if the shelf already runs firmware signed with **your** key.
+A shelf running an official release refuses your build, and one running your
+build refuses the official releases. The OTA status in the web app then says
+that the upgrade failed. The shelf keeps working on its current firmware.
+
+### 4. Switch a shelf to your key (or back) over USB
+
+Switching between your own key and the official one takes one USB flash.
+After that, over-the-air updates work again for firmware signed with the new
+key.
+
+To switch to your own key, flash your build as described in
+[Flashing your own build over USB](#flashing-your-own-build-over-usb). That also resets which firmware slot
+the shelf boots from.
+
+To go back to the official releases, install the USB image of an official
+release as described in [Installing on a new shelf](#installing-on-a-new-shelf).
+To keep the settings, write only the firmware to the first firmware slot and
+reset the boot selection instead:
+
+```bash
+esptool.py -p <serial port> erase_region 0xe000 0x2000
+esptool.py -p <serial port> write_flash 0x110000 bambootags-<version>.bin
+```
+
+### Making a release
+
+`release.sh` checks that `build/bambootags.bin` is signed with your key and
+names it after the firmware version. It copies it to the backend's `firmware`
+folder and, with the USB image, to `release/`.
+
+### Signing a build by hand
+
+If you prefer not to let the build sign the firmware, for example because the
+key lives on another machine, turn off "Sign binaries during build" in
+`idf.py menuconfig` (Security features). Then sign the image yourself:
+
+```bash
+espsecure.py sign_data --version 2 --keyfile signing_key.pem --output bambootags-<version>.bin build/bambootags.bin
+```
+
+Install `bambootags-<version>.bin` as in step 3.
+
+### Shelves running firmware from before signed updates
+
+Firmware from before signed updates downloads updates over HTTPS from port
+4443 of the backend, and only from a server with the certificate it was built
+with (`shelfbackend/server.crt` and `server.key`). The backend runs that
+server as long as the two files exist. Such a shelf checks no signatures, so
+it installs the first signed firmware over the air as usual. From then on it
+only takes firmware signed with the same key.
+
+Going back to the previous firmware after a failed upgrade (rollback) is
+handled by the bootloader, which is never updated over the air. A shelf gets
+it with one USB flash (`idf.py -p <serial port> flash`). Until then, a failed
+upgrade has to be fixed over USB.
+
+## REST API
+
+The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
+`/version`, `/stats`, `/writetag`, `/erasetag`, `/led`, `/identify`,
+`/rename`, `/restart`, `/ota`, `/loglevel` and `/init`. To try one by hand:
+
+```bash
+curl "http://<shelf address>:8000/status"
+```
+
+## To do
+
+- [ ] An LED pattern showing that the shelf has not connected to the backend
+  yet, like the WiFi pattern but scrolling the other way.

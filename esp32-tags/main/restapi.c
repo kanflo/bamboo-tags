@@ -34,8 +34,7 @@ static const char *TAG = "api";
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
-#define HTTPS_OTA_PORT (4443L)
-// The longest DNS label, the hostname buffer in esp32_tags.c holds 64 characters
+// The longest DNS label, the hostname buffer in bambootags.c holds 64 characters
 #define MAX_HOSTNAME_LENGTH (63)
 
 #define MAX_URI_HANDLERS (16)
@@ -856,6 +855,22 @@ static esp_err_t restart_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* A firmware file name: letters, digits, '.', '-' and '_', not starting with '.'. It becomes
+ * part of the download URL. */
+static bool valid_firmware_name(const char *name)
+{
+    size_t length = strlen(name);
+    if (length == 0 || name[0] == '.') {
+        return false;
+    }
+    for (size_t i = 0; i < length; i++) {
+        if (!isalnum((unsigned char) name[i]) && name[i] != '.' && name[i] != '-' && name[i] != '_') {
+            return false;
+        }
+    }
+    return true;
+}
+
 static esp_err_t ota_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "OTA update requested");
@@ -901,9 +916,7 @@ static esp_err_t ota_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "firmware", encoded_param_data, buf_len) == ESP_OK) {
                     example_uri_decode(firmware, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGI(TAG, "firmware=%s", firmware);
-                    if (true) {
-                        // @todo: Handler illegal names better, and enforce some kind of length limit
-                    } else {
+                    if (!valid_firmware_name(firmware)) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal firmware parameter");
                         break;
                     }
@@ -920,7 +933,8 @@ static esp_err_t ota_handler(httpd_req_t *req)
             break;
         }
         char ota_url[256];
-        int url_length = snprintf(ota_url, sizeof(ota_url), "https://%s:%" PRIu32 "/%s", g_backend_address, HTTPS_OTA_PORT, firmware);
+        // Served by the backend REST API. Plain HTTP, the image is checked by its signature.
+        int url_length = snprintf(ota_url, sizeof(ota_url), "http://%s:%" PRIu32 "/firmware/%s", g_backend_address, g_backend_port, firmware);
         if (url_length < 0 || (size_t) url_length >= sizeof(ota_url)) {
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Firmware name too long");
             break;

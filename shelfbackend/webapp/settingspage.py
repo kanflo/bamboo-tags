@@ -13,7 +13,7 @@ from bambooconfig import cfg
 import messages
 import readerapi
 from webapp.backendlink import link
-from webapp.common import cloud_status_text, get_shelf_info, list_firmware, update_setting
+from webapp.common import cloud_status_text, firmware_file, firmware_version, get_shelf_info, list_firmware, update_setting
 from webapp.clouddialog import CloudLoginDialog
 from webapp.developerdialog import DeveloperDialog
 from webapp.widgets import FormDialog, attention_dot, content, frame, setting_item
@@ -250,8 +250,7 @@ class SettingsPage:
             # Cancelled, the page was closed
             return
         firmware, error = result
-        # Strip esp32-tags- and .bin for display
-        names = [fw.replace("esp32-tags-", "").replace(".bin", "") for fw in firmware]
+        names = [firmware_version(fw) for fw in firmware]
         options = {n: f"{n} (current)" if n == self.firmware_version else n for n in names}
 
         d = FormDialog(self.dialog_host, "Shelf firmware upgrade")
@@ -271,7 +270,7 @@ class SettingsPage:
             api = readerapi.ReaderAPI(self.shelf_address)
             set_enabled(False)
             d.busy("Preparing upgrade.")
-            if not await run.io_bound(api.start_ota, f"esp32-tags-{select.value}.bin"):
+            if not await run.io_bound(api.start_ota, firmware_file(select.value)):
                 d.done("Failed to start the upgrade.")
                 set_enabled(True)
                 return

@@ -31,14 +31,14 @@ If a tag is blank, you can write it from the web app with the filament in the bo
 
 The system has two parts.
 
-**The shelf** (`esp32-tags/`) is ESP-IDF firmware for the ESP32-S3. It reads the four tag readers, drives the slot LEDs and has a small REST API for the backend: writing tags, LEDs, identify, rename, restart and over-the-air (OTA) firmware updates. You set up its WiFi from your phone with the ESP SoftAP Prov app. It sends its log over UDP to the backend host.
+**The shelf** (`esp32-tags/`) is ESP-IDF firmware for the ESP32-S3. It reads the four tag readers, drives the slot LEDs and has a small REST API for the backend: writing tags, LEDs, identify, rename, restart and over-the-air (OTA) firmware updates. It only installs updates signed with the same key as the firmware it runs, see [Signed firmware](esp32-tags/README.md#signed-firmware). You set up its WiFi from your phone with the ESP SoftAP Prov app. It sends its log over UDP to the backend host.
 
 **The backend** (`shelfbackend/`) is a set of Python services that run as systemd units, for example on a Raspberry Pi:
 
 | Service | What it does |
 | --- | --- |
 | `backend` | Keeper of all state, the filament database. The other services connect to it. |
-| `rest` | The REST API the shelf calls, and the server for OTA firmware updates. |
+| `rest` | The REST API the shelf calls. It also serves the firmware for OTA updates. |
 | `printer` | Talks to the Bambu printer (MQTT, Bambu Cloud) and syncs the AMS slots. |
 | `web` | The web app ([NiceGUI](https://nicegui.io)) on port 8080. Works on phones and desktops: slots, writing tags, the filament list and settings. |
 | `shelflog` | Receives the shelf's log and writes it to the systemd journal. |
@@ -48,7 +48,7 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 
 ## Getting started
 
-1. Flash the firmware in `esp32-tags/` to the shelf (see `esp32-tags/readme.txt`) and set up its WiFi with the ESP SoftAP Prov app.
+1. Install the firmware on the shelf over USB (see [Installing on a new shelf](esp32-tags/README.md#installing-on-a-new-shelf)) and set up its WiFi with the ESP SoftAP Prov app. To build the firmware yourself you need a signing key first, see [Signed firmware](esp32-tags/README.md#signed-firmware).
 2. On the backend host, from the top of the repo:
 
    ```
@@ -74,8 +74,7 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 | `esp32-tags/` | Shelf firmware (ESP-IDF, ESP32-S3) |
 | `shelfbackend/` | The backend services and the web app (`webapp/`). The printer library pybambu comes from [ha-bambulab](https://github.com/greghesp/ha-bambulab), a submodule in `shelfbackend/ha-bambulab/` |
 | `system/` | systemd units, polkit rule and the sample config |
-| `hw/` | KiCad designs of the shelf PCB |
+| `hw/` | KiCad designs of the shelf PCB, the ESP32-S3 adapter and the first Pico W based shelf |
+| `mech/` | The 3D printable parts and a drill guide for the shelf |
 | `docs/` | Design notes and datasheets |
 | `utils/` | Older tools |
-| `old-shelfbackend/` | The previous backend, kept for reference |
-| `picow-tags/` | The first shelf, built on a Raspberry Pi Pico W, kept for reference |

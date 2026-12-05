@@ -33,9 +33,6 @@ static char g_url[MAX_URL_SIZE] = {0};
 // Set when an upgrade is started, there is no way back except a restart
 static volatile bool g_ota_started = false;
 
-extern const uint8_t server_cert_pem_start[] asm("_binary_ca_cert_pem_start");
-extern const uint8_t server_cert_pem_end[] asm("_binary_ca_cert_pem_end");
-
 extern void app_stop_scanners(void);
 
 /**
@@ -109,16 +106,14 @@ static void shelfota_task(void *args)
              running->type, running->subtype, running->address);
 
     esp_err_t ota_finish_err = ESP_OK;
+    // Plain HTTP, the connection does not need to be trusted: the new image must be signed with
+    // the same key as the running firmware, esp_https_ota_finish refuses it otherwise
+    // (CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT, see esp32-tags/README.md)
     esp_http_client_config_t config = {
         .url = g_url,
-        .cert_pem = (char *)server_cert_pem_start,
         .timeout_ms = CONFIG_SHELFOTA_OTA_RECV_TIMEOUT,
         .keep_alive_enable = true,
     };
-
-#ifdef CONFIG_SHELFOTA_SKIP_COMMON_NAME_CHECK
-    config.skip_cert_common_name_check = true;
-#endif
 
     esp_https_ota_config_t ota_config = {
         .http_config = &config,
@@ -207,7 +202,7 @@ ota_end:
         } else {
             (void) backend_ota_finish(false);
             if (ota_finish_err == ESP_ERR_OTA_VALIDATE_FAILED) {
-                ESP_LOGE(TAG, "Image validation failed, image is corrupted");
+                ESP_LOGE(TAG, "Image validation failed, the image is corrupted or not signed with the key of this firmware");
             }
             ESP_LOGE(TAG, "ESP_HTTPS_OTA upgrade failed %d", ota_finish_err);
             //shelfota_mqtt_publish(ota_mqtt_client, (char*) shelfota_FAILED, g_node_id);
@@ -220,25 +215,6 @@ ota_end:
     esp_restart();
 }
 
-#if 0
- Use at some point
-        esp_app_desc_t running_app_info;
-        const esp_partition_t *running = esp_ota_get_running_partition();
-        char *app_version;
-        if (esp_ota_get_partition_description(running, &running_app_info) == ESP_OK) {
-            app_version = running_app_info.version;
-        } else {
-            app_version = "unknown";
-        }
-
-
-        static bool has_cancelled_rollback = false;
-        if (!has_cancelled_rollback) {
-            esp_ota_mark_app_valid_cancel_rollback();
-            has_cancelled_rollback = true;
-        }
-
-#endif
 
 
 bool shelfota_start(const char *url)
