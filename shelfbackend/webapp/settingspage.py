@@ -14,7 +14,7 @@ import messages
 import readerapi
 import shelfdiscovery
 from webapp.backendlink import link
-from webapp.common import cloud_status_text, firmware_file, firmware_version, get_shelf_info, list_firmware, update_setting
+from webapp.common import cloud_status_text, firmware_file, firmware_version, get_shelf_info, list_firmware, newer_firmware, update_setting
 from webapp.clouddialog import CloudLoginDialog
 from webapp.developerdialog import DeveloperDialog
 from webapp.widgets import FormDialog, attention_dot, content, frame, setting_item
@@ -330,11 +330,18 @@ class SettingsPage:
         firmware, error = result
         names = [firmware_version(fw) for fw in firmware]
         options = {n: f"{n} (current)" if n == self.firmware_version else n for n in names}
+        # Preselect the newest firmware if it is newer than the running one, else the running one
+        newer = await run.io_bound(newer_firmware, self.firmware_version)
+        if newer in options:
+            default = newer
+        elif self.firmware_version in options:
+            default = self.firmware_version
+        else:
+            default = names[0] if names else None
 
         d = FormDialog(self.dialog_host, "Shelf firmware upgrade")
         with d.body:
-            select = ui.select(options, label="Firmware version",
-                               value=self.firmware_version if self.firmware_version in options else (names[0] if names else None)).classes("w-full")
+            select = ui.select(options, label="Firmware version", value=default).classes("w-full")
             progress = ui.linear_progress(value=0, show_value=False).props("rounded size=10px").classes("mt-2")
         d.add_close_button()
 
