@@ -311,6 +311,14 @@ void led_set(uint32_t slot_index, led_state_t state)
     led_states[slot_index] = state;
 }
 
+led_state_t led_get(uint32_t slot_index)
+{
+    if (slot_index >= CONFIG_READER_COUNT) {
+        return led_state_off;
+    }
+    return led_states[slot_index];
+}
+
 void led_global_set(led_global_state_t state)
 {
     if (state == led_global_state_identifying && led_global_state != led_global_state_identifying) {

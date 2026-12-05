@@ -252,9 +252,14 @@ void backend_init(char *backend_address, uint32_t backend_port)
     } else {
         // Not an error: the task reads the address for each heartbeat, it uses the new one
         ESP_LOGI(TAG, "Backend heartbeat task already running, it now calls the new address");
-        if (heartbeat_handle != NULL) {
-            xTaskNotifyGive(heartbeat_handle);
-        }
+        backend_wake();
+    }
+}
+
+void backend_wake(void)
+{
+    if (heartbeat_handle != NULL) {
+        xTaskNotifyGive(heartbeat_handle);
     }
 }
 

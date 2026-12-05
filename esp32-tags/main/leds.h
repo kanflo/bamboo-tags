@@ -30,6 +30,8 @@ typedef enum {
 
 void led_init(void);
 void led_set(uint32_t slot_index, led_state_t state);
+// The state of a slot, led_state_off for a slot index out of range
+led_state_t led_get(uint32_t slot_index);
 void led_global_set(led_global_state_t state);
 void led_progress_set(uint32_t leds_lit);
 void led_progress_stop(void);

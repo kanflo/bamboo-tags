@@ -6,6 +6,11 @@
 
 void backend_init(char *backend_address, uint32_t backend_port);
 void backend_deinit(void);
+
+/**
+ * @brief Send a heartbeat now instead of after the current wait, eg. when the backend calls /init
+ */
+void backend_wake(void);
 bool backend_address_known(void);
 void backend_post_tag_found(uint16_t slot_number, const char *tag_data, const char *uid);
 void backend_post_unformatted_tag_found(uint16_t slot_number, const char *uid);

@@ -464,6 +464,8 @@ static esp_err_t init_handler(httpd_req_t *req)
                         backend_init((char*) g_backend_address, g_backend_port);
                     } else {
                         ESP_LOGI(TAG, "Backend address unchanged");
+                        // The backend is back or wants this shelf again, answer it without waiting
+                        backend_wake();
                     }
                 } else {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Server parameter too long");
@@ -745,9 +747,17 @@ static esp_err_t led_handler(httpd_req_t *req)
     } while(0);
 
     if (request_ok) {
-        ESP_LOGI(TAG, "Slot %" PRIu32 " LED set to %s", slot_number, state);
         status = ESP_OK;
-        led_set(slot_number-1, led_state);
+        led_state_t current = led_get(slot_number - 1);
+        if (led_state == led_state_off &&
+            (current == led_state_unformatted_tag || current == led_state_scanner_error)) {
+            // The backend turns off only the states it sets. Its off for a removed tag may arrive
+            // after a new tag was put in, whose unformatted or reader error pattern stays.
+            ESP_LOGI(TAG, "Slot %" PRIu32 " LED kept, off does not replace a state the shelf sets itself", slot_number);
+        } else {
+            ESP_LOGI(TAG, "Slot %" PRIu32 " LED set to %s", slot_number, state);
+            led_set(slot_number-1, led_state);
+        }
     } else {
         ESP_LOGW(TAG, "LED request NOK");
     }
