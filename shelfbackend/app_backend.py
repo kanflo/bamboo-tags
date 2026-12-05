@@ -340,8 +340,30 @@ class FilamentBackend:
         """Use the shelf at address, eg. "bambootags-a1b2c3.local" or "192.168.1.10:8000", and save it"""
         self.settings.set(SettingType.SHELF_ADDRESS, address)
         self.settings.save()
+        self.use_shelf(address)
+
+    def use_shelf(self, address: str):
+        """Talk to the shelf at address from now on. A shelf at a new address may be another shelf,
+        so tell it where the REST API is and read its tags, replacing those of the previous one."""
+        previous: str|None = self.reader.reader_address if self.reader else None
         self.reader = ReaderAPI(address)
         self.forget_leds()
+        if self.reader.reader_address == previous:
+            return
+        logger.info(f"Using the shelf {self.shelf_name()}")
+        # Connected again with the first heartbeat of the new shelf
+        self.shelf.esp32_is_connected = False
+        my_ip: str|None = get_my_ip()
+        rest_api_address: str|None = f"{my_ip}:{cfg.rest_port}" if my_ip else None
+        reader = ReaderAPI(address, rest_api_address)
+        name = self.shelf_name()
+        def init():
+            if rest_api_address and reader.init_reader():
+                logger.info(f"The shelf {name} now uses the REST API at {rest_api_address}")
+            else:
+                logger.info(f"The shelf {name} did not answer, the REST API keeps trying")
+            self.sync_shelf_tags()
+        threading.Thread(target=init, name="shelf-init", daemon=True).start()
 
     def start_cloud_check(self):
         """Check in the background if the saved Bambu token can access Bambu Cloud"""
@@ -706,6 +728,12 @@ class FilamentBackend:
             while True:
                 with self.shelf_sync_lock:
                     self.shelf_sync_again = False
+                # The shelf may have changed since the last query
+                reader: ReaderAPI|None = self.reader
+                if reader is None:
+                    with self.shelf_sync_lock:
+                        self.shelf_sync_running = False
+                    return
                 try:
                     status = reader.get_status()
                 except Exception as e:
@@ -935,7 +963,7 @@ class FilamentBackend:
             self.set_shelf_address(msg.address)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfAddress):
-            logger.info(f"Received get shelf address request")
+            logger.debug("Received get shelf address request")
             my_ip: str|None = get_my_ip()
             self.send_message(sock, messages.GetShelfAddressResponse(self.settings.get(SettingType.SHELF_ADDRESS), f"{my_ip}:{cfg.rest_port}" if my_ip else None))
         elif isinstance(msg, messages.TestPush):
@@ -982,7 +1010,7 @@ class FilamentBackend:
                 self.settings.set(setting_type, msg.value)
                 self.settings.save()
                 if setting_type == SettingType.SHELF_ADDRESS:
-                    self.reader = ReaderAPI(msg.value)
+                    self.use_shelf(msg.value)
                 elif setting_type == SettingType.BAMBU_API_KEY:
                     self.start_cloud_check()
                 self.send_message(sock, messages.UpdateSettingResponse(msg.setting, True))

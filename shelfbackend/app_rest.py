@@ -4,6 +4,7 @@ import logging
 import time
 from enum import Enum
 import os
+import socket
 
 from flask import Flask, request, send_from_directory
 
@@ -60,7 +61,7 @@ def send_shelf_init(quiet: bool = False) -> InitResult:
     if not api.init_reader():
         log_attempt(f"The shelf {shelf_address} did not answer, retrying every {TAG_READER_HEARTBEAT_INTERVAL_S} s")
         return InitResult.FAILED
-    logger.info(f"The shelf {shelf_address} now uses the REST API at {rest_api_address}")
+    log_attempt(f"The shelf {shelf_address} now uses the REST API at {rest_api_address}")
     # Let the backend pick up the tags already in the shelf
     if not shelf_client.exchange_message(messages.SyncShelfTags()):
         logger.error("Failed to send SyncShelfTags message to backend")
@@ -83,10 +84,11 @@ class HeartbeatRequestFilter(logging.Filter):
 
 def heartbeat_check_thread():
     """A thread that checks if the heartbeat from the tag reader has been received recently.
-    If not, it calls the /init endpoint again to reinitialize the connection. Logs each change
-    once, the repeated attempts at a shelf that does not answer are logged at DEBUG."""
+    If not, it calls the /init endpoint again to reinitialize the connection. Logs when the
+    heartbeats stop, the repeated attempts to reach the shelf after that are logged at DEBUG."""
     logger.info("Starting heartbeat check thread")
     last_result: InitResult|None = None
+    beating = False  # Heartbeats arrive from the shelf
 
     def init(quiet: bool):
         nonlocal last_result
@@ -99,22 +101,86 @@ def heartbeat_check_thread():
     while True:
         time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
         logger.debug(f"Time since last heartbeat: {int(time.time() - last_heartbeat)}s")
-        if time.time() - last_heartbeat > TAG_READER_HEARTBEAT_INTERVAL_S:
-            if last_result == InitResult.DONE:
-                logger.warning("🔴 No heartbeat received from the shelf, trying to reconnect")
-            try:
-                # Quiet after the first failed attempt, as it is retried every interval
-                init(quiet=last_result in (InitResult.FAILED, InitResult.NO_ADDRESS))
-                if not shelf_client.is_connected():
-                    logger.warning("Not connected to backend, trying to reconnect")
-                    shelf_client.connect()
-                if not shelf_client.exchange_message(messages.TagReaderHeartbeat(False)):
-                    logger.error("Failed to send TagReaderHeartbeat message to backend")
-            except Exception as e:
-                logger.error("Error sending TagReaderHeartbeat message to backend", exc_info=e)
-        elif last_result != InitResult.DONE:
-            # The shelf found the REST API by itself, eg. after a restart with a saved address
-            last_result = InitResult.DONE
+        if time.time() - last_heartbeat <= TAG_READER_HEARTBEAT_INTERVAL_S:
+            beating = True
+            continue
+        quiet = not beating
+        if beating:
+            logger.warning("🔴 No heartbeat received from the shelf, trying to reconnect")
+            beating = False
+        try:
+            init(quiet)
+            if not shelf_client.is_connected():
+                logger.warning("Not connected to backend, trying to reconnect")
+                shelf_client.connect()
+            if not shelf_client.exchange_message(messages.TagReaderHeartbeat(False)):
+                logger.error("Failed to send TagReaderHeartbeat message to backend")
+        except Exception as e:
+            logger.error("Error sending TagReaderHeartbeat message to backend", exc_info=e)
+
+
+class ShelfFilter:
+    """Lets through requests from the shelf the backend uses only. Another shelf that still has this
+    backend's address, eg. one replaced by a new shelf, would otherwise keep sending heartbeats
+    and tags. The shelf address is resolved to its IP addresses, if that fails all are let through."""
+    REFRESH_INTERVAL_S = 10
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._address: str|None = None
+        self._ips: set[str]|None = None  # None if unknown, all requests are let through
+        self._refreshed: float = 0
+        self._ignored: set[str] = set()  # Logged once per address
+
+    def _refresh(self):
+        self._refreshed = time.time()
+        response = shelf_client.exchange_message(messages.GetShelfAddress())
+        if not isinstance(response, messages.GetShelfAddressResponse):
+            logger.error("Failed to get the shelf address from the backend")
+            self._ips = None
+            return
+        address: str|None = response.shelf_address
+        if address != self._address:
+            self._ignored.clear()
+            self._address = address
+        if address is None:
+            self._ips = set()
+            return
+        host = address.rsplit(":", 1)[0] if address.count(":") == 1 else address
+        try:
+            self._ips = {str(info[4][0]) for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
+        except OSError as e:
+            logger.debug(f"Could not resolve the shelf address {host}: {e}")
+            self._ips = None
+
+    def allowed(self, remote: str|None) -> bool:
+        with self._lock:
+            if remote is None or (self._ips is not None and remote in self._ips):
+                return True
+            if time.time() - self._refreshed > self.REFRESH_INTERVAL_S:
+                self._refresh()
+            if self._ips is None or remote in self._ips:
+                return True
+            if remote not in self._ignored:
+                self._ignored.add(remote)
+                if self._address is None:
+                    logger.warning(f"🔴 Ignoring the shelf at {remote}, no shelf address is set. Choose it in the web app to use it")
+                else:
+                    logger.warning(f"🔴 Ignoring the shelf at {remote}, the backend uses the shelf {self._address}. "
+                                   "Change the shelf address in the web app to use it, or reset the shelf's settings")
+            return False
+
+
+shelf_filter = ShelfFilter()
+# Called by the shelf, the firmware downloads are not
+SHELF_PATHS = ("/heartbeat", "/reboot", "/tagfound", "/tagremoved", "/unformattedtagfound", "/ota/")
+
+
+@app.before_request
+def only_our_shelf():
+    if request.path.startswith(SHELF_PATHS) and not shelf_filter.allowed(request.remote_addr):
+        return "Not the shelf of this backend", 403
+    return None
 
 
 @app.route("/heartbeat")
