@@ -121,7 +121,7 @@ class SettingsPage:
     def update(self):
         self.cloud_label.text = cloud_status_text(link.cloud_state)
         self.cloud_dot.visible = link.cloud_logged_out
-        self.firmware_dot.visible = link.firmware_update is not None
+        self.firmware_dot.visible = link.firmware_update_available
         if link.version == self.version:
             return
         self.version = link.version

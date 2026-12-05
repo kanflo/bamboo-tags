@@ -46,6 +46,8 @@ class BackendLink:
         self.cloud_state: messages.BambuCloudState|None = None
         # The firmware version the shelf runs, None until it has answered
         self.shelf_firmware: str|None = None
+        # The shelf address shelf_firmware was read from
+        self.shelf_firmware_address: str|None = None
         # A newer firmware version in the firmware directory, None if there is none or it is not known
         self.firmware_update: str|None = None
         self._thread: threading.Thread|None = None
@@ -142,6 +144,10 @@ class BackendLink:
             if self.connected:
                 try:
                     address = self.client.get_setting(SettingType.SHELF_ADDRESS)
+                    if address != self.shelf_firmware_address:
+                        # Another shelf, or none: the version of the previous one does not apply
+                        self.shelf_firmware_address = address
+                        self.shelf_firmware = None
                     if address:
                         version = get_shelf_info(address).get("version")
                         # An offline shelf keeps its last known version
@@ -164,9 +170,14 @@ class BackendLink:
         return update
 
     @property
+    def firmware_update_available(self) -> bool:
+        """Newer firmware for the shelf, and the shelf is connected so that it can be upgraded"""
+        return self.firmware_update is not None and self.shelf is not None and self.shelf.esp32_is_connected
+
+    @property
     def needs_attention(self) -> bool:
         """Something in the Settings page needs attention, shown as a red dot on the Settings button"""
-        return self.cloud_logged_out or self.firmware_update is not None
+        return self.cloud_logged_out or self.firmware_update_available
 
     def refresh(self):
         """Fetch the shelf state from the backend"""
