@@ -42,7 +42,3 @@ usb_image="$release_dir/bambootags-${version}-usb.bin"
 (cd build && esptool.py --chip esp32s3 merge_bin -o "../$usb_image" @flash_args)
 cp "$dest" "$release_dir/"
 echo "Made $usb_image"
-
-scp "$dest" hellman:data/bambootags/firmware/bambootags-${version}.bin
-
-echo "Copied bambootags-${version}.bin to Hellman"
