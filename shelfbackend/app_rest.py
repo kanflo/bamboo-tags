@@ -69,12 +69,12 @@ def send_shelf_init(quiet: bool = False) -> InitResult:
 
 
 class HeartbeatRequestFilter(logging.Filter):
-    """Demote werkzeug's access log line for the tag reader's /heartbeat requests to DEBUG,
-    they arrive every 30s. Also the requests of another shelf that are refused (403), ShelfFilter
+    """Demote werkzeug's access log line for the tag reader's /heartbeat and /health requests to
+    DEBUG, they arrive every 30 s and 5 min. Also the requests of another shelf that are refused (403), ShelfFilter
     logs that shelf once. Other requests are logged at INFO as before."""
     def filter(self, record: logging.LogRecord) -> bool:
         message: str = record.getMessage()
-        routine: bool = '"GET /heartbeat ' in message or ('" 403 ' in message and '"GET /' in message)
+        routine: bool = '"GET /heartbeat ' in message or '"POST /health ' in message or ('" 403 ' in message and ('"GET /' in message or '"POST /' in message))
         if routine and record.levelno == logging.INFO:
             record.levelno = logging.DEBUG
             record.levelname = logging.getLevelName(logging.DEBUG)
@@ -185,7 +185,7 @@ class ShelfFilter:
 
 shelf_filter = ShelfFilter()
 # Called by the shelf, the firmware downloads are not
-SHELF_PATHS = ("/heartbeat", "/reboot", "/tagfound", "/tagremoved", "/unformattedtagfound", "/ota/")
+SHELF_PATHS = ("/heartbeat", "/health", "/reboot", "/tagfound", "/tagremoved", "/unformattedtagfound", "/ota/")
 
 
 @app.before_request
@@ -202,6 +202,19 @@ def rest_heartbeat():
     last_heartbeat = time.time()
     if not shelf_client.exchange_message(messages.TagReaderHeartbeat(True)):
         logger.error("Failed to send TagReaderHeartbeat message to backend")
+    return "OK"
+
+
+@app.route("/health", methods=["POST"])
+def rest_health():
+    """Receive the shelf's health report, a JSON object, and pass it to the backend."""
+    report = request.get_json(silent=True)
+    if not isinstance(report, dict):
+        logger.error(f"The health report from {request.remote_addr} is not a JSON object")
+        return "NOK"
+    if not shelf_client.exchange_message(messages.ShelfHealth(report)):
+        logger.error("Failed to send ShelfHealth message to backend")
+        return "NOK"
     return "OK"
 
 

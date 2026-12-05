@@ -326,6 +326,9 @@ class FilamentBackend:
         # Set with SetShelfDebugMode, the shelf sends its debug log lines. Kept in the settings.
         self.shelf_debug_mode: bool = False
         self.load_debug_modes()
+        # The latest health report of the shelf and when it arrived, see ShelfHealth
+        self.shelf_health: dict[str, Any]|None = None
+        self.shelf_health_at: float|None = None
 
         # Sends the tags to the printer until the AMS slots match, see sync_printer()
         self.printer_sync = PrinterSync(SHELF_SLOT_COUNT)
@@ -747,6 +750,44 @@ class FilamentBackend:
             return "(no address)"
         return self.reader.reader_address.removesuffix(f":{SHELF_DEFAULT_PORT}")
 
+    def shelf_health_received(self, report: dict[str, Any]):
+        """Keep the shelf's health report, and log what went wrong since the previous one: a crash
+        at the start of the shelf, or more tag read errors, mutex timeouts or WiFi disconnects"""
+        previous: dict[str, Any]|None = self.shelf_health
+        self.shelf_health = report
+        self.shelf_health_at = time.time()
+        logger.debug(f"Shelf health: {report}")
+
+        def count(r: dict[str, Any]|None, key: str) -> int:
+            value = r.get(key) if r is not None else None
+            return value if isinstance(value, int) else 0
+
+        # A new start: the first report since the backend started, or a lower uptime
+        new_start: bool = previous is None or count(report, "uptime_s") < count(previous, "uptime_s")
+        reason = report.get("reset_reason")
+        if new_start and reason in messages.SHELF_CRASH_REASONS:
+            logger.warning(f"🔴 The shelf {self.shelf_name()} started after a {reason}. Since power on: "
+                           f"{count(report, 'panics')} panics, {count(report, 'watchdogs')} watchdog resets, "
+                           f"{count(report, 'brownouts')} brownouts")
+        if new_start:
+            # The counters start from 0 at each start
+            return
+
+        problems: list[str] = []
+        for key, what in (("mutex_timeouts", "tag reader mutex timeouts"), ("wifi_disconnects", "WiFi disconnects")):
+            more = count(report, key) - count(previous, key)
+            if more > 0:
+                problems.append(f"{more} {what}")
+        slots, previous_slots = report.get("slots"), previous.get("slots") if previous else None
+        if isinstance(slots, list) and isinstance(previous_slots, list):
+            for index, (slot, previous_slot) in enumerate(zip(slots, previous_slots)):
+                if isinstance(slot, dict) and isinstance(previous_slot, dict):
+                    more = count(slot, "read_errors") - count(previous_slot, "read_errors")
+                    if more > 0:
+                        problems.append(f"{more} read errors in slot {index}")
+        if problems:
+            logger.warning(f"The shelf {self.shelf_name()} reports since its previous health report: {', '.join(problems)}")
+
     def log_shelf_connection(self, connected: bool):
         """Log that the shelf has started or stopped sending heartbeats, with its name and firmware
         version when it connects. The version is fetched in a thread to not hold up the main loop."""
@@ -1064,6 +1105,11 @@ class FilamentBackend:
                     self.set_reader_log_level()
             self.shelf.esp32_is_connected = msg.is_beating
             self.send_message(sock, messages.BackendResponse())
+        elif isinstance(msg, messages.ShelfHealth):
+            self.shelf_health_received(msg.report)
+            self.send_message(sock, messages.BackendResponse())
+        elif isinstance(msg, messages.GetShelfHealth):
+            self.send_message(sock, messages.ShelfHealthResponse(self.shelf_health, self.shelf_health_at))
         elif isinstance(msg, messages.ListClients):
             logger.info(f"Received client list request")
             client_list: list[Client] = []

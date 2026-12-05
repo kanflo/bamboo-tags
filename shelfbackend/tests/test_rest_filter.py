@@ -74,6 +74,8 @@ class TestAccessLogFilter(unittest.TestCase):
     def test_heartbeats_and_refused_requests_are_debug(self):
         self.assertFalse(self.passes('10.0.0.5 - - [x] "GET /heartbeat HTTP/1.1" 200 -'))
         self.assertFalse(self.passes('10.0.0.5 - - [x] "GET /tagfound?slot=1 HTTP/1.1" 403 -'))
+        self.assertFalse(self.passes('10.0.0.5 - - [x] "POST /health HTTP/1.1" 200 -'))
+        self.assertFalse(self.passes('10.0.0.5 - - [x] "POST /health HTTP/1.1" 403 -'))
 
     def test_other_requests_are_info(self):
         self.assertTrue(self.passes('10.0.0.5 - - [x] "GET /tagfound?slot=1 HTTP/1.1" 200 -'))

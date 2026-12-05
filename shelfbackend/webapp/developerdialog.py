@@ -23,6 +23,86 @@ BUTTONS: dict[str, tuple[str, str, str]] = {
     "stop": ("stop", "negative", "Stop"),
     "restart": ("restart_alt", "primary", "Restart"),
 }
+# Stack headroom under this many bytes is shown as a warning
+STACK_LOW_BYTES = 512
+# The crash counters of a health report, see esp32-tags/main/health.c
+CRASH_COUNTERS = (("panics", "panics"), ("watchdogs", "watchdog resets"), ("brownouts", "brownouts"))
+
+
+def format_duration(seconds: int) -> str:
+    """A duration, eg. "3 d 4 h", "2 h 5 min" or "42 s"."""
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes, secs = divmod(rest, 60)
+    if days:
+        return f"{days} d {hours} h"
+    if hours:
+        return f"{hours} h {minutes} min"
+    if minutes:
+        return f"{minutes} min"
+    return f"{secs} s"
+
+
+def health_lines(report: dict[str, Any], received_at: float, now: float) -> list[tuple[str, str, bool]]:
+    """The shelf health report as (label, value, warning) rows for the dialog"""
+    def number(key: str, source: dict[str, Any] = report) -> int|None:
+        value = source.get(key)
+        return value if isinstance(value, int) else None
+
+    rows: list[tuple[str, str, bool]] = []
+    uptime = number("uptime_s")
+    if uptime is not None:
+        # The report is up to 5 minutes old
+        uptime += max(0, int(now - received_at))
+        rows.append(("Uptime", format_duration(uptime), False))
+    reason = report.get("reset_reason")
+    if isinstance(reason, str):
+        rows.append(("Started by", reason, reason in messages.SHELF_CRASH_REASONS))
+    starts = number("starts")
+    crashes = [f"{number(key)} {what}" for key, what in CRASH_COUNTERS if number(key)]
+    if starts is not None:
+        rows.append(("Since power on", f"{starts} starts" + (", " + ", ".join(crashes) if crashes else ", no crashes"),
+                     bool(crashes)))
+    heap, heap_min = number("heap_free"), number("heap_min_free")
+    if heap is not None:
+        text = f"{heap // 1024} kB free"
+        if heap_min is not None:
+            text += f", least {heap_min // 1024} kB"
+        rows.append(("Memory", text, False))
+    stacks = report.get("stack_free_min")
+    if isinstance(stacks, dict) and stacks:
+        tightest = sorted((free, name) for name, free in stacks.items() if isinstance(free, int))
+        rows.append(("Stack headroom", ", ".join(f"{name} {free}" for free, name in tightest) + " bytes",
+                     bool(tightest) and tightest[0][0] < STACK_LOW_BYTES))
+    rssi, disconnects = report.get("wifi_rssi"), number("wifi_disconnects")
+    wifi: list[str] = []
+    if isinstance(rssi, int):
+        wifi.append(f"{rssi} dBm")
+    if disconnects is not None:
+        wifi.append(f"{disconnects} disconnects" + (f", last reason {report.get('wifi_last_disconnect_reason')}" if disconnects else ""))
+    if wifi:
+        rows.append(("WiFi", ", ".join(wifi), bool(disconnects)))
+    slots = report.get("slots")
+    if isinstance(slots, list):
+        parts: list[str] = []
+        errors = False
+        for index, slot in enumerate(slots):
+            if isinstance(slot, dict):
+                read, failed = number("tags_read", slot) or 0, number("read_errors", slot) or 0
+                parts.append(f"{index + 1}: {read}" + (f" ({failed} failed)" if failed else ""))
+                errors = errors or failed > 0
+        mutex = number("mutex_timeouts")
+        text = ", ".join(parts)
+        if mutex:
+            text += f"; {mutex} mutex timeouts"
+        rows.append(("Tags read", text, errors or bool(mutex)))
+    version = report.get("version")
+    if isinstance(version, str):
+        rows.append(("Firmware", f"{version}, ESP-IDF {report.get('idf_version', '?')}", False))
+    rows.append(("Reported", time.strftime("%H:%M:%S", time.localtime(received_at)), now - received_at > 11 * 60))
+    return rows
+
+
 STATUS_COLORS: dict[str, str] = {"active": "positive", "failed": "negative", "activating": "warning", "deactivating": "warning"}
 
 
@@ -62,6 +142,9 @@ class DeveloperDialog:
                     self._service_row(service)
 
             ui.label("Shelf").classes("text-subtitle2 mt-3")
+            self.health_grid = ui.grid(columns="auto 1fr").classes("w-full gap-x-4 gap-y-0 text-sm")
+            with self.health_grid:
+                ui.label("No health report from the shelf yet.").classes("opacity-70 col-span-2")
             with ui.row().classes("gap-2"):
                 self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
                     .props("no-caps outline color=negative")
@@ -103,7 +186,20 @@ class DeveloperDialog:
             self.shelf_verbose_logging = response.enabled
             self.shelf_verbose.value = response.enabled
             self.shelf_verbose.set_enabled(True)
+        await self.update_health()
         self.git_label.text = await run.io_bound(git_version)
+
+    async def update_health(self):
+        """Show the shelf's latest health report, the shelf sends one every 5 minutes"""
+        response = await run.io_bound(link.client.exchange_message, messages.GetShelfHealth())
+        if not isinstance(response, messages.ShelfHealthResponse) or response.report is None \
+                or response.received_at is None:
+            return
+        self.health_grid.clear()
+        with self.health_grid:
+            for label, value, warning in health_lines(response.report, response.received_at, time.time()):
+                ui.label(label).classes("opacity-70")
+                ui.label(value).classes("text-negative" if warning else "")
 
     def _update_buttons(self):
         """Enable the buttons that make sense for the state of each service: no Start when it is

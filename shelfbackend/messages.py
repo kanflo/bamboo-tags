@@ -296,6 +296,48 @@ class TagReaderHeartbeat(Message):
     def __repr__(self) -> str:
         return f"(Heart is {'beating' if self._is_beating else 'not beating'})"
 
+# The reset reasons of a shelf health report (esp32-tags/main/health.c) that mean it crashed
+SHELF_CRASH_REASONS = ("panic", "interrupt watchdog", "task watchdog", "watchdog", "brownout")
+
+class ShelfHealth(Message):
+    """The health report the shelf sends every 5 minutes and at start: uptime, restarts and crashes,
+    memory, stack headroom, WiFi and tag reader counters. See esp32-tags/main/health.c for the fields.
+    Responded to with a BackendResponse."""
+    def __init__(self, report: dict[str, Any]):
+        super().__init__()
+        self._report = report
+
+    @property
+    def report(self) -> dict[str, Any]:
+        return self._report
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(uptime_s={self._report.get('uptime_s')}, starts={self._report.get('starts')})"
+
+class GetShelfHealth(Message):
+    """Query the latest health report of the shelf, responded to with ShelfHealthResponse"""
+    def __init__(self):
+        super().__init__()
+
+class ShelfHealthResponse(Message):
+    """Response to GetShelfHealth: the latest report and when it arrived (time.time()), both None
+    if no report has arrived since the backend started"""
+    def __init__(self, report: dict[str, Any]|None, received_at: float|None):
+        super().__init__()
+        self._report = report
+        self._received_at = received_at
+
+    @property
+    def report(self) -> dict[str, Any]|None:
+        return self._report
+
+    @property
+    def received_at(self) -> float|None:
+        return self._received_at
+
+    def __repr__(self) -> str:
+        return super().__repr__() + f"(received_at={self._received_at})"
+
 class ShelfUpdated(Message):
     """A message sent to the clients when the shelf has been updated containing the current shelf update time"""
 

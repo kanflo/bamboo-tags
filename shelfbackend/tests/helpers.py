@@ -52,6 +52,8 @@ def make_backend() -> FilamentBackend:
     backend.clients = {}
     backend.debug_mode = None
     backend.shelf_debug_mode = False
+    backend.shelf_health = None
+    backend.shelf_health_at = None
     backend.settings = BackendSettings()
     backend.forget_leds()
     backend.sent = []
