@@ -19,6 +19,7 @@ static const char *TAG = "tag";
 #include "config.h"
 #include "tag.h"
 #include "delay.h"
+#include "health.h"
 
 #define TAG_DELIMITER "/"
 #define TAG_START_MARKER "FLMNT"
@@ -304,6 +305,7 @@ tag_status_t tag_read(uint32_t index)
     // The mutex is NULL until the scanners have been set up
     if (tag->rc522_mutex == NULL || xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        health_count_mutex_timeout();
         return tag_error;
     }
     status = tag_read_internal(index);
@@ -393,6 +395,7 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
     // The mutex is NULL until the scanners have been set up
     if (tag->rc522_mutex == NULL || xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        health_count_mutex_timeout();
         return tag_error;
     }
     do {
@@ -467,6 +470,7 @@ tag_status_t tag_erase(uint32_t index)
     // The mutex is NULL until the scanners have been set up
     if (tag->rc522_mutex == NULL || xSemaphoreTake(tag->rc522_mutex, pdMS_TO_TICKS(MUTEX_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to take RC522 semaphore");
+        health_count_mutex_timeout();
         return tag_error;
     }
     if (!tag_present(index)) {

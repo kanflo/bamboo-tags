@@ -31,6 +31,7 @@ static const char *TAG = "api";
 #include "delay.h"
 #include "config.h"
 #include "udplog.h"
+#include "health.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
@@ -51,6 +52,7 @@ static esp_err_t init_handler(httpd_req_t *req);
 static esp_err_t writetag_handler(httpd_req_t *req);
 static esp_err_t erasetag_handler(httpd_req_t *req);
 static esp_err_t version_handler(httpd_req_t *req);
+static esp_err_t health_handler(httpd_req_t *req);
 static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
@@ -140,16 +142,12 @@ static const httpd_uri_t loglevel_endpoint = {
     .handler   = loglevel_handler,
 };
 
-// todo: implement stats endpoint that returns e.g. name, uptime, heap size, etc.
-// todo: should we have a separate endpoint for `name`?
-// Useful for debugging and monitoring the device in the field. For now, this is not implemented since it is not needed for the core functionality of the device
-/*
-static const httpd_uri_t rename_endpoint = {
-    .uri       = "/stats",
+// The health report the shelf also sends to the backend, see health.h
+static const httpd_uri_t health_endpoint = {
+    .uri       = "/health",
     .method    = HTTP_GET,
-    .handler   = stats_handler,
+    .handler   = health_handler,
 };
-*/
 
 /**
  * @brief Convenient wrapper for httpd_resp_send_chunk.
@@ -217,6 +215,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &forgetbackend_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &ota_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &loglevel_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &health_endpoint) == ESP_OK);
 #if CONFIG_EXAMPLE_BASIC_AUTH
         httpd_register_basic_auth(g_server);
 #endif
@@ -362,6 +361,24 @@ static esp_err_t status_handler(httpd_req_t *req)
     status = httpd_resp_send_chunk(req, NULL, 0);
     free(slots);
 
+    return status;
+}
+
+/* The health handler, the report as JSON */
+static esp_err_t health_handler(httpd_req_t *req)
+{
+    char *json = malloc(HEALTH_JSON_MAX_LENGTH);
+    if (json == NULL) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+    }
+    esp_err_t status;
+    if (health_to_json(json, HEALTH_JSON_MAX_LENGTH) < 0) {
+        status = httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Health report too long");
+    } else {
+        httpd_resp_set_type(req, "application/json");
+        status = httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
+    }
+    free(json);
     return status;
 }
 

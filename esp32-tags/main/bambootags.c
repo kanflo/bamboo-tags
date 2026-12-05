@@ -21,6 +21,7 @@
 
 #include "mdns.h"
 
+#include "health.h"
 #include "rc522.h"
 #include "rc522_types.h"
 #include "driver/rc522_spi.h"
@@ -121,6 +122,8 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         return;
     }
 
+    // Called by the scanner tasks, which have small stacks
+    health_note_stack("rc522");
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
         ESP_LOGI(TAG, "Tag #%lu detected by scanner %d (%lu bytes free)", ++tag_counter, scanner_idx, esp_get_free_heap_size());
 
@@ -150,6 +153,9 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
             }
             ESP_LOGW(TAG, "Failed to read the tag in slot %d, attempt %d of %d", scanner_idx, attempt, TAG_READ_ATTEMPTS);
         }
+        if (status != tag_error) {
+            health_count_tag_read(scanner_idx);
+        }
         if (status == tag_status_ok) {
             led_set(scanner_idx, led_state_ams_updating);
             backend_post_tag_found(scanner_idx + 1, (char*) tag_get(scanner_idx)->tag_data, (char*) tag_get_uid(scanner_idx));
@@ -157,6 +163,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
             // Not reported as unformatted, the tag may well hold filament data. The driver
             // considers the tag present until it is removed, so take it out and put it back.
             ESP_LOGE(TAG, "Could not read the tag in slot %d, reporting the slot as empty", scanner_idx);
+            health_count_read_error(scanner_idx);
             tag_clear_picc(scanner_idx);
             led_set(scanner_idx, led_state_scanner_error);
         } else {
@@ -355,6 +362,7 @@ void app_main(void)
     // First, so that the boot log is kept until it can be sent
     udplog_init();
     log_reset_reason();
+    health_init();
     settings_init();
     start_rollback_timer();
     gpio_init();

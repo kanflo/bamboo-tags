@@ -325,12 +325,34 @@ Install `bambootags-<version>.bin` as in step 3.
 ## REST API
 
 The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
-`/version`, `/stats`, `/writetag`, `/erasetag`, `/led`, `/identify`,
+`/version`, `/health`, `/writetag`, `/erasetag`, `/led`, `/identify`,
 `/rename`, `/restart`, `/ota`, `/loglevel`, `/init` and `/forgetbackend`. To try one by hand:
 
 ```bash
 curl "http://<shelf address>:8000/status"
 ```
+
+### Health
+
+`/health` answers with the shelf's health report as JSON. The shelf also POSTs
+it to the backend's `/health` after the first heartbeat the backend answers,
+and then every 5 minutes. The web app shows the latest report in Developer
+tools, and the backend logs a warning when the shelf started after a crash or
+reports new tag read errors, mutex timeouts or WiFi disconnects.
+
+| Field | Contents |
+| --- | --- |
+| `version`, `idf_version` | Firmware and ESP-IDF version |
+| `uptime_s` | Seconds since the start |
+| `reset_reason` | Why the shelf started, eg. `power on`, `restart`, `panic`, `task watchdog`, `brownout` |
+| `starts`, `panics`, `watchdogs`, `brownouts` | Counted since power on, the RST button or a reset over USB |
+| `heap_free`, `heap_min_free`, `heap_largest_block` | Free memory now, the least since the start and the largest free block, in bytes |
+| `stack_free_min` | The least free stack of each task since it started, in bytes. `rc522` is the tightest of the four scanner tasks |
+| `wifi_rssi`, `wifi_disconnects`, `wifi_last_disconnect_reason` | Signal strength in dBm, disconnects since the start and the last one's `wifi_err_reason_t` |
+| `mutex_timeouts` | Times the RC522 mutex could not be taken in time for a tag read, write or erase |
+| `slots` | Per slot: `tags_read` and `read_errors`, tags that could not be read after all attempts |
+
+Other than `starts` and the crash counters, the counts start from 0 at each start.
 
 `/forgetbackend` makes the shelf forget its backend and restart, keeping its
 WiFi details and name, as if it had just been set up. "Reset shelf setup" in

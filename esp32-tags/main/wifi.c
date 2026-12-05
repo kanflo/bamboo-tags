@@ -18,6 +18,7 @@
 #include "leds.h"
 #include "settings.h"
 #include "wifi.h"
+#include "health.h"
 
 #define TAG "wifi"
 
@@ -78,11 +79,14 @@ static void event_handler(void *arg, esp_event_base_t event_base, int32_t event_
             case WIFI_EVENT_STA_START:
                 esp_wifi_connect();
                 break;
-            case WIFI_EVENT_STA_DISCONNECTED:
-                ESP_LOGI(TAG, "Disconnected, reconnecting");
+            case WIFI_EVENT_STA_DISCONNECTED: {
+                wifi_event_sta_disconnected_t *disconnected = (wifi_event_sta_disconnected_t*) event_data;
+                ESP_LOGI(TAG, "Disconnected (reason %u), reconnecting", disconnected->reason);
+                health_count_wifi_disconnect(disconnected->reason);
                 xEventGroupClearBits(wifi_event_group, WIFI_CONNECTED_BIT);
                 esp_wifi_connect();
                 break;
+            }
             case WIFI_EVENT_AP_STACONNECTED:
                 ESP_LOGI(TAG, "Client connected to provisioning hotspot");
                 break;

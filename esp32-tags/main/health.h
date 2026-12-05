@@ -1,0 +1,39 @@
+#ifndef __HEALTH_H_
+#define __HEALTH_H_
+
+#include <stdint.h>
+#include <stddef.h>
+
+/*
+ * The shelf's health: uptime, restarts and crashes, free memory, stack headroom of its tasks,
+ * WiFi and the tag readers. Sent to the backend's /health endpoint and served at the shelf's
+ * own /health endpoint as JSON.
+ */
+
+/**
+ * @brief Count this start among the restarts, call first thing at boot
+ */
+void health_init(void);
+
+/** @brief A tag was read in a slot, slot_index 0..N-1 */
+void health_count_tag_read(uint32_t slot_index);
+/** @brief A tag could not be read in a slot after all attempts, slot_index 0..N-1 */
+void health_count_read_error(uint32_t slot_index);
+/** @brief The RC522 mutex could not be taken in time */
+void health_count_mutex_timeout(void);
+/** @brief The shelf lost its WiFi connection, reason is a wifi_err_reason_t */
+void health_count_wifi_disconnect(uint8_t reason);
+/** @brief Note the stack headroom of the calling task under the name given, the least is kept */
+void health_note_stack(const char *name);
+
+/**
+ * @brief Write the health report as JSON
+ *
+ * @return The length written, or -1 if the buffer is too small
+ */
+int health_to_json(char *buffer, size_t size);
+
+// Large enough for health_to_json
+#define HEALTH_JSON_MAX_LENGTH  (1536)
+
+#endif // __HEALTH_H_

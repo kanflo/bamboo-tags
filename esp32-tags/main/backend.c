@@ -27,6 +27,7 @@
 #include "settings.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "health.h"
 
 static const char *TAG = "backend";
 
@@ -42,6 +43,8 @@ static const char *TAG = "backend";
 // /init when it is back, which wakes the heartbeat task at once.
 #define RETRY_DELAY_S  (1)
 #define RETRY_DELAY_MAX_S  (30)
+// How often the shelf sends its health report, the first goes with the first heartbeat answered
+#define HEALTH_INTERVAL_S  (5 * 60)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port = 0;
@@ -77,6 +80,7 @@ static volatile uint32_t latest_event[CONFIG_READER_COUNT];
 static bool send_tag_found(uint16_t slot_number, const char *tag_data, const char *uid);
 static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid);
 static bool send_tag_removed(uint16_t slot_number);
+static bool send_health(void);
 
 
 static void backend_heartbeat_task(void *arg)
@@ -85,6 +89,8 @@ static void backend_heartbeat_task(void *arg)
     int64_t refused_since_us = 0;
     // The wait after the next heartbeat that gets no answer
     uint32_t retry_delay_s = RETRY_DELAY_S;
+    // When the health report was last sent, 0 if not since the start
+    int64_t health_sent_us = 0;
     while (heartbeat_task_running) {
         bool success = false;
         int http_status = 0;
@@ -104,6 +110,12 @@ static void backend_heartbeat_task(void *arg)
                 delay_ms(250);
                 esp_restart();
             }
+        }
+        if (success && (health_sent_us == 0 ||
+                        esp_timer_get_time() - health_sent_us >= (int64_t) HEALTH_INTERVAL_S * 1000000)) {
+            // Not retried until the next interval if it fails, eg. an older backend without /health
+            (void) send_health();
+            health_sent_us = esp_timer_get_time();
         }
         uint32_t delay_s;
         if (success) {
@@ -280,10 +292,11 @@ void backend_deinit(void)
  *
  * @param path Path of the endpoint, eg. "/tagfound"
  * @param query Query string, without "?"
+ * @param body JSON body, POSTed, or NULL for a GET
  * @param what What is called, for the log
  * @return true If the backend handled the call
  */
-static bool backend_request_status(const char *path, const char *query, const char *what, int *http_status_out)
+static bool backend_request_status(const char *path, const char *query, const char *body, const char *what, int *http_status_out)
 {
     if (http_status_out != NULL) {
         *http_status_out = 0;
@@ -307,9 +320,16 @@ static bool backend_request_status(const char *path, const char *query, const ch
     }
 
     bool success = false;
-    esp_err_t err = esp_http_client_open(client, 0);
+    int body_length = body != NULL ? strlen(body) : 0;
+    if (body != NULL) {
+        esp_http_client_set_method(client, HTTP_METHOD_POST);
+        esp_http_client_set_header(client, "Content-Type", "application/json");
+    }
+    esp_err_t err = esp_http_client_open(client, body_length);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "%s request failed: %s", what, esp_err_to_name(err));
+    } else if (body_length > 0 && esp_http_client_write(client, body, body_length) != body_length) {
+        ESP_LOGE(TAG, "%s request failed, could not send the body", what);
     } else if (esp_http_client_fetch_headers(client) < 0) {
         ESP_LOGE(TAG, "%s request failed, no response", what);
     } else {
@@ -329,8 +349,8 @@ static bool backend_request_status(const char *path, const char *query, const ch
         }
         success = http_status == 200 && strcmp(body, "OK") == 0;
         if (success) {
-            if (strcmp(path, "/heartbeat") == 0) {
-                // Every 30 s, would fill the log
+            if (strcmp(path, "/heartbeat") == 0 || strcmp(path, "/health") == 0) {
+                // Every 30 s and 5 min, would fill the log
                 ESP_LOGD(TAG, "%s: HTTP status %d, %s", what, http_status, body);
             } else {
                 ESP_LOGI(TAG, "%s: HTTP status %d, %s", what, http_status, body);
@@ -346,7 +366,7 @@ static bool backend_request_status(const char *path, const char *query, const ch
 
 static bool backend_request(const char *path, const char *query, const char *what)
 {
-    return backend_request_status(path, query, what, NULL);
+    return backend_request_status(path, query, NULL, what, NULL);
 }
 
 /**
@@ -503,7 +523,27 @@ bool backend_reboot(void)
 bool backend_heartbeat(int *http_status)
 {
     ESP_LOGD(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
-    return show_result(backend_request_status("/heartbeat", "", "Heartbeat", http_status));
+    return show_result(backend_request_status("/heartbeat", "", NULL, "Heartbeat", http_status));
+}
+
+/**
+ * @brief Send the health report to the backend, see health.h. Called by the heartbeat task.
+ */
+static bool send_health(void)
+{
+    char *json = malloc(HEALTH_JSON_MAX_LENGTH);
+    if (json == NULL) {
+        ESP_LOGE(TAG, "Failed to allocate memory for the health report");
+        return false;
+    }
+    bool success = false;
+    if (health_to_json(json, HEALTH_JSON_MAX_LENGTH) > 0) {
+        ESP_LOGD(TAG, "Health: %s", json);
+        // Not shown on the LEDs, the heartbeat shows whether the backend is reached
+        success = backend_request_status("/health", "", json, "Health", NULL);
+    }
+    free(json);
+    return success;
 }
 
 bool backend_ota_start(void)
