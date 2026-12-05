@@ -16,11 +16,37 @@ class BambuCloudState(Enum):
     LOGGED_OUT = 2
     LOGGED_IN = 5
 
+# Not written to the log, shown as ****
+SECRET_FIELDS = {"password", "printer_access_code"}
+SECRET_SETTINGS = {SettingType.BAMBU_API_KEY, SettingType.BAMBU_USER_PASSWORD, SettingType.PRINTER_ACCESS_CODE}
+# Lists and dicts longer than this are shown by their length
+REPR_MAX_ITEMS = 3
+
 class Message:
     """The base class used for messages exchanged between client and server."""
     def __init__(self):
         self._source: str = ""
         self._destination: str = ""
+
+    def __repr__(self) -> str:
+        """The class name and the fields, eg. "GetShelfAddressResponse(shelf_address=..., ...)", for
+        log lines. A subclass with its own __repr__ adds its fields to the class name returned here."""
+        name: str = type(self).__name__
+        if type(self).__repr__ is not Message.__repr__:
+            return name
+        fields: dict[str, Any] = {key.lstrip("_"): value for key, value in vars(self).items()
+                                  if key not in ("_source", "_destination")}
+        secret_setting: bool = fields.get("setting") in SECRET_SETTINGS
+        parts: list[str] = []
+        for field, value in fields.items():
+            if value is not None and (field in SECRET_FIELDS or (secret_setting and field == "value")):
+                shown = "****"
+            elif isinstance(value, (list, tuple, dict, set)) and len(value) > REPR_MAX_ITEMS:
+                shown = f"<{len(value)} items>"
+            else:
+                shown = repr(value) if isinstance(value, str) else str(value)
+            parts.append(f"{field}={shown}")
+        return f"{name}({', '.join(parts)})" if parts else name
 
     @property
     def source(self) -> str:
