@@ -64,7 +64,7 @@ def utc_now() -> datetime:
     return datetime.now().astimezone(timezone.utc)
 
 class Filament(peewee.Model):
-    id = peewee.PrimaryKeyField()
+    id = peewee.AutoField()
     uid = peewee.CharField(unique=True)
     filament_description = peewee.CharField()
     color_name = peewee.CharField()
@@ -88,7 +88,7 @@ class Filament(peewee.Model):
 
 class SpoolWeight(peewee.Model):
     """Empty spool weight per maker and filament type. An empty type_code is the default for the maker."""
-    id = peewee.PrimaryKeyField()
+    id = peewee.AutoField()
     maker = peewee.CharField()
     type_code = peewee.CharField(default="")
     empty_weight = peewee.IntegerField()
@@ -106,7 +106,7 @@ class PrintJob(peewee.Model):
     STOPPED = "stopped"    # Cancelled or failed, the usage times progress subtracted
     UNKNOWN = "unknown"    # Ended without known progress, nothing subtracted
 
-    id = peewee.PrimaryKeyField()
+    id = peewee.AutoField()
     task_id = peewee.CharField(unique=True)
     title = peewee.CharField(default="")
     started_at = peewee.DateTimeField(null=True)
@@ -132,7 +132,7 @@ class PrintJobUsage(peewee.Model):
     UNKNOWN_TAG = "unknown_tag"        # The synced tag is not in the filament database
     UNKNOWN_WEIGHT = "unknown_weight"  # The weight of the filament is not known
 
-    id = peewee.PrimaryKeyField()
+    id = peewee.AutoField()
     print_job = peewee.ForeignKeyField(PrintJob, backref="usages", on_delete="CASCADE")
     # Global AMS tray index (AMS index * 4 + tray), 254/255 is the external spool
     tray = peewee.IntegerField()
