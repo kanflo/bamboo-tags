@@ -28,6 +28,21 @@ static bool progress_active = false;
 static uint8_t green_led_pins[CONFIG_READER_COUNT] = {GPIO_GREEN_LED1, GPIO_GREEN_LED2, GPIO_GREEN_LED3, GPIO_GREEN_LED4};
 static uint8_t red_led_pins[CONFIG_READER_COUNT] = {GPIO_RED_LED1, GPIO_RED_LED2, GPIO_RED_LED3, GPIO_RED_LED4};
 
+/* Wait ms in a global pattern. True if led_global_set() changed the state meanwhile, the pattern
+ * then returns at once so that the new one, eg. identify, starts without waiting for its end. */
+static bool led_wait(uint32_t ms)
+{
+    return ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms)) > 0;
+}
+
+static void leds_all_off(void)
+{
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        gpio_set_level(green_led_pins[i], LED_OFF);
+        gpio_set_level(red_led_pins[i], LED_OFF);
+    }
+}
+
 static void led_wifi_connect_flash()
 {
     #define CONNECT_SHORT_DELAY  (100)
@@ -43,7 +58,7 @@ static void led_wifi_connect_flash()
     delay_ms(CONNECT_SHORT_DELAY);
     gpio_set_level(GPIO_GREEN_LED4, LED_ON);
     gpio_set_level(GPIO_RED_LED4, LED_ON);
-    delay_ms(CONNECT_LONG_DELAY);
+    if (led_wait(CONNECT_LONG_DELAY)) return;
 
     gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
     gpio_set_level(GPIO_RED_LED1, LED_OFF);
@@ -56,7 +71,7 @@ static void led_wifi_connect_flash()
     delay_ms(CONNECT_SHORT_DELAY);
     gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
     gpio_set_level(GPIO_RED_LED4, LED_OFF);
-    delay_ms(CONNECT_LONG_DELAY);
+    if (led_wait(CONNECT_LONG_DELAY)) return;
 }
 
 static void led_wifi_provisioning_flash()
@@ -70,7 +85,7 @@ static void led_wifi_provisioning_flash()
     gpio_set_level(GPIO_GREEN_LED3, LED_ON);
     delay_ms(PROV_SHORT_DELAY);
     gpio_set_level(GPIO_GREEN_LED4, LED_ON);
-    delay_ms(PROV_LONG_DELAY);
+    if (led_wait(PROV_LONG_DELAY)) return;
 
     gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
     delay_ms(PROV_SHORT_DELAY);
@@ -79,7 +94,7 @@ static void led_wifi_provisioning_flash()
     gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
     delay_ms(PROV_SHORT_DELAY);
     gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
-    delay_ms(PROV_LONG_DELAY);
+    if (led_wait(PROV_LONG_DELAY)) return;
 }
 
 static void led_critical_error()
@@ -96,7 +111,7 @@ static void led_critical_error()
     gpio_set_level(GPIO_RED_LED2, LED_OFF);
     gpio_set_level(GPIO_RED_LED3, LED_OFF);
     gpio_set_level(GPIO_RED_LED4, LED_OFF);
-    delay_ms(CRITICAL_LONG_DELAY);
+    if (led_wait(CRITICAL_LONG_DELAY)) return;
 }
 
 /* On the network and fine, but no backend has called /init yet: a short green blink */
@@ -112,7 +127,7 @@ static void led_waiting_for_backend(void)
     for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
         gpio_set_level(green_led_pins[i], LED_OFF);
     }
-    delay_ms(WAITING_LONG_DELAY);
+    if (led_wait(WAITING_LONG_DELAY)) return;
 }
 
 /* Identify: green and red together sweep back and forth over the slots, like a scanner. Not
@@ -150,12 +165,12 @@ static void led_ota_updating(void)
     gpio_set_level(GPIO_GREEN_LED2, LED_ON);
     gpio_set_level(GPIO_GREEN_LED3, LED_ON);
     gpio_set_level(GPIO_GREEN_LED4, LED_ON);
-    delay_ms(OTA_DELAY);
+    if (led_wait(OTA_DELAY)) return;
     gpio_set_level(GPIO_GREEN_LED1, LED_OFF);
     gpio_set_level(GPIO_GREEN_LED2, LED_OFF);
     gpio_set_level(GPIO_GREEN_LED3, LED_OFF);
     gpio_set_level(GPIO_GREEN_LED4, LED_OFF);
-    delay_ms(OTA_DELAY);
+    if (led_wait(OTA_DELAY)) return;
 }
 
 // States for the LED engine to determine which LEDs to light up, and in which pattern.
@@ -236,7 +251,15 @@ static char* get_red_state(led_state_t state)
 
 static void led_task(void *arg)
 {
+    led_global_state_t shown = led_global_state;
     while (1) {
+        // Cleared before the state is read, a change after this ends the next wait early
+        (void) ulTaskNotifyTake(pdTRUE, 0);
+        if (led_global_state != shown) {
+            // A pattern may have been cut short with LEDs on
+            shown = led_global_state;
+            leds_all_off();
+        }
         if (led_global_state == led_global_state_none) {
             for (uint32_t pattern_index = 0; pattern_index < PATTERN_LENGTH; pattern_index++) {
                 for (uint32_t slot_index = 0; slot_index < CONFIG_READER_COUNT; slot_index++) {
@@ -302,6 +325,9 @@ void led_global_set(led_global_state_t state)
     if (led_global_state != state) {
         ESP_LOGI(TAG, "Global LED state change: %d", state);
         led_global_state = state;
+        if (led_handle != NULL && xTaskGetCurrentTaskHandle() != led_handle) {
+            xTaskNotifyGive(led_handle);
+        }
     }
 }
 

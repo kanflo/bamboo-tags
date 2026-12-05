@@ -70,9 +70,12 @@ def send_shelf_init(quiet: bool = False) -> InitResult:
 
 class HeartbeatRequestFilter(logging.Filter):
     """Demote werkzeug's access log line for the tag reader's /heartbeat requests to DEBUG,
-    they arrive every 30s. Other requests are logged at INFO as before."""
+    they arrive every 30s. Also the requests of another shelf that are refused (403), ShelfFilter
+    logs that shelf once. Other requests are logged at INFO as before."""
     def filter(self, record: logging.LogRecord) -> bool:
-        if '"GET /heartbeat ' in record.getMessage() and record.levelno == logging.INFO:
+        message: str = record.getMessage()
+        routine: bool = '"GET /heartbeat ' in message or ('" 403 ' in message and '"GET /' in message)
+        if routine and record.levelno == logging.INFO:
             record.levelno = logging.DEBUG
             record.levelname = logging.getLevelName(logging.DEBUG)
             # The level check was done before filtering, so redo it for the new level against the
@@ -123,7 +126,12 @@ class ShelfFilter:
     """Lets through requests from the shelf the backend uses only. Another shelf that still has this
     backend's address, eg. one replaced by a new shelf, would otherwise keep sending heartbeats
     and tags. The shelf address is resolved to its IP addresses, if that fails all are let through."""
+    # The shelf the requests come from is checked again after this long, so that the previous
+    # shelf is refused soon after a shelf change
     REFRESH_INTERVAL_S = 10
+    # Another shelf is checked again after this long, so that a shelf chosen in the web app gets
+    # through with its first request. Short, the backend is asked over the local socket.
+    REFUSED_REFRESH_INTERVAL_S = 1
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -155,9 +163,13 @@ class ShelfFilter:
 
     def allowed(self, remote: str|None) -> bool:
         with self._lock:
-            if remote is None or (self._ips is not None and remote in self._ips):
+            if remote is None:
                 return True
-            if time.time() - self._refreshed > self.REFRESH_INTERVAL_S:
+            # Unknown IPs let all through, not checked more often than our shelf as a failing
+            # lookup may be slow
+            known: bool = self._ips is None or remote in self._ips
+            age: float = time.time() - self._refreshed
+            if age > (self.REFRESH_INTERVAL_S if known else self.REFUSED_REFRESH_INTERVAL_S):
                 self._refresh()
             if self._ips is None or remote in self._ips:
                 return True

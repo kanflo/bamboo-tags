@@ -35,6 +35,11 @@ static const char *TAG = "backend";
 #define HTTP_STATUS_REFUSED  (403)
 // A shelf refused for this long, in seconds, forgets the backend
 #define REFUSED_FORGET_S  (5 * 60)
+// Between heartbeats the backend refuses, it will not change its mind every second. /init wakes the
+// heartbeat task at once.
+#define REFUSED_RETRY_S  (10)
+// Between heartbeats that get no answer
+#define RETRY_DELAY_S  (1)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port = 0;
@@ -78,8 +83,8 @@ static void backend_heartbeat_task(void *arg)
     int64_t refused_since_us = 0;
     while (heartbeat_task_running) {
         bool success = false;
+        int http_status = 0;
         if (backend_address_known()) {
-            int http_status = 0;
             success = backend_heartbeat(&http_status);
             if (success || http_status != HTTP_STATUS_REFUSED) {
                 // Answered, or not reached: a backend that is down keeps its shelf
@@ -96,7 +101,10 @@ static void backend_heartbeat_task(void *arg)
                 esp_restart();
             }
         }
-        delay_ms(success ? 1000 * HEARTBEAT_DELAY_S : 1000);
+        uint32_t delay_s = success ? HEARTBEAT_DELAY_S
+                         : http_status == HTTP_STATUS_REFUSED ? REFUSED_RETRY_S : RETRY_DELAY_S;
+        // Woken early by backend_init() with a new address
+        (void) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000 * delay_s));
     }
     ESP_LOGI(TAG, "Backend heartbeat task exiting");
     vTaskDelete(NULL);
@@ -226,6 +234,9 @@ void backend_init(char *backend_address, uint32_t backend_port)
     } else {
         // Not an error: the task reads the address for each heartbeat, it uses the new one
         ESP_LOGI(TAG, "Backend heartbeat task already running, it now calls the new address");
+        if (heartbeat_handle != NULL) {
+            xTaskNotifyGive(heartbeat_handle);
+        }
     }
 }
 
@@ -295,7 +306,12 @@ static bool backend_request_status(const char *path, const char *query, const ch
         }
         success = http_status == 200 && strcmp(body, "OK") == 0;
         if (success) {
-            ESP_LOGI(TAG, "%s: HTTP status %d, %s", what, http_status, body);
+            if (strcmp(path, "/heartbeat") == 0) {
+                // Every 30 s, would fill the log
+                ESP_LOGD(TAG, "%s: HTTP status %d, %s", what, http_status, body);
+            } else {
+                ESP_LOGI(TAG, "%s: HTTP status %d, %s", what, http_status, body);
+            }
         } else {
             ESP_LOGE(TAG, "%s refused by the backend: HTTP status %d, %s", what, http_status, body);
         }
