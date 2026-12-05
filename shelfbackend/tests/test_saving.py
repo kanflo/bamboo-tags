@@ -1,0 +1,83 @@
+"""Saving the settings and the last tag so that a crash never leaves a broken file"""
+import logging
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from bambooconfig import cfg
+from safefile import write_atomically
+from settings import BackendSettings, SettingType
+
+
+class DataDirTest(unittest.TestCase):
+    """A test with cfg.data_dir in a temporary folder"""
+    def setUp(self):
+        self.data_dir = tempfile.TemporaryDirectory()
+        self.saved_data_dir = cfg.data_dir
+        cfg.data_dir = self.data_dir.name
+        logging.disable(logging.CRITICAL)
+
+    def tearDown(self):
+        cfg.data_dir = self.saved_data_dir
+        logging.disable(logging.NOTSET)
+        self.data_dir.cleanup()
+
+
+class TestWriteAtomically(DataDirTest):
+    def test_writes_and_leaves_no_temporary_file(self):
+        path = os.path.join(self.data_dir.name, "f.txt")
+        write_atomically(path, "one")
+        write_atomically(path, "two")
+        with open(path) as f:
+            self.assertEqual(f.read(), "two")
+        self.assertEqual(os.listdir(self.data_dir.name), ["f.txt"])
+
+    def test_old_file_kept_if_writing_fails(self):
+        path = os.path.join(self.data_dir.name, "f.txt")
+        write_atomically(path, "old")
+        with mock.patch("os.fsync", side_effect=OSError("disk gone")):
+            with self.assertRaises(OSError):
+                write_atomically(path, "new")
+        with open(path) as f:
+            self.assertEqual(f.read(), "old")
+
+
+class TestSettingsFile(DataDirTest):
+    def test_saved_and_loaded(self):
+        settings = BackendSettings()
+        settings.set(SettingType.SHELF_ADDRESS, "a.local")
+        settings.save()
+        loaded = BackendSettings()
+        loaded.load()
+        self.assertEqual(loaded.get(SettingType.SHELF_ADDRESS), "a.local")
+
+    def test_corrupted_file_is_kept(self):
+        with open(cfg.settings_file, "w") as f:
+            f.write('{"shelf_address": "a.lo')
+        settings = BackendSettings()
+        settings.load()
+        self.assertEqual(settings.get(SettingType.USER_SIGNATURE), "Bamboo User")
+        with open(f"{cfg.settings_file}.corrupt") as f:
+            self.assertEqual(f.read(), '{"shelf_address": "a.lo')
+
+
+class TestLastTagFile(DataDirTest):
+    def test_saved_and_loaded(self):
+        from datatypes.tag import Tag
+        from webapp import tagdialog
+        tag = Tag("04 AA")
+        tag.data = "v1/Me/0001/eSun/GFG99/Grey/949494ff/0/0"
+        tagdialog._save_last_tag(tag, 2)
+        loaded = tagdialog._load_last_tag()
+        self.assertEqual((loaded.uid, loaded.data), (tag.uid, tag.data))
+
+    def test_corrupted_file_is_ignored(self):
+        from webapp import tagdialog
+        with open(cfg.last_tag_file, "w") as f:
+            f.write("uid: [04 AA\n")
+        self.assertIsNone(tagdialog._load_last_tag())
+
+
+if __name__ == "__main__":
+    unittest.main()

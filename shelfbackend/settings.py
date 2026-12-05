@@ -3,8 +3,10 @@
 from enum import Enum
 import json
 import logging
+import os
 
 from bambooconfig import cfg
+from safefile import write_atomically
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +115,11 @@ class BackendSettings:
             self.defaults()
             self.save()
         except json.JSONDecodeError:
-            logger.warning("Settings file is corrupted, using empty settings.")
+            # Kept for a look or to put back by hand, the defaults replace it
+            corrupt = f"{cfg.settings_file}.corrupt"
+            os.replace(cfg.settings_file, corrupt)
+            logger.error(f"🔴 The settings file is corrupted, starting from the default settings. "
+                         f"The corrupted file is kept as {corrupt}")
             self.defaults()
             self.save()
         else:
@@ -129,5 +135,4 @@ class BackendSettings:
         settings: dict[str, str] = {}
         for key, value in self._settings.items():
             settings[key.value] = value
-        with open(cfg.settings_file, "w") as f:
-            json.dump(settings, f, indent=4)
+        write_atomically(cfg.settings_file, json.dumps(settings, indent=4))

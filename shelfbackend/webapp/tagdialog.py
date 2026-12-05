@@ -7,6 +7,7 @@ import yaml
 from nicegui import run, ui
 
 from bambooconfig import cfg
+from safefile import write_atomically
 from datatypes.tag import Tag
 import messages
 from webapp.backendlink import link
@@ -21,6 +22,9 @@ def _load_last_tag_file() -> dict[str, Any]:
         with open(cfg.last_tag_file, "r") as f:
             data = yaml.safe_load(f)
     except FileNotFoundError:
+        return {}
+    except yaml.YAMLError as e:
+        logger.warning(f"{cfg.last_tag_file} is corrupted, starting without the last tag: {e}")
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -37,8 +41,7 @@ def _load_last_tag() -> Tag|None:
 
 def _save_last_tag(tag: Tag, next_serial: int):
     """Save the written tag and the serial number the next new tag gets"""
-    with open(cfg.last_tag_file, "w") as f:
-        yaml.dump({"uid": tag.uid, "data": tag.data, "next_serial": next_serial}, f)
+    write_atomically(cfg.last_tag_file, yaml.dump({"uid": tag.uid, "data": tag.data, "next_serial": next_serial}))
 
 
 def _parse_serial(serial: Any) -> int|None:
