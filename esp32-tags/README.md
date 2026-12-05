@@ -50,9 +50,38 @@ network, it also sends its log over UDP to the backend host.
 
 ## WiFi setup
 
+A shelf without WiFi details opens a WiFi hotspot named `bambootags-xxxxxx`,
+where `xxxxxx` is the end of the shelf's MAC address, so each shelf has its own
+name. The hotspot is open, with no password.
+
 Install "ESP SoftAP Prov" on your phone and use it to give the shelf your WiFi
-details. If scanning the QR code gives a connection error, press "I don't have
-a QR code" instead.
+details. You can scan a QR code for the shelf, or press "I don't have a QR
+code" and pick the hotspot from the list. If scanning the QR code gives a
+connection error, use "I don't have a QR code" instead.
+
+### Making a QR code for a shelf
+
+The shelf does not show a QR code itself. To make one, look up the shelf's
+name in your phone's list of WiFi networks while it waits for setup. The QR
+code holds this text, with your shelf's name:
+
+```json
+{"ver":"v1","name":"bambootags-xxxxxx","pop":"","transport":"softap","password":""}
+```
+
+`pop` (proof of possession) and `password` are empty because the shelf asks
+for neither. Any QR code generator that makes a code from plain text works.
+On [goQR.me](https://goqr.me/), choose "Text", paste the text and download the
+code as PNG, free and without an account. Avoid "dynamic" QR codes that other
+sites offer: they lead to a web address on that site, which the app cannot
+use. On the command line, `qrencode` does the same:
+
+```bash
+qrencode -o wifi-prov-bambootags-xxxxxx.png '{"ver":"v1","name":"bambootags-xxxxxx","pop":"","transport":"softap","password":""}'
+```
+
+Print it and stick it on the shelf, so the next setup only takes a scan.
+`docs/wifi-prov-bambootags-cc6220.png` is an example.
 
 ## Updating over the air
 
