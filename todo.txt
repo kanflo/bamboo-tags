@@ -3,7 +3,11 @@ TODO
 This is a todo for all parts of the system.
 (****) indicates current work in progress
 
-REMI
+
+[ ] system/readme.txt to markdown
+
+
+Web
 ----
 [ ] Display error message when the backend cannot be reached
 [ ] In the tag editor, print and bed temperatures are hard coded to 250/50 for new tags. Fetch temperatures form a database
@@ -17,7 +21,7 @@ Backend
 [ ] When starting, backend should tell ESP32 to push its state. Should the backend make this call
     or should the backend tell the REST API to make it on its behalf? That would probably require
     the REST API to have a push client.
-[ ] When a tag is updated using Remi, make sure the tag data is synced with the printer.
+[ ] When a tag is updated using Web, make sure the tag data is synced with the printer.
 [ ] Retries on AMS sync
 
 REST
@@ -37,12 +41,8 @@ ESP32
     When receiving the second init call, everything works.
 [ ] Sometimes the rc522 task fails with "rc522: rc522_task(243): failed to take mutex in 4000 ms"
     Should we just pull the plug and reboot?
-[ ] Wrong LED indication for unwritten tag
-[ ] Add retries to calls to backend
-[ ] Check error paths in REST API
 [ ] Stop tag readers that error continuously. Add reader status to /status endpoint
 [ ] Add status, message field to REST API output and do not simply answer "OK"
-[ ] Test REST API with missing parameters, excessive parameters, ...
 [ ] Indicate tag reader errors on LEDs.
 [ ] Call REST API endpoint in case of reader errors
 [ ] SQA: keep tabs on reader errors and other things (uptime, free memory, ...)
@@ -56,11 +56,14 @@ ESP32
       #tags read
 [ ] Indicate server HTTP errors on the LEDs
 [ ] Timeout on AMS sync ok, indicate on LEDs
-[ ] Wrong LED indication for unwritten tag
 
 
 DONE
 ----
+[x] Test REST API with missing parameters, excessive parameters, ...
+[x] ESP32: Wrong LED indication for unwritten tag
+[x] ESP32: Add retries to calls to backend
+[x] ESP32: Check error paths in REST API
 [x] ESP32: Empty /rename call crashes the reader
 [x] Backend: Save shelf name
 [x] Backend: Implement a dynamic debug level command for each micro service.
@@ -70,12 +73,12 @@ DONE
     to the backend.
 [x] Printer: Print job monitoring. Send print job status to the backend.
 [x] Printer: Bambu cloud integration. Download filament usage for print jobs and send to the backend.
-[x] REMI: Settings dialog. Bambu cloud remaining
-[x] REMI: Edit tag dialog. Mostly complete, any other requirements?
-[x] REMI: Dialog for viewing filaments from the filament database. If should be possible to updated
+[x] Web: Settings dialog. Bambu cloud remaining
+[x] Web: Edit tag dialog. Mostly complete, any other requirements?
+[x] Web: Dialog for viewing filaments from the filament database. If should be possible to updated
     the weight of the filament.
-[x] REMI: Bambu cloud integration. REMI should be able to access the bambu cloud enabling us to monitor
-    print jobs and download filament usage. The REMI app is a suitable place to log onto the cloud,
+[x] Web: Bambu cloud integration. Web should be able to access the bambu cloud enabling us to monitor
+    print jobs and download filament usage. The Web app is a suitable place to log onto the cloud,
     sending the token to the backend that in turns sends it to the printer app.
 [x] ESP32: WiFi provisioning: ~/git/bamboo-tags/technologies-esp32/provisioning/wifi_prov_mgr/main
 [x] ESP32: When a new tag has been written, it is added to the backed database. When the tag is removed
@@ -85,7 +88,7 @@ DONE
 [x] ESP32: Tag reader crashes for my old tags
 [x] ESP32: Save backend address in flash, and other settings
 [x] Printer: Printer does not report online/offline to backend correctly
-[x] REMI: OTA dialog. List available firmware versions, implement progress bar and status of OTA
+[x] Web: OTA dialog. List available firmware versions, implement progress bar and status of OTA
 [x] Printer: Sync filaments with printer. Duh!
 [x] ESP32: OTA: use ~/git/esp32/ota/get-started-with-esp32-ota/native_ota_example
 [x] Why do we receive fewer and slower MQTT pubs compared to BambuStudio?
