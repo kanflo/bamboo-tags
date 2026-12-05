@@ -427,6 +427,17 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
             offset += page_length;
             address++;
         }
+        if (tag_status != tag_status_ok) {
+            break;
+        }
+        // Read the tag back, still holding the mutex. This checks the write and updates the
+        // cached data, /status would otherwise report what was on the tag before until the tag
+        // is lifted off the reader.
+        tag_status_t read_status = tag_read_internal(index);
+        if (read_status != tag_status_ok) {
+            ESP_LOGE(TAG, "The tag in slot %lu does not read back as valid after writing (status %d)", index, read_status);
+            tag_status = tag_error;
+        }
     } while (0);
     xSemaphoreGive(tag->rc522_mutex);
     return tag_status;

@@ -556,18 +556,8 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             uint16_t crc = crc16(tag_data, strlen(tag_data));
             snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
             ESP_LOGI(TAG, "write_data=%s", write_data);
+            // Reads the tag back too, which updates the tag data /status reports
             tag_status = tag_write(slot_number - 1, (uint8_t*) write_data, write_data_len);
-#if 0 // Fails with some weird semaphore stuff in rc522_task
-            if (tag_status == tag_status_ok) {
-                // Read back tag as we have a cached copy of the tag in this module
-                ESP_LOGI(TAG, "Read back of tag");
-                tag_status = tag_read(slot_number - 1);
-                if (tag_status != tag_status_ok) {
-                    // Nothing much else to do...
-                    ESP_LOGE(TAG, "Failed to read tag in slot index %lu after writing", slot_number - 1);
-                }
-            }
-#endif
             ESP_LOGI(TAG, "status=%u", tag_status);
             status = tag_status == tag_status_ok ? ESP_OK : ESP_FAIL;
         }
