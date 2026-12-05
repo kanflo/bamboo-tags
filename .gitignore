@@ -138,8 +138,9 @@ dmypy.json
 # DrawIO backups
 *.bkp
 
-# The filament database, created by the backend when it is run without a config file
-shelfbackend/data/filaments.sql
+# The data folder of the backend when it is run without a config file: settings, filament
+# database, last written tag and shelf firmware
+shelfbackend/data/
 
 # macOS Finder metadata
 .DS_Store
@@ -149,9 +150,6 @@ esp32-tags/keys/
 
 # Release images made by release.sh
 esp32-tags/release/
-
-# Runtime state written by the backend
-shelfbackend/data/last_tag.yaml
 
 # Components downloaded by idf.py
 test/basic/managed_components/

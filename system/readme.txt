@@ -49,7 +49,9 @@ Settings page of the web app (shown with developer_mode = yes in [web] in the co
 polkit 0.106 or later (Raspberry Pi OS / Debian bookworm or later).
 
 Configure by editing /etc/bambootags/bambootags.conf, then start all services and
-enable them on boot:
+enable them on boot. All data files (settings, filament database, last written tag and
+the firmware for the shelf) are in data_dir in [general], shelfbackend/data by default.
+Back that folder up.
 
 make start
 
@@ -60,6 +62,13 @@ Upgrading from REMI: the web UI used to be bambootags-remi (app_remi.py). `make 
 (NiceGUI is a new requirement), then `make install` stops, disables and removes
 bambootags-remi and installs bambootags-web, then `make restart` starts it on port 8080.
 The [remi] section of an existing config is still read as [web], rename it at leisure.
+
+Upgrading to data_dir: the data files used to be set one by one (database and
+settings_file in [backend], firmware_dir in [rest], last_tag_file in [web]). The
+services refuse to start while the config has any of them, and say where each file
+goes. Stop the services, move the files into data_dir as settings.json, filaments.sql,
+last_tag.yaml and firmware/, remove the options and add data_dir to [general], then
+`make start`.
 
 Restart / stop all services (stopped services still start on boot):
 

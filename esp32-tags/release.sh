@@ -5,7 +5,7 @@
 set -euo pipefail
 
 src="build/bambootags.bin"
-dest_dir="../shelfbackend/firmware"
+dest_dir="../shelfbackend/data/firmware"
 release_dir="release"
 signing_key="keys/signing_key.pem"
 

@@ -4,7 +4,9 @@ The configuration is read from an INI style file (see system/bambootags.conf for
 passed to each service with --config /path/to/bambootags.conf. Settings missing from the
 file, or all settings if no file is given, fall back to the defaults below.
 
-Relative paths are resolved against the working directory of the service.
+All data files (settings, filament database, last written tag, shelf firmware) are in one
+folder, data_dir, under fixed names. Relative paths are resolved against the working directory
+of the service.
 
 Values are read at use time through the module level `cfg` object, so load() must be called
 before any socket is opened or file is accessed, typically first thing in main.
@@ -13,32 +15,39 @@ before any socket is opened or file is accessed, typically first thing in main.
 import argparse
 import configparser
 import logging
+import os
 import pathlib
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
 
+# The files in the data folder
+SETTINGS_FILE = "settings.json"
+DATABASE_FILE = "filaments.sql"
+LAST_TAG_FILE = "last_tag.yaml"
+FIRMWARE_DIR = "firmware"
+
+
 @dataclass
 class BambooConfig:
+    # [general] The folder of all data files, see the properties below
+    data_dir: str = "data"
+
     # [backend] The backend pickle server, all other services connect to it
     backend_host: str = "127.0.0.1"
     backend_port: int = 65432
-    database: str = "data/filaments.sql"
-    settings_file: str = str(pathlib.Path.home() / ".shelfbackend_settings.json")
 
     # [rest] REST API called by the tag reader, and the OTA firmware server
     rest_address: str = "0.0.0.0"
     rest_port: int = 8000
     ota_port: int = 4443
-    firmware_dir: str = "firmware"
     ota_cert_file: str = "server.crt"
     ota_key_file: str = "server.key"
 
     # [web] The web UI
     web_address: str = "0.0.0.0"
     web_port: int = 8080
-    last_tag_file: str = "data/last_tag.yaml"
     # Shows the Developer section in the Settings page (on when no config file is loaded), where the developer tools in the UI,
     # eg. a button that erases a tag, are turned on and off
     developer_mode: bool = False
@@ -51,24 +60,41 @@ class BambooConfig:
     shelflog_address: str = "0.0.0.0"
     shelflog_port: int = 5555
 
+    @property
+    def settings_file(self) -> str:
+        """User settings, as edited in the web app"""
+        return os.path.join(self.data_dir, SETTINGS_FILE)
+
+    @property
+    def database(self) -> str:
+        """The SQLite filament database, created if missing"""
+        return os.path.join(self.data_dir, DATABASE_FILE)
+
+    @property
+    def last_tag_file(self) -> str:
+        """The last written tag, offered when writing the next one"""
+        return os.path.join(self.data_dir, LAST_TAG_FILE)
+
+    @property
+    def firmware_dir(self) -> str:
+        """Firmware for OTA updates of the shelf, served from /firmware/ of the REST API"""
+        return os.path.join(self.data_dir, FIRMWARE_DIR)
+
 
 cfg = BambooConfig()
 
 # Maps (section, option) in the config file to the BambooConfig attribute
 _OPTIONS: dict[tuple[str, str], str] = {
+    ("general", "data_dir"): "data_dir",
     ("backend", "host"): "backend_host",
     ("backend", "port"): "backend_port",
-    ("backend", "database"): "database",
-    ("backend", "settings_file"): "settings_file",
     ("rest", "address"): "rest_address",
     ("rest", "port"): "rest_port",
     ("rest", "ota_port"): "ota_port",
-    ("rest", "firmware_dir"): "firmware_dir",
     ("rest", "ota_cert_file"): "ota_cert_file",
     ("rest", "ota_key_file"): "ota_key_file",
     ("web", "address"): "web_address",
     ("web", "port"): "web_port",
-    ("web", "last_tag_file"): "last_tag_file",
     ("web", "developer_mode"): "developer_mode",
     ("snitch", "host"): "snitch_host",
     ("snitch", "port"): "snitch_port",
@@ -85,12 +111,15 @@ def load(path: str | None) -> BambooConfig:
     if path is None:
         cfg.developer_mode = True
         logger.info("No config file, using the defaults with developer mode on")
+        _make_data_dir()
         return cfg
     parser = configparser.ConfigParser()
     if not parser.read(path):
         raise FileNotFoundError(f"Config file {path} not found")
 
-    known_sections = {section for section, _ in _OPTIONS}
+    known_sections = {section for section, _ in _OPTIONS} | {section for section, _ in _MOVED}
+    # Options for files that are now in data_dir, as (section, option, path in the config file)
+    moved: list[tuple[str, str, str]] = []
     for file_section in parser.sections():
         section = _OLD_SECTIONS.get(file_section, file_section)
         if section != file_section:
@@ -99,6 +128,9 @@ def load(path: str | None) -> BambooConfig:
             logger.warning(f"Unknown section [{file_section}] in {path}")
             continue
         for option, value in parser.items(file_section):
+            if (section, option) in _MOVED:
+                moved.append((file_section, option, value))
+                continue
             attr = _OPTIONS.get((section, option))
             if attr is None:
                 logger.warning(f"Unknown option '{option}' in [{file_section}] in {path}")
@@ -115,15 +147,44 @@ def load(path: str | None) -> BambooConfig:
                     raise ValueError(f"[{file_section}] {option} must be an integer, got '{value}'")
             else:
                 setattr(cfg, attr, str(pathlib.Path(value).expanduser()) if attr in _PATHS else value)
+    # Refuse to start rather than quietly start over with empty settings or a new database
+    lines: list[str] = []
+    for section, option, value in moved:
+        new_path = os.path.join(cfg.data_dir, _MOVED[(_OLD_SECTIONS.get(section, section), option)])
+        if _same_path(value, new_path):
+            logger.warning(f"[{section}] {option} in {path} is no longer used, the file is in data_dir already. Remove the option")
+        else:
+            lines.append(f"  [{section}] {option}: move {value} to {new_path}")
+    if lines:
+        raise ValueError(f"{path} has options that are no longer used, all data files are now in data_dir "
+                         f"({cfg.data_dir}, set in [general]). Move the files and remove the options:\n" + "\n".join(lines))
     logger.info(f"Loaded config from {path}")
+    _make_data_dir()
     return cfg
+
+
+def _same_path(a: str, b: str) -> bool:
+    return os.path.abspath(os.path.expanduser(a)) == os.path.abspath(os.path.expanduser(b))
+
+
+def _make_data_dir():
+    """Create the data folder and its firmware folder if missing"""
+    os.makedirs(cfg.firmware_dir, exist_ok=True)
 
 
 # Old section names, still read as the new name. [remi] was the web UI before it was replaced by the
 # NiceGUI app, the config file in /etc is never overwritten by 'make install' so it may still have it.
 _OLD_SECTIONS: dict[str, str] = {"remi": "web"}
 
-_PATHS = {"database", "settings_file", "firmware_dir", "ota_cert_file", "ota_key_file", "last_tag_file"}
+_PATHS = {"data_dir", "ota_cert_file", "ota_key_file"}
+
+# Options for the data files before they were all put in data_dir, and the file name there now
+_MOVED: dict[tuple[str, str], str] = {
+    ("backend", "database"): DATABASE_FILE,
+    ("backend", "settings_file"): SETTINGS_FILE,
+    ("rest", "firmware_dir"): FIRMWARE_DIR,
+    ("web", "last_tag_file"): LAST_TAG_FILE,
+}
 
 
 def add_argument(parser: argparse.ArgumentParser):

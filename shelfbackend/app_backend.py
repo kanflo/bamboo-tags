@@ -1151,10 +1151,9 @@ if __name__ == "__main__":
     level = logging.DEBUG if args.verbose else logging.INFO
     journallog.setup("bambootags-backend", level)
     bambooconfig.load(args.config)
-    if args.database is not None:
-        cfg.database = args.database
-    logging.info(f"Using database {cfg.database}")
-    db.init(cfg.database, pragmas={"foreign_keys": 1})
+    database = args.database if args.database is not None else cfg.database
+    logging.info(f"Using database {database}")
+    db.init(database, pragmas={"foreign_keys": 1})
     db.connect()
     migrate_database()
     # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)

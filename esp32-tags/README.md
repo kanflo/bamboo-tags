@@ -57,7 +57,8 @@ a QR code" instead.
 ## Updating over the air
 
 Copy the firmware, `bambootags-<version>.bin` (not the `-usb.bin` image), to
-the backend's `firmware` folder and press the upgrade button in the web app.
+`firmware/` in the backend's data folder (`data_dir` in the config file) and
+press the upgrade button in the web app.
 
 If you run the official releases, that is all. There are no keys or
 certificates for you to deal with. The rest of this page is for people who
@@ -118,8 +119,8 @@ espsecure.py verify_signature --version 2 --keyfile keys/signing_key.pem build/b
 
 ### 3. Install it over the air
 
-Run `release.sh`, or copy `build/bambootags.bin` to the backend's `firmware`
-folder yourself, named `bambootags-<version>.bin`. The web app only offers
+Run `release.sh`, or copy `build/bambootags.bin` to `firmware/` in the
+backend's data folder yourself, named `bambootags-<version>.bin`. The web app only offers
 files named like that. The version is the one the build prints, such as
 `20261201-142530-6dd71ff`. Then upgrade from the web app as usual.
 
@@ -151,8 +152,9 @@ esptool.py -p <serial port> write_flash 0x110000 bambootags-<version>.bin
 ### Making a release
 
 `release.sh` checks that `build/bambootags.bin` is signed with your key and
-names it after the firmware version. It copies it to the backend's `firmware`
-folder and, with the USB image, to `release/`.
+names it after the firmware version. It copies it to `shelfbackend/data/firmware/`
+(the backend's data folder in the default config) and, with the USB image, to
+`release/`.
 
 ### Signing a build by hand
 
