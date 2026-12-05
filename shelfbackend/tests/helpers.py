@@ -1,0 +1,67 @@
+"""Helpers for the tests: a FilamentBackend without its sockets and threads, and fakes for the shelf"""
+import queue
+
+from app_backend import FilamentBackend
+from settings import BackendSettings
+
+
+class StopThread(Exception):
+    """Raised by StoppingQueue to end a thread loop under test"""
+
+
+class StoppingQueue(queue.Queue):
+    """A queue whose get() raises StopThread when it is empty instead of waiting"""
+    def get(self, block=True, timeout=None):
+        if self.empty():
+            raise StopThread
+        return super().get(block=False)
+
+
+class FakeReader:
+    """Stands in for ReaderAPI, records the LED states set"""
+    reader_address = "127.0.0.1:8000"
+
+    def __init__(self, ok: bool = True):
+        self.ok = ok
+        self.leds: list[tuple[int, str]] = []
+        self.log_levels: list[str] = []
+
+    def set_led(self, slot_number: int, state: str) -> bool:
+        self.leds.append((slot_number, state))
+        return self.ok
+
+    def set_log_level(self, level: str) -> bool:
+        self.log_levels.append(level)
+        return self.ok
+
+
+class FakeShelf:
+    esp32_is_connected = False
+
+    def clear_slot_tag(self, slot_index: int):
+        pass
+
+
+def make_backend() -> FilamentBackend:
+    """A FilamentBackend with the state the message handling needs, made without __init__ so that
+    nothing is listened on or connected to. Sent messages are collected in backend.sent."""
+    backend = FilamentBackend.__new__(FilamentBackend)
+    backend.led_queue = StoppingQueue()
+    backend.reader = FakeReader()
+    backend.shelf = FakeShelf()
+    backend.clients = {}
+    backend.debug_mode = None
+    backend.shelf_debug_mode = False
+    backend.settings = BackendSettings()
+    backend.forget_leds()
+    backend.sent = []
+    backend.send_message = lambda sock, message: backend.sent.append(message) or True
+    return backend
+
+
+def run_led_thread(backend: FilamentBackend):
+    """Send the queued LED states, then return"""
+    try:
+        backend._led_thread()
+    except StopThread:
+        pass

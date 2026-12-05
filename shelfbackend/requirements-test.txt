@@ -1,0 +1,3 @@
+# The test venv, venvtest: the backend's packages and pytest. See 'make test'.
+-r requirements.txt
+pytest>=8

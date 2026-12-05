@@ -33,7 +33,7 @@ ifneq ($(wildcard /usr/bin/python3.11),)
 APT_DEPS += python3.11-dev python3.11-venv
 endif
 
-.PHONY: help deps python311 pybambu venv install start stop restart status uninstall cli startsnitch stopsnitch viewlog alllog snitchlog shelflog
+.PHONY: help deps python311 pybambu venv install start stop restart status uninstall cli test startsnitch stopsnitch viewlog alllog snitchlog shelflog
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -114,6 +114,14 @@ uninstall: ## Stop, disable and remove the units (keeps the config in /etc/bambo
 cli: ## Run the interactive CLI against the running backend (extra arguments: CLI_ARGS=--full-log)
 	@test -x $(APP_DIR)/venv/bin/python || { echo "Python venv missing, run 'make venv' first"; exit 1; }
 	cd $(APP_DIR) && venv/bin/python app_cli.py $$([ -e $(CONFIG) ] && echo --config $(CONFIG)) $(CLI_ARGS)
+
+# The test venv, rebuilt when the requirements change. Apart from venv, so that the services do not
+# get pytest.
+$(APP_DIR)/venvtest/bin/pytest: $(APP_DIR)/requirements.txt $(APP_DIR)/requirements-test.txt
+	cd $(APP_DIR) && rm -rf venvtest && $(PYTHON) -m venv venvtest && venvtest/bin/pip install -r requirements-test.txt
+
+test: pybambu $(APP_DIR)/venvtest/bin/pytest ## Run the backend tests in a venv of their own, made on first use (extra arguments: TEST_ARGS=-v)
+	cd $(APP_DIR) && venvtest/bin/pytest tests $(TEST_ARGS)
 
 startsnitch: ## Start the snitch, which logs copies of all messages (not started by 'make start')
 	$(SUDO) systemctl start bambootags-snitch
