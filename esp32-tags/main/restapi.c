@@ -584,6 +584,15 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     if (status == ESP_OK) {
         const char* resp_str = "OK";
         httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
+        // Same as when a written tag is placed in the slot, so that the backend sends the new
+        // filament to the printer also if the writer does not tell it. The data is as read back.
+        tag_t *tag = tag_get(slot_number - 1);
+        if (tag != NULL && tag->tag_data != NULL) {
+            led_set(slot_number - 1, led_state_ams_updating);
+            backend_post_tag_found(slot_number, (char*) tag->tag_data, (char*) tag_get_uid(slot_number - 1));
+        } else {
+            ESP_LOGW(TAG, "The tag in slot %" PRIu32 " was written but did not read back, not reported", slot_number);
+        }
     } else if (request_ok && tag_status == tag_error_too_long) {
         ESP_LOGI(TAG, "Write tag API call errored, the data is too long");
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Tag data too long for the tag");
