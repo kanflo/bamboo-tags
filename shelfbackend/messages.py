@@ -17,8 +17,17 @@ class BambuCloudState(Enum):
     LOGGED_IN = 5
 
 # Not written to the log, shown as ****
-SECRET_FIELDS = {"password", "printer_access_code"}
-SECRET_SETTINGS = {SettingType.BAMBU_API_KEY, SettingType.BAMBU_USER_PASSWORD, SettingType.PRINTER_ACCESS_CODE}
+SECRET_FIELDS = {"password", "username", "printer_access_code", "serial_number", "printer_host"}
+
+
+def is_secret_setting(setting: Any) -> bool:
+    """The value of the setting is not written to the log: the sensitive settings, whose names start
+    with an underscore (see BackendSettings.is_sensitive), and the Bambu token"""
+    if setting == SettingType.BAMBU_API_KEY:
+        return True
+    name = setting.value if isinstance(setting, SettingType) else setting
+    return isinstance(name, str) and name.startswith("_")
+
 # Lists and dicts longer than this are shown by their length
 REPR_MAX_ITEMS = 3
 
@@ -36,7 +45,7 @@ class Message:
             return name
         fields: dict[str, Any] = {key.lstrip("_"): value for key, value in vars(self).items()
                                   if key not in ("_source", "_destination")}
-        secret_setting: bool = fields.get("setting") in SECRET_SETTINGS
+        secret_setting: bool = is_secret_setting(fields.get("setting"))
         parts: list[str] = []
         for field, value in fields.items():
             if value is not None and (field in SECRET_FIELDS or (secret_setting and field == "value")):
@@ -135,7 +144,7 @@ class Login(Message):
         return self._password
 
     def __repr__(self) -> str:
-        return super().__repr__() + f"(username={self.username}, password=****)"
+        return super().__repr__() + "(username=****, password=****)"
 
 class ShelfState(BackendResponse):
     """The ShelfState message sent from server to client to convey the current state of the shelf."""
