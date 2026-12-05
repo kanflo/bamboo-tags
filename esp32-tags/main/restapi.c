@@ -850,6 +850,7 @@ static esp_err_t rename_handler(httpd_req_t *req)
     // The error responses are sent above
     if (request_ok) {
         httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
+        ESP_LOGI(TAG, "Restarting on purpose, with the new name");
         delay_ms(250);
         esp_restart(); // Reboots the ESP32
     }
@@ -859,7 +860,7 @@ static esp_err_t rename_handler(httpd_req_t *req)
 /* The rename handler */
 static esp_err_t restart_handler(httpd_req_t *req)
 {
-    ESP_LOGI(TAG, "Restarting device");
+    ESP_LOGI(TAG, "Restarting on purpose, the backend asked for it");
     const char* resp_str = "OK";
     httpd_resp_send(req, resp_str, HTTPD_RESP_USE_STRLEN);
     delay_ms(250);
@@ -871,9 +872,11 @@ static esp_err_t restart_handler(httpd_req_t *req)
  * to call /init. For testing the setup, the WiFi details and the shelf name are kept. */
 static esp_err_t forgetbackend_handler(httpd_req_t *req)
 {
-    ESP_LOGI(TAG, "Forgetting the backend address and restarting");
+    ESP_LOGI(TAG, "The backend asked the shelf to forget it");
     settings_set_string(settings_item_backend_address, "");
     httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
+    // Not a crash: the restart stops the heartbeat and the log to the old backend
+    ESP_LOGI(TAG, "Restarting on purpose, the shelf then waits for a backend to call /init");
     delay_ms(250);
     esp_restart();
     return ESP_OK;

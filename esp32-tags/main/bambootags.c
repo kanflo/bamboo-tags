@@ -315,10 +315,46 @@ static void mark_firmware_valid(void)
     }
 }
 
+/* Log why the shelf started, to tell a crash from a planned restart */
+static void log_reset_reason(void)
+{
+    esp_reset_reason_t reason = esp_reset_reason();
+    switch (reason) {
+        case ESP_RST_POWERON:
+            // The RST button resets the chip like power on
+            ESP_LOGI(TAG, "Started after power on or the reset button");
+            break;
+        case ESP_RST_SW:
+            ESP_LOGI(TAG, "Started after a planned restart, see the end of the previous log");
+            break;
+        case ESP_RST_EXT:
+            ESP_LOGI(TAG, "Started after an external reset");
+            break;
+        case ESP_RST_USB:
+            ESP_LOGI(TAG, "Started after a reset over USB");
+            break;
+        case ESP_RST_PANIC:
+            ESP_LOGE(TAG, "Started after a crash (panic)");
+            break;
+        case ESP_RST_INT_WDT:
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_WDT:
+            ESP_LOGE(TAG, "Started after a crash (watchdog, reason %d)", reason);
+            break;
+        case ESP_RST_BROWNOUT:
+            ESP_LOGE(TAG, "Started after a brownout, check the power supply");
+            break;
+        default:
+            ESP_LOGI(TAG, "Started, reset reason %d", reason);
+            break;
+    }
+}
+
 void app_main(void)
 {
     // First, so that the boot log is kept until it can be sent
     udplog_init();
+    log_reset_reason();
     settings_init();
     start_rollback_timer();
     gpio_init();

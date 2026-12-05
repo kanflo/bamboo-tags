@@ -200,7 +200,8 @@ void backend_init(char *backend_address, uint32_t backend_port)
         heartbeat_task_running = true;
         xTaskCreate(backend_heartbeat_task, "heartbeat", 8*1024, NULL, 21, &heartbeat_handle);
     } else {
-        ESP_LOGE(TAG, "Backend heartbeat task already running");
+        // Not an error: the task reads the address for each heartbeat, it uses the new one
+        ESP_LOGI(TAG, "Backend heartbeat task already running, it now calls the new address");
     }
 }
 
