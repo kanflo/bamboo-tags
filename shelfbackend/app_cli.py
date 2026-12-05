@@ -109,7 +109,8 @@ def cmd_tag_update(c: ShelfClient, args: list[str]) -> messages.Message|None|boo
 def cmd_debug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     if len(args) != 1 or args[0] not in ["on", "off"]:
         print("Usage: debug on|off")
-        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off)")
+        print("Sets the log level of the backend and all clients to DEBUG (on) or INFO (off).")
+        print("Kept over restarts until it is turned off, as the Backend switch in the web app")
         return False
     enabled: bool = args[0] == "on"
     set_debug_mode(enabled)
@@ -119,7 +120,8 @@ def cmd_debug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
 def cmd_shelfdebug(c: ShelfClient, args: list[str]) -> messages.Message|None|bool:
     if len(args) != 1 or args[0] not in ["on", "off"]:
         print("Usage: shelfdebug on|off")
-        print("Makes the shelf send debug log lines (on) or only info lines and more severe (off) to the shelf log")
+        print("Makes the shelf send debug log lines (on) or only info lines and more severe (off) to the shelf log.")
+        print("Kept over restarts until it is turned off, as the Shelf switch in the web app")
         return False
     return c.exchange_message(messages.SetShelfDebugMode(args[0] == "on"))
 
@@ -147,8 +149,8 @@ commands: list[Command] = [
     BackendCommand(["t", "tag"], "Send tag update", cmd_tag_update),
     BackendCommand(["serverquit", "sq"], "Tell server to tell all clients to quit", cmd_server_quit),
     BackendCommand(["push", "p"], "Test push message to all clients", cmd_push),
-    BackendCommand(["debug", "d"], "Set debug mode on or off for backend and all clients", cmd_debug),
-    BackendCommand(["shelfdebug"], "Set debug log lines from the shelf on or off", cmd_shelfdebug),
+    BackendCommand(["debug", "d"], "Set debug mode on or off for backend and all clients, kept over restarts", cmd_debug),
+    BackendCommand(["shelfdebug"], "Set debug log lines from the shelf on or off, kept over restarts", cmd_shelfdebug),
     Command(["q", "quit"], "Quit CLI", cmd_exit),
 ]
 
