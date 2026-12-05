@@ -20,6 +20,8 @@ static const char *TAG = "led";
 
 static led_state_t led_states[CONFIG_READER_COUNT];
 static led_global_state_t led_global_state = led_global_state_none;
+// The state to go back to when identifying is done
+static led_global_state_t led_global_state_after_identify = led_global_state_none;
 static TaskHandle_t led_handle;
 static bool progress_active = false;
 
@@ -95,6 +97,22 @@ static void led_critical_error()
     gpio_set_level(GPIO_RED_LED3, LED_OFF);
     gpio_set_level(GPIO_RED_LED4, LED_OFF);
     delay_ms(CRITICAL_LONG_DELAY);
+}
+
+/* On the network and fine, but no backend has called /init yet: a short green blink */
+static void led_waiting_for_backend(void)
+{
+    #define WAITING_SHORT_DELAY  (100)
+    #define WAITING_LONG_DELAY  (1900)
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        gpio_set_level(red_led_pins[i], LED_OFF);
+        gpio_set_level(green_led_pins[i], LED_ON);
+    }
+    delay_ms(WAITING_SHORT_DELAY);
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        gpio_set_level(green_led_pins[i], LED_OFF);
+    }
+    delay_ms(WAITING_LONG_DELAY);
 }
 
 static void led_identify_flash(void)
@@ -238,9 +256,12 @@ static void led_task(void *arg)
                 case led_global_state_critical_error:
                     led_critical_error();
                     break;
+                case led_global_state_waiting_for_backend:
+                    led_waiting_for_backend();
+                    break;
                 case led_global_state_identifying:
                     led_identify_flash();
-                    led_global_set(led_global_state_none);
+                    led_global_set(led_global_state_after_identify);
                     break;
                 default:
                     break;
@@ -260,6 +281,15 @@ void led_set(uint32_t slot_index, led_state_t state)
 
 void led_global_set(led_global_state_t state)
 {
+    if (state == led_global_state_identifying && led_global_state != led_global_state_identifying) {
+        led_global_state_after_identify = led_global_state;
+    } else if (state != led_global_state_identifying && led_global_state == led_global_state_identifying) {
+        // Let the identify flash finish, then show the new state
+        led_global_state_after_identify = state;
+        if (xTaskGetCurrentTaskHandle() != led_handle) {
+            return;
+        }
+    }
     if (led_global_state != state) {
         ESP_LOGI(TAG, "Global LED state change: %d", state);
         led_global_state = state;

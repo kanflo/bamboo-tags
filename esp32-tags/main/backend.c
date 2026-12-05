@@ -295,8 +295,9 @@ static bool show_result(bool success)
 static bool send_tag_found(uint16_t slot_number, const char *tag_data, const char *uid)
 {
     if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return show_result(false);
+        // Not an error, the shelf shows that it waits for a backend
+        ESP_LOGW(TAG, "Address of backend not known");
+        return false;
     }
 
     bool success = false;
@@ -350,8 +351,9 @@ static bool send_tag_found(uint16_t slot_number, const char *tag_data, const cha
 static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid)
 {
     if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return show_result(false);
+        // Not an error, the shelf shows that it waits for a backend
+        ESP_LOGW(TAG, "Address of backend not known");
+        return false;
     }
 
     ESP_LOGI(TAG, "UID for slot %" PRIu16 ":", slot_number);

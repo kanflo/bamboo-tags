@@ -362,6 +362,8 @@ void app_main(void)
         (void) backend_reboot();
     } else {
         ESP_LOGI(TAG, "Backend address not set, waiting for backend to call /init");
+        // Not an error, the first heartbeat after /init shows the slots
+        led_global_set(led_global_state_waiting_for_backend);
     }
 
     rc522_mutex = xSemaphoreCreateBinary();

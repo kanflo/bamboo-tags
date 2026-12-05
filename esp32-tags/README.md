@@ -141,18 +141,15 @@ Print it and stick it on the shelf, so the next setup only takes a scan.
 
 ### If WiFi setup fails
 
-The LEDs show what the shelf is doing:
-
-- **Waiting for setup:** the green LEDs light up one after the other, then go
-  out one after the other.
-- **Connecting to your WiFi:** the green and red LEDs light up together, one
-  slot after the other.
+The LEDs show how far the shelf has got, see [What the LEDs show](#what-the-leds-show):
+first the WiFi setup pattern, then the WiFi connection pattern, and when it is
+on your WiFi the slow green blink while it waits for a backend.
 
 **The app says it failed to confirm the WiFi connection.** Look at the shelf
 first, the setup may well have worked. When the shelf joins your WiFi, its
 setup hotspot moves to the channel of your network, and the phone may lose
-the hotspot before the app gets the final answer. If the LEDs have stopped the
-setup pattern, the shelf is on your network.
+the hotspot before the app gets the final answer. If the LEDs blink green
+slowly, the shelf is on your network.
 
 **Try again.** A failed attempt, for example a connection error in the app,
 often works the second time. After a failure the shelf stays in setup mode,
@@ -180,6 +177,36 @@ The shelf's log tells why it failed, for example "authentication failed" for
 a wrong password or "access point not found" for a wrong network name. See
 [Connecting the shelf over USB](#connecting-the-shelf-over-usb) and run
 `idf.py -p <serial port> monitor`. As a last resort, see [Recovery](#recovery).
+
+## What the LEDs show
+
+Each slot has a green and a red LED side by side, green to the left. The
+animations show the real timings.
+
+Patterns for the whole shelf:
+
+| Pattern | Meaning |
+|---|---|
+| ![WiFi setup](docs/leds/wifi-setup.gif) | **Waiting for WiFi setup.** Set up WiFi from your phone, see [WiFi setup](#wifi-setup). |
+| ![Connecting to WiFi](docs/leds/wifi-connecting.gif) | **Connecting to your WiFi.** If it goes on and on, see [If WiFi setup fails](#if-wifi-setup-fails). |
+| ![Waiting for the backend](docs/leds/waiting-for-backend.gif) | **Waiting for the backend.** The shelf is on your WiFi and waits for a backend to find it. Nothing is wrong. |
+| ![Backend unreachable](docs/leds/backend-unreachable.gif) | **Can't reach its backend.** The shelf has a backend address but gets no answer. Check that the backend is running. |
+| ![Updating](docs/leds/updating.gif) | **Updating its firmware.** Leave the power on until it is done. |
+| ![Identify](docs/leds/identify.gif) | **Identify.** One green flash when you press Identify in the web app, to tell your shelves apart. |
+| ![WiFi Clear held](docs/leds/wifi-clear.gif) | **WiFi Clear button held.** One more red LED for each second. After 4 seconds the shelf forgets its WiFi details and restarts when you let go. |
+
+Patterns for a slot, once the shelf talks to its backend:
+
+| Pattern | Meaning |
+|---|---|
+| ![Synced](docs/leds/slot-synced.gif) | **In sync.** The spool's filament is set in the AMS. |
+| ![Updating](docs/leds/slot-updating.gif) | **Updating the AMS** with the filament on the tag. |
+| ![Unformatted tag](docs/leds/slot-unformatted.gif) | **Unformatted tag.** Write the filament to the tag from the web app. |
+| ![AMS error](docs/leds/slot-ams-error.gif) | **Couldn't update the AMS.** For example the printer is off or the backend didn't answer. |
+| ![Reader error](docs/leds/slot-reader-error.gif) | **Tag or reader problem.** The tag couldn't be read, take the spool out and put it back. Also shown for tags that can't hold filament data (not NTAG), and when the slot's tag reader doesn't start. |
+
+A slot with no spool is dark. `docs/leds/make_led_gifs.py` draws the
+animations; update it if you change a pattern in `main/leds.c`.
 
 ## Updating over the air
 
@@ -304,8 +331,3 @@ The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
 ```bash
 curl "http://<shelf address>:8000/status"
 ```
-
-## To do
-
-- [ ] An LED pattern showing that the shelf has not connected to the backend
-  yet, like the WiFi pattern but scrolling the other way.

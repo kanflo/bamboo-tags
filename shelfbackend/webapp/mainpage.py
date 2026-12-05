@@ -29,8 +29,8 @@ CONNECT_GUIDE = """
    `esp32-tags/README.md`.
 2. **Connect the shelf to your WiFi.** Power it on, the green LEDs light up one after the other
    while it waits. On your phone, open the *ESP SoftAP Prov* app and pick the shelf's hotspot,
-   `bambootags-xxxxxx`. Then choose your WiFi network and enter its password. When the LEDs
-   stop, the shelf is on your WiFi.
+   `bambootags-xxxxxx`. Then choose your WiFi network and enter its password. When all green
+   LEDs blink briefly every 2 seconds, the shelf is on your WiFi.
 3. **Wait a moment.** The backend looks for shelves on your network and connects to yours by
    itself. This page then shows its slots.
 

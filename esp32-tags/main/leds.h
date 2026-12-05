@@ -24,6 +24,7 @@ typedef enum {
     led_global_state_identifying,
     led_global_state_ota_updating,
     led_global_state_critical_error,
+    led_global_state_waiting_for_backend,
 } led_global_state_t;
 
 
