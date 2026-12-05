@@ -210,6 +210,79 @@ void backend_deinit(void)
     heartbeat_task_running = false;
     heartbeat_handle = NULL;
 }
+
+// Longest response body read, the backend REST API answers "OK" or "NOK"
+#define RESPONSE_MAX_LENGTH  (16)
+
+/**
+ * @brief Call an endpoint of the backend REST API. The call succeeds only if the backend answers
+ *        200 with "OK", it answers "NOK" when it could not handle the call, eg. when the REST API
+ *        could not reach the filament backend.
+ *
+ * @param path Path of the endpoint, eg. "/tagfound"
+ * @param query Query string, without "?"
+ * @param what What is called, for the log
+ * @return true If the backend handled the call
+ */
+static bool backend_request(const char *path, const char *query, const char *what)
+{
+    if (!backend_address_known()) {
+        ESP_LOGE(TAG, "Address of backend not known");
+        return false;
+    }
+
+    esp_http_client_config_t config = {
+        .host = (const char*) &g_backend_address,
+        .port = g_backend_port,
+        .path = path,
+        .query = query,
+        .event_handler = NULL,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == NULL) {
+        ESP_LOGE(TAG, "Failed to create HTTP client");
+        return false;
+    }
+
+    bool success = false;
+    esp_err_t err = esp_http_client_open(client, 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "%s request failed: %s", what, esp_err_to_name(err));
+    } else if (esp_http_client_fetch_headers(client) < 0) {
+        ESP_LOGE(TAG, "%s request failed, no response", what);
+    } else {
+        int http_status = esp_http_client_get_status_code(client);
+        char body[RESPONSE_MAX_LENGTH + 1] = {0};
+        int length = esp_http_client_read_response(client, body, RESPONSE_MAX_LENGTH);
+        if (length < 0) {
+            length = 0;
+        }
+        body[length] = 0;
+        // Allow trailing whitespace, eg. a newline
+        while (length > 0 && (body[length-1] == '\n' || body[length-1] == '\r' || body[length-1] == ' ')) {
+            body[--length] = 0;
+        }
+        success = http_status == 200 && strcmp(body, "OK") == 0;
+        if (success) {
+            ESP_LOGI(TAG, "%s: HTTP status %d, %s", what, http_status, body);
+        } else {
+            ESP_LOGE(TAG, "%s refused by the backend: HTTP status %d, %s", what, http_status, body);
+        }
+    }
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    return success;
+}
+
+/**
+ * @brief Show the outcome of a backend call on the global LED state
+ */
+static bool show_result(bool success)
+{
+    led_global_set(success ? led_global_state_none : led_global_state_critical_error);
+    return success;
+}
+
 /**
  * @brief Send the data of a found tag to the backend
  *
@@ -223,17 +296,10 @@ static bool send_tag_found(uint16_t slot_number, const char *tag_data, const cha
 {
     if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
-        return false;
+        return show_result(false);
     }
 
-    bool success = true;
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/tagfound",
-        .event_handler = NULL,
-    };
-
+    bool success = false;
     char *tag_data_encoded = 0;
     char *uid_encoded = 0;
     char *query_string = 0;
@@ -243,13 +309,11 @@ static bool send_tag_found(uint16_t slot_number, const char *tag_data, const cha
         tag_data_encoded = (char*) malloc(3 * strlen((char*) tag_data) + 1);
         if (!tag_data_encoded) {
             ESP_LOGE(TAG, "Failed to allocate memory for tag");
-            success = false;
             break;
         }
         uid_encoded = (char*) malloc(3 * strlen((char*) uid) + 1);
         if (!uid_encoded) {
             ESP_LOGE(TAG, "Failed to allocate memory for uid");
-            success = false;
             break;
         }
 
@@ -262,44 +326,18 @@ static bool send_tag_found(uint16_t slot_number, const char *tag_data, const cha
         query_string = malloc(query_len);
         if (!query_string) {
             ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
-            success = false;
             break;
         }
 
         snprintf(query_string, query_len, "slot=%" PRIu8 "&tag=%s&uid=%s", slot_number, tag_data_encoded, uid_encoded);
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
-        config.query = query_string;
-
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "Tag found request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
+        success = backend_request("/tagfound", query_string, "Tag found");
     } while(0);
 
     if (tag_data_encoded) free(tag_data_encoded);
     if (uid_encoded) free(uid_encoded);
     if (query_string) free(query_string);
-
-    if (success) {
-        led_global_set(led_global_state_none);
-    } else {
-        led_global_set(led_global_state_critical_error);
-    }
-    return success;
+    return show_result(success);
 }
 
 /**
@@ -313,20 +351,13 @@ static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid)
 {
     if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
-        return false;
+        return show_result(false);
     }
 
     ESP_LOGI(TAG, "UID for slot %" PRIu16 ":", slot_number);
     ESP_LOG_BUFFER_HEXDUMP(TAG, uid, strlen((char*) uid), ESP_LOG_INFO);
 
-    bool success = true;
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/unformattedtagfound",
-        .event_handler = NULL,
-    };
-
+    bool success = false;
     char *uid_encoded = 0;
     char *query_string = 0;
 
@@ -334,7 +365,6 @@ static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid)
         uid_encoded = (char*) malloc(3 * strlen((char*) uid) + 1);
         if (!uid_encoded) {
             ESP_LOGE(TAG, "Failed to allocate memory for uid");
-            success = false;
             break;
         }
 
@@ -345,53 +375,22 @@ static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid)
         query_string = malloc(query_len);
         if (!query_string) {
             ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
-            success = false;
             break;
         }
         memset(query_string, 0, query_len);
         int written = snprintf(query_string, query_len, "slot=%" PRIu16 "&uid=%s", slot_number, uid_encoded);
         if (written < 0 || written >= query_len) {
             ESP_LOGE(TAG, "Failed to create query string, written=%d, query_len=%" PRIu32, written, query_len);
-            success = false;
             break;
         }
         ESP_LOGI(TAG, "Creating query string for slot %" PRIu16 " and uid %s", slot_number, uid_encoded);
         ESP_LOG_BUFFER_HEXDUMP(TAG, query_string, strlen(query_string), ESP_LOG_INFO);
-        config.query = query_string;
-
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "Unformatted tag request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
+        success = backend_request("/unformattedtagfound", query_string, "Unformatted tag found");
     } while(0);
 
-    if (uid_encoded) {
-        free((void*) uid_encoded);
-    }
-    if (query_string) {
-        free((void*) query_string);
-    }
-
-    if (success) {
-        led_global_set(led_global_state_none);
-    } else {
-        led_global_set(led_global_state_critical_error);
-    }
-    return success;
+    if (uid_encoded) free(uid_encoded);
+    if (query_string) free(query_string);
+    return show_result(success);
 }
 
 /**
@@ -403,61 +402,9 @@ static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid)
  */
 static bool send_tag_removed(uint16_t slot_number)
 {
-    if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return false;
-    }
-
-    bool success = true;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/tagremoved",
-        .event_handler = NULL,
-    };
-
-    char *query_string = 0;
-    do {
-        uint32_t query_len = 1 + strlen("slot=1");
-        query_string = malloc(query_len);
-        if (!query_string) {
-            ESP_LOGE(TAG, "Failed to allocate %" PRIi32 " bytes of memory for query string", query_len);
-            success = false;
-            break;
-        }
-        snprintf(query_string, query_len, "slot=%" PRIu8, slot_number);
-        config.query = query_string;
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "Tag removed request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    if (query_string) {
-        free((void*) query_string);
-    }
-
-    if (success) {
-        led_global_set(led_global_state_none);
-    } else {
-        led_global_set(led_global_state_critical_error);
-    }
-    return success;
+    char query[16];
+    snprintf(query, sizeof(query), "slot=%" PRIu16, slot_number);
+    return show_result(backend_request("/tagremoved", query, "Tag removed"));
 }
 
 /**
@@ -468,48 +415,7 @@ static bool send_tag_removed(uint16_t slot_number)
  */
 bool backend_reboot(void)
 {
-    if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return false;
-    }
-
-    bool success = true;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/reboot",
-        .event_handler = NULL,
-    };
-
-    do {
-        config.query = "";
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "Reboot request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    if (success) {
-        led_global_set(led_global_state_none);
-    } else {
-        led_global_set(led_global_state_critical_error);
-    }
-    return success;
+    return show_result(backend_request("/reboot", "", "Reboot"));
 }
 
 /**
@@ -520,171 +426,24 @@ bool backend_reboot(void)
 bool backend_heartbeat(void)
 {
     ESP_LOGD(TAG, "Calling heartbeat API on backend %s:%" PRIu32, g_backend_address, g_backend_port);
-
-    if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return false;
-    }
-
-    bool success = true;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/heartbeat",
-        .event_handler = NULL,
-    };
-
-    do {
-        config.query = "";
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "Heartbeat request failed: %s", esp_err_to_name(err));
-            success = false;
-            break;
-        }
-    } while(0);
-
-    if (success) {
-        led_global_set(led_global_state_none);
-    } else {
-        led_global_set(led_global_state_critical_error);
-    }
-    return success;
+    return show_result(backend_request("/heartbeat", "", "Heartbeat"));
 }
 
 bool backend_ota_start(void)
 {
-    if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return false;
-    }
-
-    bool success = false;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/ota/start",
-        .event_handler = NULL,
-    };
-
-    do {
-        config.query = "";
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            success = true;
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "OTA start request failed: %s", esp_err_to_name(err));
-            break;
-        }
-    } while(0);
-    return success;
+    return backend_request("/ota/start", "", "OTA start");
 }
 
 bool backend_ota_progress(uint32_t progress)
 {
-    if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return false;
-    }
-
-    bool success = false;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/ota/progress",
-        .event_handler = NULL,
-    };
-
-    do {
-        char query[16];
-        snprintf(query, sizeof(query), "progress=%" PRIu32, progress);
-        config.query = query;
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            success = true;
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "OTA progress request failed: %s", esp_err_to_name(err));
-            break;
-        }
-    } while(0);
-    return success;
+    char query[24];
+    snprintf(query, sizeof(query), "progress=%" PRIu32, progress);
+    return backend_request("/ota/progress", query, "OTA progress");
 }
 
 bool backend_ota_finish(bool ota_success)
 {
-    if (!backend_address_known()) {
-        ESP_LOGE(TAG, "Address of backend not known");
-        return false;
-    }
-
-    bool success = false;
-
-    esp_http_client_config_t config = {
-        .host = (const char*) &g_backend_address,
-        .port = g_backend_port,
-        .path = "/ota/finish",
-        .event_handler = NULL,
-    };
-
-    do {
-        char query[16];
-        snprintf(query, sizeof(query), "success=%s", ota_success ? "true" : "false");
-        config.query = query;
-        esp_http_client_handle_t client = esp_http_client_init(&config);
-        if (client == NULL) {
-            ESP_LOGE(TAG, "Failed to create HTTP client");
-            success = false;
-            break;
-        }
-        esp_err_t err = esp_http_client_perform(client);
-        // Read the response before cleanup frees the client
-        int http_status = esp_http_client_get_status_code(client);
-        int64_t content_length = esp_http_client_get_content_length(client);
-        esp_http_client_cleanup(client);
-        if (err == ESP_OK) {
-            success = true;
-            ESP_LOGI(TAG, "HTTP GET Status = %d, content_length = %"PRId64, http_status, content_length);
-        } else {
-            ESP_LOGE(TAG, "OTA finish request failed: %s", esp_err_to_name(err));
-            break;
-        }
-    } while(0);
-    return success;
+    char query[16];
+    snprintf(query, sizeof(query), "success=%s", ota_success ? "true" : "false");
+    return backend_request("/ota/finish", query, "OTA finish");
 }
