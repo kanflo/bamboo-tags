@@ -15,6 +15,8 @@ typedef enum {
     led_state_ams_synced,
     led_state_ams_error,
     led_state_scanner_error,
+    // The slot's tag reader is disabled after failing over and over, see reader.h
+    led_state_reader_disabled,
 } led_state_t;
 
 typedef enum {

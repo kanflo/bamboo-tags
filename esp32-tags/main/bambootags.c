@@ -22,6 +22,7 @@
 #include "mdns.h"
 
 #include "health.h"
+#include "reader.h"
 #include "rc522.h"
 #include "rc522_types.h"
 #include "driver/rc522_spi.h"
@@ -156,6 +157,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t even
         if (status != tag_error) {
             health_count_tag_read(scanner_idx);
         }
+        reader_note_read(scanner_idx, status != tag_error);
         if (status == tag_status_ok) {
             led_set(scanner_idx, led_state_ams_updating);
             backend_post_tag_found(scanner_idx + 1, (char*) tag_get(scanner_idx)->tag_data, (char*) tag_get_uid(scanner_idx));
@@ -263,9 +265,11 @@ static bool init_scanner(uint32_t index, rc522_spi_config_t *config, rc522_drive
         ESP_LOGE(TAG, "Failed to start scanner %" PRIu32 ": %s", index + 1, esp_err_to_name(err));
         // No scanner, the slot never has a tag. It gets the mutex, which /status takes.
         tag_init_slot(index, NULL, rc522_mutex);
+        reader_init(index, NULL);
         led_set(index, led_state_scanner_error);
         return false;
     }
+    reader_init(index, *scanner);
     return true;
 }
 
@@ -420,6 +424,7 @@ void app_main(void)
     init_scanner(1, &scanner_2_config, &driver_2, &scanner_2);
     init_scanner(2, &scanner_3_config, &driver_3, &scanner_3);
     init_scanner(3, &scanner_4_config, &driver_4, &scanner_4);
+    reader_start_monitor();
 
     // On the network with the REST API running, so the shelf can be upgraded again. A scanner
     // that failed is not reason to roll back, it may be the hardware.

@@ -204,6 +204,7 @@ Patterns for a slot, once the shelf talks to its backend:
 | ![Unformatted tag](docs/leds/slot-unformatted.gif) | **Unformatted tag.** Write the filament to the tag from the web app. |
 | ![AMS error](docs/leds/slot-ams-error.gif) | **Couldn't update the AMS.** For example the printer is off or the backend didn't answer. |
 | ![Reader error](docs/leds/slot-reader-error.gif) | **Tag or reader problem.** The tag couldn't be read, take the spool out and put it back. Also shown for tags that can't hold filament data (not NTAG), and when the slot's tag reader doesn't start. |
+| ![Reader disabled](docs/leds/slot-reader-disabled.gif) | **Tag reader disabled.** The slot's tag reader failed over and over and is paused, see [Tag readers that fail](#tag-readers-that-fail). The shelf tries it again after a while, or press Try again in the web app. |
 
 A slot with no spool is dark. `docs/leds/make_led_gifs.py` draws the
 animations; update it if you change a pattern in `main/leds.c`.
@@ -325,7 +326,7 @@ Install `bambootags-<version>.bin` as in step 3.
 ## REST API
 
 The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
-`/version`, `/health`, `/writetag`, `/erasetag`, `/led`, `/identify`,
+`/version`, `/health`, `/reader`, `/writetag`, `/erasetag`, `/led`, `/identify`,
 `/rename`, `/restart`, `/ota`, `/loglevel`, `/init` and `/forgetbackend`. To try one by hand:
 
 ```bash
@@ -350,7 +351,7 @@ reports new tag read errors, mutex timeouts or WiFi disconnects.
 | `stack_free_min` | The least free stack of each task since it started, in bytes. `rc522` is the tightest of the four scanner tasks |
 | `wifi_rssi`, `wifi_disconnects`, `wifi_last_disconnect_reason` | Signal strength in dBm, disconnects since the start and the last one's `wifi_err_reason_t` |
 | `mutex_timeouts` | Times the RC522 mutex could not be taken in time for a tag read, write or erase |
-| `slots` | Per slot: `tags_read` and `read_errors`, tags that could not be read after all attempts |
+| `slots` | Per slot: `tags_read` and `read_errors`, tags that could not be read after all attempts. `reader`, the state of the tag reader (`ok`, `failing`, `disabled`, `absent`), its `reader_errors` from the driver, `disabled_count` and `disabled_by_hand` |
 | `crash` | The last crash from the core dump, `null` if none: `task`, `pc`, `backtrace`, `backtrace_corrupted`, `exc_cause`, `exc_vaddr` and the first characters of the crashed firmware's `elf_sha256` |
 
 Other than `starts` and the crash counters, the counts start from 0 at each start.
@@ -379,6 +380,32 @@ The `coredump` partition came with the health report. A shelf updated over
 the air keeps its old partition table and has no core dumps, it needs to be
 flashed over USB once, see [Flashing your own build over
 USB](#flashing-your-own-build-over-usb). It keeps its settings.
+
+### Tag readers that fail
+
+The four tag readers share one SPI bus, and a mutex that each holds while it
+talks to its tag. A reader that fails over and over, or holds the mutex too
+long, would stall the others, so the shelf pauses it:
+
+- **Errors** are what the driver counts (anything but no tag answering), tags
+  that can't be read after 3 attempts, and each second the reader has held the
+  mutex for over 1 s.
+- **5 errors in a row** disable the reader. Its slot shows the disabled pattern
+  on the LEDs and keeps its tag and AMS slot as they were.
+- **A disabled reader is tried again** after 10 minutes, then 20, 40 and 60.
+  After an hour without being disabled, it starts over at 10 minutes.
+- **`/reader?slot=N&enable=1`** enables a reader by hand, `enable=0` disables
+  it, and it stays disabled until enabled or the shelf restarts. The web app's
+  Try again button and Developer tools use it.
+
+The shelf tells the backend's `/readerstate` when a reader's state changes, and
+`/status` has each slot's `reader` state, which the backend reads after it or
+the shelf restarts. The main page shows a disabled reader on its slot, a
+reader with errors with a warning icon, and Developer tools list them in the
+health section. A reader that didn't start at all is `absent`.
+
+The counters in the rc522 driver come with `rc522_get_stats()`, added to the
+`kanflo/esp-idf-rc522` fork for this.
 
 `/forgetbackend` makes the shelf forget its backend and restart, keeping its
 WiFi details and name, as if it had just been set up. "Reset shelf setup" in

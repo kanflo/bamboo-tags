@@ -203,6 +203,10 @@ static void led_ota_updating(void)
 #define CRITICAL_ERROR_GREEN   "____________"
 #define CRITICAL_ERROR_RED     "--__--__--__"
 
+// led_state_reader_disabled, slower than a reader error
+#define READER_DISABLED_GREEN  "____________"
+#define READER_DISABLED_RED    "------______"
+
 #define FLASH_ALTERNATE_Green  "--__--__--__"
 #define FLASH_ALTERNATE_RED    "__--__--__--"
 
@@ -222,6 +226,8 @@ static char* get_green_state(led_state_t state)
             return AMS_ERROR_GREEN;
         case led_state_scanner_error:
             return CRITICAL_ERROR_GREEN;
+        case led_state_reader_disabled:
+            return READER_DISABLED_GREEN;
         default:
             ESP_LOGE(TAG, "Unknown state %d", state);
             return OFF_GREEN;
@@ -243,6 +249,8 @@ static char* get_red_state(led_state_t state)
             return AMS_ERROR_RED;
         case led_state_scanner_error:
             return CRITICAL_ERROR_RED;
+        case led_state_reader_disabled:
+            return READER_DISABLED_RED;
         default:
             ESP_LOGE(TAG, "Unknown state %d", state);
             return OFF_RED;

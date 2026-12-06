@@ -32,6 +32,7 @@ static const char *TAG = "api";
 #include "config.h"
 #include "udplog.h"
 #include "health.h"
+#include "reader.h"
 
 #define EXAMPLE_HTTP_QUERY_KEY_MAX_LEN  (64)
 
@@ -53,6 +54,7 @@ static esp_err_t writetag_handler(httpd_req_t *req);
 static esp_err_t erasetag_handler(httpd_req_t *req);
 static esp_err_t version_handler(httpd_req_t *req);
 static esp_err_t health_handler(httpd_req_t *req);
+static esp_err_t reader_handler(httpd_req_t *req);
 static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
@@ -142,6 +144,13 @@ static const httpd_uri_t loglevel_endpoint = {
     .handler   = loglevel_handler,
 };
 
+// Enable or disable a slot's tag reader by hand, see reader.h
+static const httpd_uri_t reader_endpoint = {
+    .uri       = "/reader",
+    .method    = HTTP_GET,
+    .handler   = reader_handler,
+};
+
 // The health report the shelf also sends to the backend, see health.h
 static const httpd_uri_t health_endpoint = {
     .uri       = "/health",
@@ -216,6 +225,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &ota_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &loglevel_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &health_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &reader_endpoint) == ESP_OK);
 #if CONFIG_EXAMPLE_BASIC_AUTH
         httpd_register_basic_auth(g_server);
 #endif
@@ -335,6 +345,7 @@ static esp_err_t status_handler(httpd_req_t *req)
         status = httpd_resp_sendf(req, "      \"index\": %lu,\n", slot->index);
         status = httpd_resp_sendf(req, "      \"present\": %s,\n", slot->present ? "true" : "false");
         status = httpd_resp_sendf(req, "      \"valid\": %s,\n", slot->valid ? "true" : "false");
+        status = httpd_resp_sendf(req, "      \"reader\": \"%s\",\n", reader_state_name(reader_get_state(i)));
         if (slot->present) {
             status = httpd_resp_send_str(req, "      \"uid\": \"");
             status = send_json_escaped(req, slot->uid);
@@ -362,6 +373,28 @@ static esp_err_t status_handler(httpd_req_t *req)
     free(slots);
 
     return status;
+}
+
+/* The reader handler: /reader?slot=N&enable=1 enables the slot's tag reader, enable=0 disables it */
+static esp_err_t reader_handler(httpd_req_t *req)
+{
+    char query[EXAMPLE_HTTP_QUERY_KEY_MAX_LEN] = {0};
+    char slot_param[8] = {0};
+    char enable_param[8] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "slot", slot_param, sizeof(slot_param)) != ESP_OK ||
+        httpd_query_key_value(query, "enable", enable_param, sizeof(enable_param)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot or enable parameter");
+    }
+    int slot_number = atoi(slot_param);
+    if (slot_number < 1 || slot_number > CONFIG_READER_COUNT ||
+        (strcmp(enable_param, "0") != 0 && strcmp(enable_param, "1") != 0)) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Slot or enable out of range");
+    }
+    if (!reader_set_enabled(slot_number - 1, strcmp(enable_param, "1") == 0)) {
+        return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "The slot's reader did not start");
+    }
+    return httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
 }
 
 /* The health handler, the report as JSON */
@@ -775,7 +808,9 @@ static esp_err_t led_handler(httpd_req_t *req)
     if (request_ok) {
         status = ESP_OK;
         led_state_t current = led_get(slot_number - 1);
-        if (led_state == led_state_off &&
+        if (reader_hold_led(slot_number - 1, led_state)) {
+            ESP_LOGI(TAG, "Slot %" PRIu32 " LED shows the disabled reader, %s is shown when it is enabled", slot_number, state);
+        } else if (led_state == led_state_off &&
             (current == led_state_unformatted_tag || current == led_state_scanner_error)) {
             // The backend turns off only the states it sets. Its off for a removed tag may arrive
             // after a new tag was put in, whose unformatted or reader error pattern stays.

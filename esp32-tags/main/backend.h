@@ -15,6 +15,13 @@ bool backend_address_known(void);
 void backend_post_tag_found(uint16_t slot_number, const char *tag_data, const char *uid);
 void backend_post_unformatted_tag_found(uint16_t slot_number, const char *uid);
 void backend_post_tag_removed(uint16_t slot_number);
+/**
+ * @brief Tell the backend that the state of a slot's tag reader changed, see reader.h. Returns at
+ *        once, the call is made by another task.
+ *
+ * @param state A reader_state_name(), not copied
+ */
+void backend_post_reader_state(uint16_t slot_number, const char *state);
 bool backend_reboot(void);
 bool backend_heartbeat(int *http_status);
 

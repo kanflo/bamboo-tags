@@ -20,6 +20,7 @@ static const char *TAG = "tag";
 #include "tag.h"
 #include "delay.h"
 #include "health.h"
+#include "reader.h"
 
 #define TAG_DELIMITER "/"
 #define TAG_START_MARKER "FLMNT"
@@ -388,6 +389,10 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 {
     assert(index < CONFIG_READER_COUNT);
     ESP_LOGI(TAG, "Writing %" PRIu16 " bytes to tag in slot %lu", length, index);
+    if (reader_get_state(index) == reader_state_disabled) {
+        ESP_LOGE(TAG, "The reader of slot %lu is disabled, not writing", index);
+        return tag_error;
+    }
     tag_t *tag = &tags[index];
     tag_status_t tag_status = tag_status_ok;
     uint16_t offset = 0;
@@ -463,6 +468,10 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 tag_status_t tag_erase(uint32_t index)
 {
     assert(index < CONFIG_READER_COUNT);
+    if (reader_get_state(index) == reader_state_disabled) {
+        ESP_LOGE(TAG, "The reader of slot %lu is disabled, not erasing", index);
+        return tag_error;
+    }
     tag_t *tag = &tags[index];
     uint8_t zeros[RC522_NXP_PAGE_SIZE] = {0};
     uint8_t address = RC522_NXP_USER_PAGE_START;

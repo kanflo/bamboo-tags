@@ -61,6 +61,7 @@ typedef enum {
     backend_event_tag_found,
     backend_event_unformatted_tag_found,
     backend_event_tag_removed,
+    backend_event_reader_state,
 } backend_event_type_t;
 
 typedef struct {
@@ -70,6 +71,8 @@ typedef struct {
     uint32_t sequence;
     char uid[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
     char tag_data[MAX_TAG_DATA_LENGTH];
+    // For backend_event_reader_state, a static string
+    const char *reader_state;
 } backend_event_t;
 
 static QueueHandle_t event_queue = NULL;
@@ -80,6 +83,7 @@ static volatile uint32_t latest_event[CONFIG_READER_COUNT];
 static bool send_tag_found(uint16_t slot_number, const char *tag_data, const char *uid);
 static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid);
 static bool send_tag_removed(uint16_t slot_number);
+static bool send_reader_state(uint16_t slot_number, const char *state);
 static bool send_health(void);
 
 
@@ -162,6 +166,12 @@ static void backend_event_task(void *arg)
                 }
                 success = true;
                 break;
+            case backend_event_reader_state:
+                // The slot's LED shows a disabled reader, and the backend reads the reader
+                // states from /status after a restart or /init
+                (void) send_reader_state(event.slot_number, event.reader_state);
+                success = true;
+                break;
         }
         if (!success && event.sequence == latest_event[event.slot_number - 1]) {
             led_set(event.slot_number - 1, led_state_ams_error);
@@ -179,10 +189,15 @@ static void post_event(backend_event_t *event)
         ESP_LOGE(TAG, "Backend not initialized, dropping event for slot %" PRIu16, event->slot_number);
         return;
     }
-    event->sequence = ++latest_event[event->slot_number - 1];
+    if (event->type != backend_event_reader_state) {
+        // Not a tag event, it does not replace the slot's latest
+        event->sequence = ++latest_event[event->slot_number - 1];
+    }
     if (xQueueSend(event_queue, event, pdMS_TO_TICKS(EVENT_POST_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Backend event queue full, dropping event for slot %" PRIu16, event->slot_number);
-        led_set(event->slot_number - 1, led_state_ams_error);
+        if (event->type != backend_event_reader_state) {
+            led_set(event->slot_number - 1, led_state_ams_error);
+        }
     }
 }
 
@@ -223,6 +238,12 @@ void backend_post_unformatted_tag_found(uint16_t slot_number, const char *uid)
 void backend_post_tag_removed(uint16_t slot_number)
 {
     backend_event_t event = { .type = backend_event_tag_removed, .slot_number = slot_number };
+    post_event(&event);
+}
+
+void backend_post_reader_state(uint16_t slot_number, const char *state)
+{
+    backend_event_t event = { .type = backend_event_reader_state, .slot_number = slot_number, .reader_state = state };
     post_event(&event);
 }
 
@@ -502,6 +523,16 @@ static bool send_tag_removed(uint16_t slot_number)
     char query[16];
     snprintf(query, sizeof(query), "slot=%" PRIu16, slot_number);
     return show_result(backend_request("/tagremoved", query, "Tag removed"));
+}
+
+static bool send_reader_state(uint16_t slot_number, const char *state)
+{
+    if (!backend_address_known()) {
+        return false;
+    }
+    char query[48];
+    snprintf(query, sizeof(query), "slot=%" PRIu16 "&state=%s", slot_number, state);
+    return backend_request("/readerstate", query, "Reader state");
 }
 
 /**
