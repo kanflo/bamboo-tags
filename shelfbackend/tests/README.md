@@ -61,6 +61,7 @@ venv/bin/python -m unittest discover -s tests -t .
 | `test_health.py` | The shelf's health report through the REST API, the backend's warnings and the web app's view of it |
 | `test_readers.py` | Tag reader states from the shelf through the REST API and the backend to the web app |
 | `test_messages.py` | Messages as written to the log, with secrets hidden |
+| `test_ota_cancel.py` | Cancelling a shelf upgrade: the CANCEL answer to its progress report, and progress that never goes back |
 | `test_printersync.py` | Sending tags to the printer until the AMS matches, and the LEDs that show it |
 | `test_rest_filter.py` | The REST API's filter of other shelves and its access log filter |
 | `test_saving.py` | Saving the settings and the last tag safely, and corrupt files |

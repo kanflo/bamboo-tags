@@ -24,7 +24,10 @@ logger = logging.getLogger(__name__)
 # Seconds between pings of the shelf
 SHELF_POLL_INTERVAL = 5.0
 OTA_START_TIMEOUT = 15  # Seconds to wait for OTA to start
-OTA_UPDATE_TIMEOUT = 60  # Seconds to wait for OTA to complete
+# The backend ends an upgrade that has had no progress for 30 s (OTA_STALL_TIMEOUT in
+# app_backend.py), so the dialog waits as long as the backend says it runs: an upgrade over a slow
+# WiFi may take minutes. This is a last resort, should the backend never end it.
+OTA_UPDATE_MAX_TIME = 30 * 60
 OTA_RESYNC_TIMEOUT = 20  # Seconds to wait for the shelf to come back online after OTA
 # The shelf name is its hostname, the shelf firmware refuses other names
 SHELF_NAME_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
@@ -372,25 +375,38 @@ class SettingsPage:
                 return
 
             success = False
-            while time.time() - start < OTA_UPDATE_TIMEOUT:
-                state = await run.io_bound(link.client.exchange_message, messages.GetOTAState())
-                if not isinstance(state, messages.GetOTAStateResponse):
-                    d.done("Failed to get the upgrade state from the backend.")
+            cancelled = False
+            cancel_button.visible = True
+            cancel_button.enable()
+            try:
+                while time.time() - start < OTA_UPDATE_MAX_TIME:
+                    state = await run.io_bound(link.client.exchange_message, messages.GetOTAState())
+                    if not isinstance(state, messages.GetOTAStateResponse):
+                        d.done("Failed to get the upgrade state from the backend.")
+                        set_enabled(True)
+                        return
+                    cancelled = state.cancelled
+                    if cancelled and state.in_progress:
+                        d.busy(f"Cancelling at {state.progress}%, the shelf stops at its next progress report.")
+                    elif state.progress > 0:
+                        d.busy(f"Upgrading, {state.progress}%.")
+                    if not state.in_progress:
+                        success = state.success
+                        break
+                    progress.value = state.progress / 100
+                    await asyncio.sleep(0.5)
+                else:
+                    d.done("Upgrade timed out.")
                     set_enabled(True)
                     return
-                if state.progress > 0:
-                    d.busy(f"Upgrading, {state.progress}%.")
-                if not state.in_progress:
-                    success = state.success
-                    break
-                progress.value = state.progress / 100
-                await asyncio.sleep(0.5)
-            else:
-                d.done("Upgrade timed out.")
+            finally:
+                cancel_button.visible = False
+            if not success and cancelled:
+                d.done("Upgrade cancelled, the shelf restarts on its current firmware.")
                 set_enabled(True)
                 return
             if not success:
-                d.done("Upgrade failed.")
+                d.done("Upgrade failed, the shelf stopped or reported a failure. See the backend log.")
                 set_enabled(True)
                 return
 
@@ -407,6 +423,16 @@ class SettingsPage:
             await countdown_close(d)
             await self.poll_shelf()
 
+        async def cancel_upgrade():
+            cancel_button.disable()
+            response = await run.io_bound(link.client.exchange_message, messages.OTACancel())
+            if not isinstance(response, messages.BackendResponse) or response.status != "OK":
+                # Eg. the upgrade ended meanwhile
+                cancel_button.enable()
+
+        # Shown while an upgrade runs. Closing the dialog only hides it, the upgrade goes on.
+        cancel_button = d.add_button("Cancel upgrade", cancel_upgrade, left=True, color="negative")
+        cancel_button.visible = False
         upgrade_button = d.add_button("Upgrade", upgrade, primary=True)
         if error is not None:
             d.done(error)

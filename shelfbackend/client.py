@@ -184,7 +184,8 @@ class ShelfClient:
             logger.error(f"🔴 No response from server for message {message}")
             return None
         if isinstance(response, messages.BackendResponse):
-            if response.status != "OK":
+            # CANCEL answers the progress report of a cancelled upgrade, not an error
+            if response.status not in ("OK", "CANCEL"):
                 logger.error(f"🔴 Server returned error status: {response.status} for message {message}")
         return response
 

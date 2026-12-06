@@ -635,6 +635,13 @@ class OTAFinish(Message):
     def __repr__(self) -> str:
         return super().__repr__() + f"(OTAFINISH:{'SUCCESS' if self.success else 'FAILURE'})"
 
+class OTACancel(Message):
+    """Cancel the running upgrade of the shelf. The backend answers the shelf's next progress report
+    with CANCEL, the shelf then stops and restarts on its current firmware. Responded to with a
+    BackendResponse, "No upgrade" if none runs."""
+    def __init__(self):
+        super().__init__()
+
 class GetOTAState(Message):
     """Message for querying the current OTA state."""
     def __init__(self):
@@ -642,11 +649,19 @@ class GetOTAState(Message):
 
 class GetOTAStateResponse(Message):
     """Message for responding to GetOTAState with the current OTA state."""
-    def __init__(self, in_progress: bool, progress: int|None = None, success: bool|None = None):
+    def __init__(self, in_progress: bool, progress: int|None = None, success: bool|None = None,
+                 cancelled: bool = False):
         super().__init__()
         self._in_progress = in_progress
         self._progress = progress
         self._success = success
+        self._cancelled = cancelled
+
+    @property
+    def cancelled(self) -> bool:
+        """The upgrade was cancelled with OTACancel: if in_progress, it ends with the shelf's next
+        progress report"""
+        return getattr(self, "_cancelled", False)
 
     @property
     def in_progress(self) -> bool:

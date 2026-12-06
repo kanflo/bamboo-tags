@@ -344,9 +344,14 @@ def rest_ota_progress():
             return "NOK"
         progress_value: int = int(progress)
         logger.info(f"OTA progress: {progress_value}%")
-        if not shelf_client.exchange_message(messages.OTAProgress(progress_value)):
+        response = shelf_client.exchange_message(messages.OTAProgress(progress_value))
+        if not response:
             logger.error("Failed to send OTAProgress message to backend")
             return "NOK"
+        if isinstance(response, messages.BackendResponse) and response.status == "CANCEL":
+            # The shelf's REST API is stopped during an upgrade, this answer is how it hears of it
+            logger.info("Telling the shelf that the upgrade was cancelled")
+            return "CANCEL"
     except Exception as e:
         logger.error("API error", exc_info=e)
         return "NOK"

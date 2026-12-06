@@ -268,6 +268,8 @@ class FilamentBackend:
         self.ota_progress: int|None = None
         self.ota_last_progress_update: float|None = None
         self.ota_success: bool|None = None
+        # Cancelled with OTACancel, the shelf is told in the answer to its next progress report
+        self.ota_cancelled: bool = False
         self.snitch = ShelfSnitch()
         self.reduce_chatter: bool = reduce_chatter
         if self.reduce_chatter:
@@ -1257,24 +1259,46 @@ class FilamentBackend:
             self.ota_progress = 0
             self.ota_last_progress_update = time.time()
             self.ota_success = None
+            self.ota_cancelled = False
             self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.OTAProgress):
             logger.info(f"Received OTA progress request, progress: {msg.progress}%")
-            self.ota_progress = msg.progress
+            # A report delayed on a poor WiFi link may arrive after a later one
+            self.ota_progress = max(self.ota_progress or 0, msg.progress)
             self.ota_last_progress_update = time.time()
-            self.send_message(sock, messages.BackendResponse("OK"))
+            if self.ota_cancelled and msg.progress < 100:
+                logger.warning(f"Telling the shelf to stop the cancelled upgrade at {msg.progress}%")
+                self.send_message(sock, messages.BackendResponse("CANCEL"))
+            else:
+                self.send_message(sock, messages.BackendResponse("OK"))
+        elif isinstance(msg, messages.OTACancel):
+            if self.ota_in_progress:
+                logger.warning("🟠 The upgrade was cancelled, the shelf stops at its next progress report")
+                self.ota_cancelled = True
+                self.send_message(sock, messages.BackendResponse("OK"))
+            else:
+                self.send_message(sock, messages.BackendResponse("No upgrade"))
         elif isinstance(msg, messages.OTAFinish):
-            logger.info(f"🟠 Received OTA finish request, success: {msg.success}")
+            if self.ota_cancelled and msg.success:
+                # The image was complete before the shelf heard of the cancel
+                logger.warning("🟠 The upgrade finished before the shelf heard that it was cancelled")
+                self.ota_cancelled = False
+            elif self.ota_cancelled:
+                logger.info("🟠 The shelf stopped the cancelled upgrade, it restarts on its current firmware")
+            else:
+                logger.info(f"🟠 Received OTA finish request, success: {msg.success}")
             self.ota_in_progress = False
             self.ota_progress = 100
             self.ota_success = msg.success
             self.ota_last_progress_update = time.time()
             self.send_message(sock, messages.BackendResponse("OK"))
         elif isinstance(msg, messages.GetOTAState):
-            logger.info(f"🟠 Received get OTA state request")
+            # Asked twice a second while the web app shows an upgrade
+            logger.debug(f"🟠 Received get OTA state request")
             if self.ota_in_progress and time.time() - (self.ota_last_progress_update or 0) > OTA_STALL_TIMEOUT:
                 self.ota_failed(f"no word from the tag reader for {OTA_STALL_TIMEOUT} s")
-            self.send_message(sock, messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress, self.ota_success))
+            self.send_message(sock, messages.GetOTAStateResponse(self.ota_in_progress, self.ota_progress,
+                                                                 self.ota_success, self.ota_cancelled))
         elif isinstance(msg, messages.UpdatePrinterSettings):
             logger.info(f"🟠 Received get UpdatePrinterSettings from {self.clients[sock].client_name}")
             self.send_to("Printer Push", msg)
