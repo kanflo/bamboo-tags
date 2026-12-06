@@ -22,6 +22,7 @@ from playhouse.migrate import SqliteMigrator, migrate
 
 from datatypes.shelf import SHELF_SLOT_COUNT, FilamentShelf
 from datatypes.tag import Tag
+from datatypes.slot import READER_DISABLED, READER_FAILING, READER_OK, READER_STATES
 from datatypes.client import Client
 
 import bambooconfig
@@ -754,6 +755,25 @@ class FilamentBackend:
             return "(no address)"
         return self.reader.reader_address.removesuffix(f":{SHELF_DEFAULT_PORT}")
 
+    def reader_state_changed(self, slot_index: int, state: str):
+        """Keep the state of a slot's tag reader, from the shelf or its /status. The slot's tag and
+        AMS slot are left as they are while the reader is disabled."""
+        if state not in READER_STATES:
+            logger.warning(f"Unknown state {state} of the tag reader of slot {slot_index}")
+            return
+        if not self.shelf.slot(slot_index).set_reader_state(state):
+            return
+        if state == READER_DISABLED:
+            logger.warning(f"🔴 The tag reader of slot {slot_index} is disabled, it failed over and over. "
+                           "The shelf tries it again later, or press Try again in the web app")
+        elif state == READER_FAILING:
+            logger.info(f"The tag reader of slot {slot_index} has errors")
+        elif state == READER_OK:
+            logger.info(f"The tag reader of slot {slot_index} works")
+        else:
+            logger.warning(f"The tag reader of slot {slot_index} did not start")
+        self.shelf.refresh()
+
     def shelf_health_received(self, report: dict[str, Any]):
         """Keep the shelf's health report, and log what went wrong since the previous one: a crash
         at the start of the shelf, or more tag read errors, mutex timeouts or WiFi disconnects"""
@@ -932,6 +952,9 @@ class FilamentBackend:
                 continue
             if slot_index < 0 or slot_index >= self.shelf.slot_count:
                 continue
+            reader = t.get("reader") # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            if isinstance(reader, str):
+                self.reader_state_changed(slot_index, reader)
             current: Tag|None = self.shelf.slot(slot_index).tag
             if not t.get("present"): # pyright: ignore[reportUnknownMemberType]
                 if current is not None:
@@ -1137,6 +1160,9 @@ class FilamentBackend:
                     # Also after a backend restart, a shelf starts with sending info lines and more severe
                     self.set_reader_log_level()
             self.shelf.esp32_is_connected = msg.is_beating
+            self.send_message(sock, messages.BackendResponse())
+        elif isinstance(msg, messages.ReaderStateChanged):
+            self.reader_state_changed(msg.slot_index, msg.state)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ShelfHealth):
             self.shelf_health_received(msg.report)

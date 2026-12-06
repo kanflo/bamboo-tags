@@ -133,6 +133,16 @@ def reboot_shelf(client: ShelfClient) -> str|None:
     return None
 
 
+def set_reader_enabled(client: ShelfClient, slot_number: int, enabled: bool) -> str|None:
+    """Enable or disable the tag reader of a slot (1-4) by hand. Returns None on success or an error message."""
+    address = client.get_setting(SettingType.SHELF_ADDRESS)
+    if not address:
+        return "The shelf address is not set"
+    if not readerapi.ReaderAPI(address).set_reader_enabled(slot_number, enabled):
+        return f"The shelf at {address} did not {'enable' if enabled else 'disable'} the reader, firmware too old?"
+    return None
+
+
 def reset_shelf_setup(client: ShelfClient) -> list[str]:
     """Make the shelf and the backend look like a new installation, for testing the setup: the
     shelf forgets the backend address and restarts, keeping its WiFi details, and the backend

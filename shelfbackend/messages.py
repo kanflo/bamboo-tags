@@ -283,6 +283,22 @@ class UnformattedTagFound(Message):
     def __repr__(self) -> str:
         return f"(slot_index={self.slot_index}, tag={self._tag})"
 
+class ReaderStateChanged(Message):
+    """The state of a slot's tag reader changed: ok, failing, disabled or absent, see
+    esp32-tags/main/reader.h. Responded to with a BackendResponse."""
+    def __init__(self, slot_index: int, state: str):
+        super().__init__()
+        self._slot_index = slot_index
+        self._state = state
+
+    @property
+    def slot_index(self) -> int:
+        return self._slot_index
+
+    @property
+    def state(self) -> str:
+        return self._state
+
 class TagReaderHeartbeat(Message):
     """Heartbeat message to let the backend the RESP API is connected to the tag reader."""
     def __init__(self, is_beating: bool = True):

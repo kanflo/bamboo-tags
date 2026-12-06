@@ -11,6 +11,7 @@ from flask import Flask, request, send_from_directory
 from client import ShelfClient
 from datatypes.shelf import SHELF_SLOT_COUNT
 from datatypes.tag import Tag
+from datatypes.slot import READER_STATES
 import messages
 import readerapi
 import bambooconfig
@@ -185,7 +186,7 @@ class ShelfFilter:
 
 shelf_filter = ShelfFilter()
 # Called by the shelf, the firmware downloads are not
-SHELF_PATHS = ("/heartbeat", "/health", "/reboot", "/tagfound", "/tagremoved", "/unformattedtagfound", "/ota/")
+SHELF_PATHS = ("/heartbeat", "/health", "/readerstate", "/reboot", "/tagfound", "/tagremoved", "/unformattedtagfound", "/ota/")
 
 
 @app.before_request
@@ -214,6 +215,20 @@ def rest_health():
         return "NOK"
     if not shelf_client.exchange_message(messages.ShelfHealth(report)):
         logger.error("Failed to send ShelfHealth message to backend")
+        return "NOK"
+    return "OK"
+
+
+@app.route("/readerstate")
+def rest_reader_state():
+    """The state of a slot's tag reader changed, see esp32-tags/main/reader.h."""
+    slot_index: int|None = slot_index_arg()
+    state: str|None = request.args.get("state")
+    if slot_index is None or state not in READER_STATES:
+        logger.error(f"Bad reader state {state} for slot {request.args.get('slot')}")
+        return "NOK"
+    if not shelf_client.exchange_message(messages.ReaderStateChanged(slot_index, state)):
+        logger.error("Failed to send ReaderStateChanged message to backend")
         return "NOK"
     return "OK"
 

@@ -9,7 +9,7 @@ from nicegui import run, ui
 
 import messages
 from webapp.backendlink import link
-from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, reset_shelf_setup, service_status, systemctl, unit_name
+from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, reset_shelf_setup, service_status, set_reader_enabled, systemctl, unit_name
 from webapp.widgets import FormDialog
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,25 @@ def health_lines(report: dict[str, Any], received_at: float, now: float) -> list
         if mutex:
             text += f"; {mutex} mutex timeouts"
         rows.append(("Tags read", text, errors or bool(mutex)))
+    if isinstance(slots, list):
+        readers: list[str] = []
+        problems = False
+        for index, slot in enumerate(slots):
+            if not isinstance(slot, dict) or not isinstance(slot.get("reader"), str):
+                continue
+            state: str = slot["reader"]
+            text = f"{index + 1} {state}"
+            details: list[str] = []
+            if number("disabled_count", slot):
+                details.append(f"disabled {number('disabled_count', slot)}x")
+            if number("reader_errors", slot):
+                details.append(f"{number('reader_errors', slot)} errors")
+            if details:
+                text += f" ({', '.join(details)})"
+            readers.append(text)
+            problems = problems or state != "ok" or bool(number("disabled_count", slot))
+        if readers:
+            rows.append(("Readers", ", ".join(readers), problems))
     version = report.get("version")
     if isinstance(version, str):
         rows.append(("Firmware", f"{version}, ESP-IDF {report.get('idf_version', '?')}", False))
@@ -169,6 +188,13 @@ class DeveloperDialog:
                     .props("no-caps outline color=negative")
                 self.reset_button = ui.button("Reset shelf setup", icon="restart_alt", on_click=self.confirm_reset) \
                     .props("no-caps outline color=negative")
+            with ui.row().classes("items-center gap-1"):
+                ui.label("Disable reader").classes("text-sm opacity-70 mr-1")
+                self.disable_buttons = [
+                    ui.button(str(n), on_click=lambda n=n: self.disable_reader(n))
+                        .props("no-caps outline dense color=negative padding='0 10px'")
+                        .tooltip(f"Disable the tag reader of slot {n}, to test. Try again on the main page enables it.")
+                    for n in range(1, 5)]
 
             ui.label("Code").classes("text-subtitle2 mt-3")
             with ui.row().classes("w-full items-center no-wrap gap-2"):
@@ -269,6 +295,8 @@ class DeveloperDialog:
         self.pull_button.set_enabled(not busy)
         self.restart_all_button.set_enabled(not busy)
         self.reboot_button.set_enabled(not busy)
+        for button in self.disable_buttons:
+            button.set_enabled(not busy)
         self.reset_button.set_enabled(not busy)
         self._update_buttons()
 
@@ -303,6 +331,19 @@ class DeveloperDialog:
         else:
             logger.error(f"Rebooting the shelf failed: {error}")
             self.d.done(f"Rebooting the shelf failed: {error}")
+        self._set_busy(False)
+
+    async def disable_reader(self, slot_number: int):
+        """Disable the tag reader of a slot by hand, to test how a disabled reader is shown"""
+        if self.busy:
+            return
+        self._set_busy(True)
+        error = await run.io_bound(set_reader_enabled, link.client, slot_number, False)
+        if error is None:
+            self.d.done(f"Disabled the tag reader of slot {slot_number}.")
+        else:
+            logger.error(f"Disabling the tag reader of slot {slot_number} failed: {error}")
+            self.d.done(f"Disabling the reader failed: {error}")
         self._set_busy(False)
 
     def confirm_reset(self):

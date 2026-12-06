@@ -59,6 +59,7 @@ venv/bin/python -m unittest discover -s tests -t .
 | `test_backend_leds.py` | Slot LEDs set by the backend, incl. turning a slot off when its tag is removed |
 | `test_framing.py` | The framing of messages between the backend and its clients |
 | `test_health.py` | The shelf's health report through the REST API, the backend's warnings and the web app's view of it |
+| `test_readers.py` | Tag reader states from the shelf through the REST API and the backend to the web app |
 | `test_messages.py` | Messages as written to the log, with secrets hidden |
 | `test_printersync.py` | Sending tags to the printer until the AMS matches, and the LEDs that show it |
 | `test_rest_filter.py` | The REST API's filter of other shelves and its access log filter |

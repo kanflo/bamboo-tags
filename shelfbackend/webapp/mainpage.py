@@ -2,12 +2,13 @@
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from nicegui import run, ui
 
 from datatypes.shelf import FilamentShelf
+from datatypes.slot import READER_ABSENT, READER_DISABLED, READER_FAILING, READER_OK
 from settings import SettingType
 import readerapi
 import shelfdiscovery
@@ -54,11 +55,19 @@ class SlotView:
     weight: int|None = None
     # Filament on the full roll in grams
     initial_weight: int = FRESH_ROLL_FILAMENT_WEIGHT
+    # The state of the slot's tag reader, see datatypes/slot.py, and since when (time.time())
+    reader_state: str = READER_OK
+    reader_since: float = 0
 
 
 def slot_view(shelf: FilamentShelf|None, index: int, weights: dict[str, tuple[int, int]]) -> SlotView:
     if shelf is None:
         return SlotView("init")
+    slot = shelf.slot(index)
+    return replace(tag_view(shelf, index, weights), reader_state=slot.reader_state, reader_since=slot.reader_state_since)
+
+
+def tag_view(shelf: FilamentShelf, index: int, weights: dict[str, tuple[int, int]]) -> SlotView:
     slot = shelf.slot(index)
     if not slot.tag_present():
         return SlotView("notag")
@@ -314,6 +323,7 @@ class MainPage:
 
             if view.runout_warning:
                 ui.badge("Will run out", color="negative").props("rounded").classes("px-2")
+            self.reader_status(index, view)
 
             ui.space()
             if has_tag:
@@ -325,6 +335,32 @@ class MainPage:
                     if self.developer_mode and view.state != "newtag":
                         ui.button(icon="cleaning_services", on_click=lambda i=index: self.erase_tag(i)) \
                             .props("flat round color=negative").tooltip("Erase tag")
+
+    def reader_status(self, index: int, view: SlotView):
+        """A badge for a slot whose tag reader has problems, with Try again for a disabled one"""
+        since = time.strftime("%H:%M", time.localtime(view.reader_since)) if view.reader_since else None
+        if view.reader_state == READER_DISABLED:
+            with ui.row().classes("items-center justify-center gap-1 no-wrap"):
+                ui.badge("Reader disabled", color="negative").props("rounded").classes("px-2") \
+                    .tooltip("The tag reader failed over and over" + (f", disabled at {since}" if since else "")
+                             + ". The shelf tries it again after a while.")
+                ui.button("Try again", icon="refresh", on_click=lambda i=index: self.enable_reader(i)) \
+                    .props("no-caps flat dense color=primary padding='0 6px'")
+        elif view.reader_state == READER_FAILING:
+            ui.icon("warning", color="warning").tooltip("The tag reader has errors" + (f" since {since}" if since else ""))
+        elif view.reader_state == READER_ABSENT:
+            ui.badge("No reader", color="grey").props("rounded").classes("px-2") \
+                .tooltip("The tag reader of this slot did not start, check its cable")
+
+    async def enable_reader(self, index: int):
+        """Try a disabled tag reader again. The shelf reports the new state to the backend, which
+        pushes it to us."""
+        address = await run.io_bound(link.client.get_setting, SettingType.SHELF_ADDRESS)
+        if address is None:
+            ui.notify("Cannot reach the shelf, its address is not set", type="warning")
+            return
+        if not await run.io_bound(readerapi.ReaderAPI(address).set_reader_enabled, index + 1, True):
+            ui.notify(f"Failed to enable the tag reader of slot {index + 1}", type="negative")
 
     async def edit_tag(self, index: int):
         shelf = link.shelf

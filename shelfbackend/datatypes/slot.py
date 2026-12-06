@@ -3,11 +3,19 @@ A slot in a filament shelf
 """
 
 import logging
+import time
 
 from datatypes.amsslot import AMSSlot
 from datatypes.tag import Tag
 
 logger = logging.getLogger(__name__)
+
+# The states of a slot's tag reader, as the shelf reports them, see esp32-tags/main/reader.h
+READER_OK = "ok"
+READER_FAILING = "failing"
+READER_DISABLED = "disabled"
+READER_ABSENT = "absent"
+READER_STATES = (READER_OK, READER_FAILING, READER_DISABLED, READER_ABSENT)
 
 
 class Slot:
@@ -54,6 +62,25 @@ class Slot:
         self._is_syncing = False
         self._runout_warning = False
         logger.info(f"Slot {self._slot_index} clear tag")
+
+    @property
+    def reader_state(self) -> str:
+        """The state of the slot's tag reader, one of READER_STATES"""
+        # Not in shelves pickled before the reader state was added
+        return getattr(self, "_reader_state", READER_OK)
+
+    @property
+    def reader_state_since(self) -> float:
+        """When the tag reader got its state (time.time()), 0 if not known"""
+        return getattr(self, "_reader_state_since", 0.0)
+
+    def set_reader_state(self, state: str) -> bool:
+        """Set the state of the slot's tag reader. True if it changed."""
+        if state == self.reader_state:
+            return False
+        self._reader_state = state
+        self._reader_state_since = time.time()
+        return True
 
     @property
     def runout_warning(self) -> bool:

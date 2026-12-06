@@ -212,6 +212,18 @@ class ReaderAPI:
             logging.error(f"Error erasing tag: {e}")
             return False
 
+    def set_reader_enabled(self, slot_number: int, enabled: bool) -> bool:
+        """Enables or disables the tag reader of a slot (1-4) by hand. A reader enabled by hand
+        starts over, one disabled by hand stays disabled until enabled or the shelf restarts.
+        Returns True if successful, False otherwise, eg. with firmware older than the endpoint."""
+        try:
+            response = self.session.get(f"http://{self.reader_address}/reader?slot={slot_number}&enable={1 if enabled else 0}", timeout=5)
+            response.raise_for_status()
+            return response.text.strip() == "OK"
+        except requests.RequestException as e:
+            logging.error(f"Error {'enabling' if enabled else 'disabling'} the tag reader of slot {slot_number}: {e}")
+            return False
+
 
 if __name__ == "__main__":
     import sys
