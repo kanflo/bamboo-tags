@@ -776,6 +776,17 @@ class FilamentBackend:
             logger.warning(f"The tag reader of slot {slot_index} did not start")
         self.shelf.refresh()
 
+    def shelf_restarted_readers(self):
+        """The shelf restarted, its readers start over as working. It reports a reader's state only
+        when it changes, so a state from before the restart, eg. readers disabled during a
+        cancelled upgrade, would otherwise stay. A reader that did not start shows in /status,
+        read by the sync."""
+        changed = [slot.set_reader_state(READER_OK) for slot in self.shelf.slots]
+        if any(changed):
+            logger.info("The shelf restarted, its tag readers start over")
+            self.shelf.refresh()
+        self.sync_shelf_tags()
+
     def shelf_health_received(self, report: dict[str, Any]):
         """Keep the shelf's health report, and log what went wrong since the previous one: a crash
         at the start of the shelf, or more tag read errors, mutex timeouts or WiFi disconnects"""
@@ -1131,6 +1142,7 @@ class FilamentBackend:
                 self.ota_failed("the tag reader restarted during the upgrade")
             self.send_message(sock, messages.BackendResponse())
             self.forget_leds()
+            self.shelf_restarted_readers()
             # The tag reader starts with sending info lines and more severe
             if self.shelf_debug_mode:
                 self.set_reader_log_level()

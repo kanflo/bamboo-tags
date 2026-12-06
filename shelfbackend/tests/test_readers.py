@@ -115,3 +115,23 @@ class TestWebReaders(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestShelfRestart(unittest.TestCase):
+    def test_restart_forgets_disabled_readers(self):
+        """Readers disabled during a cancelled upgrade work again after the shelf's restart, which
+        it does not report as a state change"""
+        backend = make_backend()
+        backend.shelf = FilamentShelf(SHELF_SLOT_COUNT)
+        backend.ota_in_progress = False
+        synced: list[bool] = []
+        backend.sync_shelf_tags = lambda: synced.append(True)
+        logging.disable(logging.WARNING)
+        try:
+            for i in range(SHELF_SLOT_COUNT):
+                backend.reader_state_changed(i, READER_DISABLED)
+            backend.handle_message(None, messages.TagReaderRebooted(), False)
+        finally:
+            logging.disable(logging.NOTSET)
+        self.assertEqual([slot.reader_state for slot in backend.shelf.slots], [READER_OK] * SHELF_SLOT_COUNT)
+        self.assertEqual(synced, [True])
