@@ -133,6 +133,16 @@ def reboot_shelf(client: ShelfClient) -> str|None:
     return None
 
 
+def crash_shelf(client: ShelfClient) -> str|None:
+    """Crash the shelf (ESP32) on purpose and wait for it to answer again. Returns None on success or an error message."""
+    address = client.get_setting(SettingType.SHELF_ADDRESS)
+    if not address:
+        return "The shelf address is not set"
+    if not readerapi.ReaderAPI(address).crash_reader():
+        return f"No answer from the shelf at {address}, firmware too old?"
+    return None
+
+
 def set_reader_enabled(client: ShelfClient, slot_number: int, enabled: bool) -> str|None:
     """Enable or disable the tag reader of a slot (1-4) by hand. Returns None on success or an error message."""
     address = client.get_setting(SettingType.SHELF_ADDRESS)

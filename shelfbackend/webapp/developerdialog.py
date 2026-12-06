@@ -9,7 +9,7 @@ from nicegui import run, ui
 
 import messages
 from webapp.backendlink import link
-from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, reboot_shelf, reset_shelf_setup, service_status, set_reader_enabled, systemctl, unit_name
+from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, crash_shelf, reboot_shelf, reset_shelf_setup, service_status, set_reader_enabled, systemctl, unit_name
 from webapp.widgets import FormDialog
 
 logger = logging.getLogger(__name__)
@@ -196,6 +196,8 @@ class DeveloperDialog:
                     .props("no-caps outline color=negative")
                 self.reset_button = ui.button("Reset shelf setup", icon="restart_alt", on_click=self.confirm_reset) \
                     .props("no-caps outline color=negative")
+                self.crash_button = ui.button("Crash shelf", icon="bug_report", on_click=self.confirm_crash) \
+                    .props("no-caps outline color=negative")
             with ui.row().classes("items-center gap-1"):
                 ui.label("Disable reader").classes("text-sm opacity-70 mr-1")
                 self.disable_buttons = [
@@ -316,6 +318,7 @@ class DeveloperDialog:
         for button in self.disable_buttons:
             button.set_enabled(not busy)
         self.reset_button.set_enabled(not busy)
+        self.crash_button.set_enabled(not busy)
         self._update_buttons()
 
     async def run_systemctl(self, service: str, verb: str):
@@ -363,6 +366,35 @@ class DeveloperDialog:
             logger.error(f"Disabling the tag reader of slot {slot_number} failed: {error}")
             self.d.done(f"Disabling the reader failed: {error}")
         self._set_busy(False)
+
+    def confirm_crash(self):
+        """Crash the shelf on purpose after asking, to test the core dump"""
+        if self.busy:
+            return
+        confirm = FormDialog(self.host, "Crash shelf", width="28rem")
+        with confirm.body:
+            ui.label("Crash the shelf on purpose, to test its core dump?")
+            ui.label("The shelf writes to address 0 and restarts with a core dump. Its first health report "
+                     "after the restart carries the crash, shown here as the last crash a few seconds later.") \
+                .classes("text-caption opacity-70")
+
+        async def crash():
+            confirm.close()
+            self._set_busy(True)
+            self.d.busy("Crashing the shelf.")
+            logger.info("Crashing the shelf on purpose")
+            error = await run.io_bound(crash_shelf, link.client)
+            if error is None:
+                self.d.done(f"The shelf crashed and restarted at {time.strftime('%H:%M:%S')}.")
+            else:
+                logger.error(f"Crashing the shelf failed: {error}")
+                self.d.done(f"Crashing the shelf failed: {error}")
+            self._set_busy(False)
+            await self.update_health()
+
+        confirm.add_close_button()
+        confirm.add_button("Crash", crash, primary=True, color="negative")
+        confirm.open()
 
     def confirm_reset(self):
         """Reset the shelf setup after asking, see reset_shelf_setup"""

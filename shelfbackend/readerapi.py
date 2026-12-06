@@ -142,17 +142,32 @@ class ReaderAPI:
             logger.warning("Rebooting tag reader, it will be offline for a few seconds...")
             response = self.session.get(f"http://{self.reader_address}/restart", timeout=5)
             response.raise_for_status()
-            # The reader restarts 250 ms after answering, don't ping it before it has gone down
-            time.sleep(3)
-            start_time = time.time()
-            while time.time() - start_time < 30:
-                status: bool = self.ping()
-                if status:
-                    return True
-                logger.info("Waiting for tag reader reboot...")
-                time.sleep(2)
+            return self._wait_for_restart()
         except requests.RequestException as e:
             logging.error(f"Error rebooting tag reader: {e}")
+        return False
+
+    def crash_reader(self) -> bool:
+        """Crash the shelf on purpose, to test its core dump. Returns True once it answers again."""
+        try:
+            logger.warning("Crashing the shelf on purpose, it will be offline for a few seconds...")
+            response = self.session.get(f"http://{self.reader_address}/crash", params={"sure": "yes"}, timeout=5)
+            response.raise_for_status()
+            return self._wait_for_restart()
+        except requests.RequestException as e:
+            logging.error(f"Error crashing the shelf: {e}")
+        return False
+
+    def _wait_for_restart(self, timeout: float = 30) -> bool:
+        """Wait for the reader to answer again after a restart"""
+        # The reader restarts 250 ms after answering, don't ping it before it has gone down
+        time.sleep(3)
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            if self.ping():
+                return True
+            logger.info("Waiting for tag reader reboot...")
+            time.sleep(2)
         return False
 
     """

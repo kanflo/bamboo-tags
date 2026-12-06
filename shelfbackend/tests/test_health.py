@@ -9,6 +9,7 @@ import unittest
 
 import app_rest
 import messages
+import readerapi
 from bambooconfig import cfg
 from tests.helpers import make_backend
 from webapp.backendlink import BackendLink, LOST_CONNECTION_GRACE
@@ -224,3 +225,25 @@ class TestLostConnectionBanner(unittest.TestCase):
         link._set_connected(True)
         self.assertFalse(link.connection_lost)
         self.assertIsNone(link.disconnected_since)
+
+
+class TestCrashShelf(unittest.TestCase):
+    def test_asks_for_sure_and_waits(self):
+        calls: list[tuple[str, dict|None]] = []
+
+        class Response:
+            def raise_for_status(self):
+                pass
+
+        class Session:
+            def get(self, url, params=None, timeout=None):
+                calls.append((url, params))
+                return Response()
+
+        api = readerapi.ReaderAPI("fakeshelf-one.invalid:8000")
+        api.session = Session()
+        waited: list[bool] = []
+        api._wait_for_restart = lambda timeout=30: waited.append(True) or True
+        self.assertTrue(api.crash_reader())
+        self.assertEqual(calls, [("http://fakeshelf-one.invalid:8000/crash", {"sure": "yes"})])
+        self.assertEqual(waited, [True])
