@@ -807,6 +807,9 @@ class FilamentBackend:
         crash = report.get("crash")
         if isinstance(crash, dict):
             self.shelf_crash_received(crash, report.get("version"))
+        if new_start and previous is not None and count(report, "network_restarts") > count(previous, "network_restarts"):
+            logger.warning(f"🔴 The shelf {self.shelf_name()} restarted because the backend did not answer it for "
+                           f"15 minutes or more. Since power on: {count(report, 'network_restarts')} such restarts")
         if new_start and reason in messages.SHELF_CRASH_REASONS:
             logger.warning(f"🔴 The shelf {self.shelf_name()} started after a {reason}. Since power on: "
                            f"{count(report, 'panics')} panics, {count(report, 'watchdogs')} watchdog resets, "

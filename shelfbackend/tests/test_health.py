@@ -285,3 +285,25 @@ class TestCrashShelf(unittest.TestCase):
         self.assertTrue(api.crash_reader())
         self.assertEqual(calls, [("http://fakeshelf-one.invalid:8000/crash", {"sure": "yes"})])
         self.assertEqual(waited, [True])
+
+
+class TestNetworkRestarts(unittest.TestCase):
+    def test_counted_with_the_crashes(self):
+        r = report()
+        r.update({"starts": 3, "network_restarts": 2})
+        rows = {label: (value, warning) for label, value, warning in health_lines(r, 1000.0, 1060.0)}
+        self.assertEqual(rows["Since power on"], ("3 starts, 2 network restarts", True))
+
+    def test_logged_by_the_backend(self):
+        backend = make_backend()
+        with tempfile.TemporaryDirectory() as data_dir:
+            saved, cfg.data_dir = cfg.data_dir, data_dir
+            try:
+                backend.handle_message(None, messages.ShelfHealth(report()), False)
+                r = report()
+                r.update({"starts": 2, "uptime_s": 5, "reset_reason": "software", "network_restarts": 1})
+                with self.assertLogs("app_backend", level=logging.WARNING) as logs:
+                    backend.handle_message(None, messages.ShelfHealth(r), False)
+            finally:
+                cfg.data_dir = saved
+        self.assertIn("did not answer it", logs.output[0])

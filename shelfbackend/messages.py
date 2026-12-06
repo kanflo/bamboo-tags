@@ -343,7 +343,7 @@ class ResetShelfCounters(Message):
         super().__init__()
 
 # The counters of the shelf's health report that ResetShelfCounters starts over
-SHELF_RESET_COUNTERS = ("starts", "panics", "watchdogs", "brownouts")
+SHELF_RESET_COUNTERS = ("starts", "panics", "watchdogs", "brownouts", "network_restarts")
 
 class ShelfHealthResponse(Message):
     """Response to GetShelfHealth: the latest report and when it arrived (time.time()), both None

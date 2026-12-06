@@ -26,7 +26,8 @@ BUTTONS: dict[str, tuple[str, str, str]] = {
 # Stack headroom under this many bytes is shown as a warning
 STACK_LOW_BYTES = 512
 # The crash counters of a health report, see esp32-tags/main/health.c
-CRASH_COUNTERS = (("panics", "panics"), ("watchdogs", "watchdog resets"), ("brownouts", "brownouts"))
+CRASH_COUNTERS = (("panics", "panics"), ("watchdogs", "watchdog resets"), ("brownouts", "brownouts"),
+                  ("network_restarts", "network restarts"))
 
 
 def format_duration(seconds: int) -> str:
@@ -55,6 +56,10 @@ def stack_entries(report: dict[str, Any]) -> list[tuple[str, int, bool]]:
 def counted(n: int, things: str) -> str:
     """"1 panic", "2 panics": things is the plural, ending in s"""
     return f"{n} {things[:-1] if n == 1 else things}"
+
+
+NO_REPORT_TEXT = ("No health report from the shelf since the backend started. The shelf sends one every "
+                  "5 minutes, the first when the backend has answered its first heartbeat after a start.")
 
 
 # The label of the row with the restart and crash counters starts with this, it has a Reset button
@@ -211,7 +216,7 @@ class DeveloperDialog:
             ui.label("Shelf").classes("text-subtitle2 mt-3")
             self.health_grid = ui.grid(columns="auto 1fr").classes("w-full gap-x-4 gap-y-0 text-sm")
             with self.health_grid:
-                ui.label("No health report from the shelf yet.").classes("opacity-70 col-span-2")
+                ui.label(NO_REPORT_TEXT).classes("opacity-70 col-span-2")
             with ui.row().classes("gap-2"):
                 self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
                     .props("no-caps outline color=negative")
@@ -282,6 +287,9 @@ class DeveloperDialog:
             return
         self.health_grid.clear()
         with self.health_grid:
+            if response.report is None:
+                # Only the last crash, kept by the backend
+                ui.label(NO_REPORT_TEXT).classes("opacity-70 col-span-2")
             for label, value, warning in rows:
                 ui.label(label).classes("opacity-70")
                 if label == "Stack headroom" and stacks:
