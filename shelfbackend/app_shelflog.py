@@ -15,7 +15,7 @@ import bambooconfig
 import journallog
 import messages
 from bambooconfig import cfg
-from client import ShelfClient
+from client import ShelfClient, set_debug_mode
 from settings import SettingType
 
 logger = logging.getLogger("shelf")
@@ -42,9 +42,11 @@ MAX_PARTIAL_LINE = 4096
 
 class Rc522Setting:
     """The SHELF_LOG_RC522 setting, read from the backend in a thread. Off while the backend
-    cannot be reached, as when the setting has never been set."""
+    cannot be reached, as when the setting has never been set. The backend's verbose logging is
+    read too: the app gets no pushes from the backend, which tell the other services."""
     def __init__(self):
         self.log_rc522: bool = False
+        self.verbose: bool|None = None
         self.client = ShelfClient(client_name="Shelf log", blocking_reconnect=False)
 
     def start(self):
@@ -60,6 +62,12 @@ class Rc522Setting:
                 if log_rc522 != self.log_rc522:
                     logging.info(f"{'Logging' if log_rc522 else 'Not logging'} the shelf's rc522 debug lines")
                 self.log_rc522 = log_rc522
+            response = self.client.exchange_message(messages.GetSetting(SettingType.DEBUG_MODE))
+            if isinstance(response, messages.GetSettingResponse):
+                verbose = (response.value or "").lower() == "true"
+                if verbose != self.verbose:
+                    set_debug_mode(verbose)
+                    self.verbose = verbose
 
 
 def log_line(line: str, sender: str, multiple_senders: bool, log_rc522: bool = True):
@@ -78,7 +86,10 @@ def main():
     bambooconfig.add_argument(parser)
     args = parser.parse_args()
     # Own APP field so the shelf's chatter stays out of `make viewlog`, see `make shelflog`
-    journallog.setup("bambootags-shelflog", logging.DEBUG, journallog.SHORT_FORMAT, app="bambootags-shelflog")
+    # The shelf's lines at all levels, it only sends debug lines in shelf debug mode. The app's own
+    # lines, eg. of its backend client, follow the backend's verbose logging like the other services.
+    journallog.setup("bambootags-shelflog", logging.INFO, journallog.SHORT_FORMAT, app="bambootags-shelflog")
+    logger.setLevel(logging.DEBUG)
     bambooconfig.load(args.config)
     logging.info(f"🔵 Started Shelf Log App, listening on UDP port {cfg.shelflog_port}")
 
