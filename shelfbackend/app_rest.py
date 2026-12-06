@@ -227,7 +227,9 @@ def rest_reader_state():
     if slot_index is None or state not in READER_STATES:
         logger.error(f"Bad reader state {state} for slot {request.args.get('slot')}")
         return "NOK"
-    if not shelf_client.exchange_message(messages.ReaderStateChanged(slot_index, state)):
+    # Sent by newer firmware for a reader disabled by the user, not because it failed
+    by_user: bool = request.args.get("by_user") == "1"
+    if not shelf_client.exchange_message(messages.ReaderStateChanged(slot_index, state, by_user)):
         logger.error("Failed to send ReaderStateChanged message to backend")
         return "NOK"
     return "OK"

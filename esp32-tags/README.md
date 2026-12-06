@@ -365,7 +365,7 @@ reports new tag read errors, mutex timeouts or WiFi disconnects.
 | `stack_free_min` | The least free stack of each task since it started, in bytes. `rc522` is the tightest of the four scanner tasks |
 | `wifi_rssi`, `wifi_disconnects`, `wifi_last_disconnect_reason` | Signal strength in dBm, disconnects since the start and the last one's `wifi_err_reason_t` |
 | `mutex_timeouts` | Times the RC522 mutex could not be taken in time for a tag read, write or erase |
-| `slots` | Per slot: `tags_read` and `read_errors`, tags that could not be read after all attempts. `reader`, the state of the tag reader (`ok`, `failing`, `disabled`, `absent`), its `reader_errors` from the driver, `disabled_count` and `disabled_by_hand` |
+| `slots` | Per slot: `tags_read` and `read_errors`, tags that could not be read after all attempts. `reader`, the state of the tag reader (`ok`, `failing`, `disabled`, `absent`), its `reader_errors` from the driver, `disabled_count` and `disabled_by_user` |
 | `crash` | The last crash from the core dump, `null` if none: `task`, `pc`, `backtrace`, `backtrace_corrupted`, `exc_cause`, `exc_vaddr` and the first characters of the crashed firmware's `elf_sha256` |
 
 Other than `starts` and the crash counters, the counts start from 0 at each start.
@@ -436,13 +436,15 @@ long, would stall the others, so the shelf pauses it:
   on the LEDs and keeps its tag and AMS slot as they were.
 - **A disabled reader is tried again** after 10 minutes, then 20, 40 and 60.
   After an hour without being disabled, it starts over at 10 minutes.
-- **`/reader?slot=N&enable=1`** enables a reader by hand, `enable=0` disables
+- **`/reader?slot=N&enable=1`** enables a reader, `enable=0` disables
   it, and it stays disabled until enabled or the shelf restarts. The web app's
   Try again button and Developer tools use it.
 
 The shelf tells the backend's `/readerstate` when a reader's state changes, and
 `/status` has each slot's `reader` state, which the backend reads after it or
-the shelf restarts. The main page shows a disabled reader on its slot, a
+the shelf restarts. A reader disabled by the user comes with `by_user=1` in
+`/readerstate` and `"reader_by_user": true` in `/status`, so that the backend
+does not log it as failing. The main page shows a disabled reader on its slot, a
 reader with errors with a warning icon, and Developer tools list them in the
 health section. A reader that didn't start at all is `absent`.
 

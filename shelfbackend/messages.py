@@ -285,11 +285,17 @@ class UnformattedTagFound(Message):
 
 class ReaderStateChanged(Message):
     """The state of a slot's tag reader changed: ok, failing, disabled or absent, see
-    esp32-tags/main/reader.h. Responded to with a BackendResponse."""
-    def __init__(self, slot_index: int, state: str):
+    esp32-tags/main/reader.h. by_user: disabled by the user, not because it failed. Responded to with
+    a BackendResponse."""
+    def __init__(self, slot_index: int, state: str, by_user: bool = False):
         super().__init__()
         self._slot_index = slot_index
         self._state = state
+        self._by_user = by_user
+
+    @property
+    def by_user(self) -> bool:
+        return getattr(self, "_by_user", False)
 
     @property
     def slot_index(self) -> int:

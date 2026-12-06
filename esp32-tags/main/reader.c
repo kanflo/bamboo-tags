@@ -44,12 +44,12 @@ typedef struct {
     uint32_t read_errors_in_a_row;
     // Checks in a row in which the reader held the mutex too long
     uint32_t slow_in_a_row;
-    // When a disabled reader is tried again (esp_timer_get_time()), 0 if disabled by hand
+    // When a disabled reader is tried again (esp_timer_get_time()), 0 if disabled by the user
     int64_t retry_at_us;
     uint32_t retry_wait_s;
     // When the reader was last enabled, for resetting the wait
     int64_t enabled_at_us;
-    bool disabled_by_hand;
+    bool disabled_by_user;
     // The LED state to show when the reader is enabled again
     led_state_t held_led;
 } reader_t;
@@ -108,7 +108,7 @@ void reader_get_info(uint32_t index, reader_info_t *info)
     info->state = readers[index].state;
     info->errors = readers[index].errors;
     info->disabled_count = readers[index].disabled_count;
-    info->disabled_by_hand = readers[index].disabled_by_hand;
+    info->disabled_by_user = readers[index].disabled_by_user;
     taskEXIT_CRITICAL(&lock);
 }
 
@@ -146,17 +146,18 @@ static void set_state(uint32_t index, reader_state_t state)
     taskEXIT_CRITICAL(&lock);
     if (state != previous) {
         ESP_LOGI(TAG, "Reader %" PRIu32 " is now %s", index + 1, reader_state_name(state));
-        backend_post_reader_state(index + 1, reader_state_name(state));
+        backend_post_reader_state(index + 1, reader_state_name(state),
+                                  state == reader_state_disabled && readers[index].disabled_by_user);
     }
 }
 
-static void disable(uint32_t index, bool by_hand, const char *why)
+static void disable(uint32_t index, bool by_user, const char *why)
 {
     reader_t *r = &readers[index];
     if (r->state == reader_state_disabled || r->state == reader_state_absent) {
-        if (by_hand) {
-            // No retry for a reader disabled by hand
-            r->disabled_by_hand = true;
+        if (by_user) {
+            // No retry for a reader disabled by the user
+            r->disabled_by_user = true;
             r->retry_at_us = 0;
         }
         return;
@@ -164,12 +165,12 @@ static void disable(uint32_t index, bool by_hand, const char *why)
     (void) rc522_pause(r->scanner);
     taskENTER_CRITICAL(&lock);
     r->disabled_count++;
-    r->disabled_by_hand = by_hand;
-    r->retry_at_us = by_hand ? 0 : esp_timer_get_time() + (int64_t) r->retry_wait_s * 1000000;
+    r->disabled_by_user = by_user;
+    r->retry_at_us = by_user ? 0 : esp_timer_get_time() + (int64_t) r->retry_wait_s * 1000000;
     r->held_led = led_get(index);
     taskEXIT_CRITICAL(&lock);
-    if (by_hand) {
-        ESP_LOGW(TAG, "Disabling reader %" PRIu32 " by hand", index + 1);
+    if (by_user) {
+        ESP_LOGW(TAG, "Disabling reader %" PRIu32 " by the user", index + 1);
     } else {
         ESP_LOGE(TAG, "Disabling reader %" PRIu32 ": %s. Trying it again in %" PRIu32 " min",
                  index + 1, why, r->retry_wait_s / 60);
@@ -179,7 +180,7 @@ static void disable(uint32_t index, bool by_hand, const char *why)
     led_set(index, led_state_reader_disabled);
 }
 
-static void enable(uint32_t index, bool by_hand)
+static void enable(uint32_t index, bool by_user)
 {
     reader_t *r = &readers[index];
     if (r->state != reader_state_disabled) {
@@ -189,14 +190,14 @@ static void enable(uint32_t index, bool by_hand)
     r->read_errors_in_a_row = 0;
     r->slow_in_a_row = 0;
     r->retry_at_us = 0;
-    r->disabled_by_hand = false;
+    r->disabled_by_user = false;
     r->enabled_at_us = esp_timer_get_time();
-    if (by_hand) {
+    if (by_user) {
         r->retry_wait_s = RETRY_FIRST_S;
     }
     led_state_t held_led = r->held_led;
     taskEXIT_CRITICAL(&lock);
-    ESP_LOGI(TAG, "Enabling reader %" PRIu32 "%s", index + 1, by_hand ? " by hand" : ", trying it again");
+    ESP_LOGI(TAG, "Enabling reader %" PRIu32 "%s", index + 1, by_user ? " by the user" : ", trying it again");
     // Resumes polling, the driver forgets the errors before it
     esp_err_t err = rc522_start(r->scanner);
     if (err != ESP_OK) {
@@ -219,7 +220,7 @@ bool reader_set_enabled(uint32_t index, bool enabled)
     if (enabled) {
         enable(index, true);
     } else {
-        disable(index, true, "by hand");
+        disable(index, true, "by the user");
     }
     xSemaphoreGive(change_mutex);
     return true;

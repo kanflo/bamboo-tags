@@ -422,7 +422,7 @@ class DeveloperDialog:
         self._set_busy(False)
 
     async def disable_reader(self, slot_number: int):
-        """Disable the tag reader of a slot by hand, to test how a disabled reader is shown"""
+        """Disable the tag reader of a slot by the user, to test how a disabled reader is shown"""
         if self.busy:
             return
         self._set_busy(True)

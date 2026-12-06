@@ -29,8 +29,8 @@ typedef struct {
     uint32_t errors;
     // Times the reader was disabled since the start
     uint32_t disabled_count;
-    // Disabled by hand with reader_set_enabled(), not tried again by itself
-    bool disabled_by_hand;
+    // Disabled by the user with reader_set_enabled(), not tried again by itself
+    bool disabled_by_user;
 } reader_info_t;
 
 /**
@@ -60,8 +60,8 @@ void reader_get_info(uint32_t index, reader_info_t *info);
 const char *reader_state_name(reader_state_t state);
 
 /**
- * @brief Enable or disable a reader by hand. A reader enabled by hand starts over, as after a
- *        restart. A reader disabled by hand stays disabled until enabled again or the shelf restarts.
+ * @brief Enable or disable a reader by the user. A reader enabled by the user starts over, as after a
+ *        restart. A reader disabled by the user stays disabled until enabled again or the shelf restarts.
  *
  * @return false if there is no such reader or it did not start
  */

@@ -151,7 +151,7 @@ static const httpd_uri_t loglevel_endpoint = {
     .handler   = loglevel_handler,
 };
 
-// Enable or disable a slot's tag reader by hand, see reader.h
+// Enable or disable a slot's tag reader by the user, see reader.h
 static const httpd_uri_t reader_endpoint = {
     .uri       = "/reader",
     .method    = HTTP_GET,
@@ -355,7 +355,11 @@ static esp_err_t status_handler(httpd_req_t *req)
         status = httpd_resp_sendf(req, "      \"index\": %lu,\n", slot->index);
         status = httpd_resp_sendf(req, "      \"present\": %s,\n", slot->present ? "true" : "false");
         status = httpd_resp_sendf(req, "      \"valid\": %s,\n", slot->valid ? "true" : "false");
-        status = httpd_resp_sendf(req, "      \"reader\": \"%s\",\n", reader_state_name(reader_get_state(i)));
+        reader_info_t reader;
+        reader_get_info(i, &reader);
+        status = httpd_resp_sendf(req, "      \"reader\": \"%s\",\n      \"reader_by_user\": %s,\n",
+                                  reader_state_name(reader.state),
+                                  reader.state == reader_state_disabled && reader.disabled_by_user ? "true" : "false");
         if (slot->present) {
             status = httpd_resp_send_str(req, "      \"uid\": \"");
             status = send_json_escaped(req, slot->uid);

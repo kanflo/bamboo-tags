@@ -75,8 +75,9 @@ typedef struct {
     uint32_t sequence;
     char uid[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
     char tag_data[MAX_TAG_DATA_LENGTH];
-    // For backend_event_reader_state, a static string
+    // For backend_event_reader_state, a static string, and if disabled by the user
     const char *reader_state;
+    bool by_user;
 } backend_event_t;
 
 static QueueHandle_t event_queue = NULL;
@@ -87,7 +88,7 @@ static volatile uint32_t latest_event[CONFIG_READER_COUNT];
 static bool send_tag_found(uint16_t slot_number, const char *tag_data, const char *uid);
 static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid);
 static bool send_tag_removed(uint16_t slot_number);
-static bool send_reader_state(uint16_t slot_number, const char *state);
+static bool send_reader_state(uint16_t slot_number, const char *state, bool by_user);
 static bool send_health(void);
 
 
@@ -201,7 +202,7 @@ static void backend_event_task(void *arg)
             case backend_event_reader_state:
                 // The slot's LED shows a disabled reader, and the backend reads the reader
                 // states from /status after a restart or /init
-                (void) send_reader_state(event.slot_number, event.reader_state);
+                (void) send_reader_state(event.slot_number, event.reader_state, event.by_user);
                 success = true;
                 break;
         }
@@ -273,9 +274,10 @@ void backend_post_tag_removed(uint16_t slot_number)
     post_event(&event);
 }
 
-void backend_post_reader_state(uint16_t slot_number, const char *state)
+void backend_post_reader_state(uint16_t slot_number, const char *state, bool by_user)
 {
-    backend_event_t event = { .type = backend_event_reader_state, .slot_number = slot_number, .reader_state = state };
+    backend_event_t event = { .type = backend_event_reader_state, .slot_number = slot_number, .reader_state = state,
+                              .by_user = by_user };
     post_event(&event);
 }
 
@@ -573,13 +575,14 @@ static bool send_tag_removed(uint16_t slot_number)
     return show_result(backend_request("/tagremoved", query, "Tag removed"));
 }
 
-static bool send_reader_state(uint16_t slot_number, const char *state)
+static bool send_reader_state(uint16_t slot_number, const char *state, bool by_user)
 {
     if (!backend_address_known()) {
         return false;
     }
     char query[48];
-    snprintf(query, sizeof(query), "slot=%" PRIu16 "&state=%s", slot_number, state);
+    // by_user=1 for a reader disabled with /reader, not because it failed
+    snprintf(query, sizeof(query), "slot=%" PRIu16 "&state=%s%s", slot_number, state, by_user ? "&by_user=1" : "");
     return backend_request("/readerstate", query, "Reader state");
 }
 

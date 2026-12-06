@@ -759,15 +759,18 @@ class FilamentBackend:
             return "(no address)"
         return self.reader.reader_address.removesuffix(f":{SHELF_DEFAULT_PORT}")
 
-    def reader_state_changed(self, slot_index: int, state: str):
+    def reader_state_changed(self, slot_index: int, state: str, by_user: bool = False):
         """Keep the state of a slot's tag reader, from the shelf or its /status. The slot's tag and
-        AMS slot are left as they are while the reader is disabled."""
+        AMS slot are left as they are while the reader is disabled. by_user: disabled by the user, eg.
+        in the web app's Developer tools, not because it failed."""
         if state not in READER_STATES:
             logger.warning(f"Unknown state {state} of the tag reader of slot {slot_index}")
             return
         if not self.shelf.slot(slot_index).set_reader_state(state):
             return
-        if state == READER_DISABLED:
+        if state == READER_DISABLED and by_user:
+            logger.warning(f"The tag reader of slot {slot_index} was disabled by the user. Press Try again in the web app to enable it")
+        elif state == READER_DISABLED:
             logger.warning(f"🔴 The tag reader of slot {slot_index} is disabled, it failed over and over. "
                            "The shelf tries it again later, or press Try again in the web app")
         elif state == READER_FAILING:
@@ -1013,7 +1016,7 @@ class FilamentBackend:
                 continue
             reader = t.get("reader") # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             if isinstance(reader, str):
-                self.reader_state_changed(slot_index, reader)
+                self.reader_state_changed(slot_index, reader, t.get("reader_by_user") is True) # pyright: ignore[reportUnknownMemberType]
             current: Tag|None = self.shelf.slot(slot_index).tag
             if not t.get("present"): # pyright: ignore[reportUnknownMemberType]
                 if current is not None:
@@ -1222,7 +1225,7 @@ class FilamentBackend:
             self.shelf.esp32_is_connected = msg.is_beating
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ReaderStateChanged):
-            self.reader_state_changed(msg.slot_index, msg.state)
+            self.reader_state_changed(msg.slot_index, msg.state, msg.by_user)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.ShelfHealth):
             self.shelf_health_received(msg.report)

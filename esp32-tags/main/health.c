@@ -373,9 +373,9 @@ int health_to_json(char *buffer, size_t size)
         reader_info_t reader;
         reader_get_info(i, &reader);
         put(&w, "%s{\"tags_read\":%" PRIu32 ",\"read_errors\":%" PRIu32 ",\"reader\":\"%s\","
-            "\"reader_errors\":%" PRIu32 ",\"disabled_count\":%" PRIu32 ",\"disabled_by_hand\":%s}",
+            "\"reader_errors\":%" PRIu32 ",\"disabled_count\":%" PRIu32 ",\"disabled_by_user\":%s}",
             i == 0 ? "" : ",", slots_copy[i].tags_read, slots_copy[i].read_errors, reader_state_name(reader.state),
-            reader.errors, reader.disabled_count, reader.disabled_by_hand ? "true" : "false");
+            reader.errors, reader.disabled_count, reader.disabled_by_user ? "true" : "false");
     }
     put(&w, "]}");
 

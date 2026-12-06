@@ -20,8 +20,9 @@ void backend_post_tag_removed(uint16_t slot_number);
  *        once, the call is made by another task.
  *
  * @param state A reader_state_name(), not copied
+ * @param by_user The reader was disabled by the user with /reader, not because it failed
  */
-void backend_post_reader_state(uint16_t slot_number, const char *state);
+void backend_post_reader_state(uint16_t slot_number, const char *state, bool by_user);
 bool backend_reboot(void);
 bool backend_heartbeat(int *http_status);
 

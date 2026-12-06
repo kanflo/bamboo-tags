@@ -144,7 +144,7 @@ def crash_shelf(client: ShelfClient) -> str|None:
 
 
 def set_reader_enabled(client: ShelfClient, slot_number: int, enabled: bool) -> str|None:
-    """Enable or disable the tag reader of a slot (1-4) by hand. Returns None on success or an error message."""
+    """Enable or disable the tag reader of a slot (1-4) by the user. Returns None on success or an error message."""
     address = client.get_setting(SettingType.SHELF_ADDRESS)
     if not address:
         return "The shelf address is not set"

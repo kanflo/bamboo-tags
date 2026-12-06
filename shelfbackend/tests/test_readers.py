@@ -29,6 +29,25 @@ class TestBackendReaders(unittest.TestCase):
         self.assertGreaterEqual(self.backend.shelf.last_update, before)
         self.assertIsInstance(self.backend.sent[-1], messages.BackendResponse)
 
+    def test_disabled_by_user(self):
+        with self.assertLogs("app_backend", level=logging.WARNING) as logs:
+            self.backend.handle_message(None, messages.ReaderStateChanged(1, READER_DISABLED, True), False)
+        self.assertIn("slot 1 was disabled by the user", logs.output[0])
+        self.assertNotIn("failed", logs.output[0])
+        self.assertEqual(self.backend.shelf.slot(1).reader_state, READER_DISABLED)
+
+    def test_disabled_by_user_in_status(self):
+        with self.assertLogs("app_backend", level=logging.WARNING) as logs:
+            self.backend.apply_shelf_tags([
+                {"index": 0, "present": False, "valid": False, "reader": "disabled", "reader_by_user": True, "uid": None, "data": None},
+            ])
+        self.assertIn("disabled by the user", logs.output[0])
+
+    def test_old_message_without_by_user(self):
+        message = messages.ReaderStateChanged(2, READER_DISABLED)
+        del message._by_user  # As pickled by an older REST API
+        self.assertFalse(message.by_user)
+
     def test_same_state_not_logged_again(self):
         self.backend.reader_state_changed(1, READER_DISABLED)
         since = self.backend.shelf.slot(1).reader_state_since
@@ -79,7 +98,12 @@ class TestRestReaderState(unittest.TestCase):
     def test_passed_on(self):
         self.assertEqual(self.get("slot=3&state=disabled").get_data(as_text=True), "OK")
         sent = [m for m in self.client.messages if isinstance(m, messages.ReaderStateChanged)]
-        self.assertEqual((sent[0].slot_index, sent[0].state), (2, "disabled"))
+        self.assertEqual((sent[0].slot_index, sent[0].state, sent[0].by_user), (2, "disabled", False))
+
+    def test_by_user_passed_on(self):
+        self.assertEqual(self.get("slot=1&state=disabled&by_user=1").get_data(as_text=True), "OK")
+        sent = [m for m in self.client.messages if isinstance(m, messages.ReaderStateChanged)]
+        self.assertTrue(sent[0].by_user)
 
     def test_bad_requests(self):
         for query in ("slot=3&state=broken", "slot=9&state=ok", "state=ok"):
