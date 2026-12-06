@@ -1,3 +1,5 @@
 build/
 managed_components/
 sdkconfig.old
+# Holds an absolute path to protocol_examples_common that differs per build host
+dependencies.lock
