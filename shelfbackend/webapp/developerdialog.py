@@ -182,7 +182,8 @@ class DeveloperDialog:
     """Developer mode and verbose logging of the backend and of the shelf, the status of the
     services with buttons for starting, stopping and restarting them, a button that reboots the
     shelf and git pull of the checkout. on_saved(developer_mode, backend_verbose, shelf_verbose) is
-    awaited on OK and returns an error message or None. A verbose setting is None if unchanged."""
+    awaited when a switch is flipped, which takes effect at once, and returns an error message or
+    None. A verbose setting is None if unchanged."""
 
     def __init__(self, host: ui.element):
         self.on_saved: Callable[[bool, bool|None, bool|None], Awaitable[str|None]]|None = None
@@ -190,6 +191,11 @@ class DeveloperDialog:
         self.verbose_logging: bool = logging.getLogger().getEffectiveLevel() <= logging.DEBUG
         # Read from the backend in open(), None if that failed
         self.shelf_verbose_logging: bool|None = None
+        self.applied_developer_mode: bool = link.developer_mode
+        # Set while the switches are set by the code, not flipped by the user
+        self.setting_switches = False
+        # The status line shows a switch that failed
+        self.switch_error = False
         self.busy = False
         self.active_states: dict[str, str|None] = {s: None for s in SERVICES}
         self.status_labels: dict[str, ui.label] = {}
@@ -205,13 +211,13 @@ class DeveloperDialog:
             # The same height for all tabs, so that the dialog does not jump when switching
             with ui.tab_panels(tabs, value=logging_tab).props("keep-alive").classes("w-full min-h-[24rem]"):
                 with ui.tab_panel(logging_tab).classes("px-0 py-2 gap-1"):
-                    self.developer_mode = ui.switch("Developer mode", value=link.developer_mode)
+                    self.developer_mode = ui.switch("Developer mode", value=link.developer_mode, on_change=self.switch_flipped)
                     ui.label("Shows developer tools, eg. a button that erases a tag.").classes("text-caption opacity-70 -mt-2 ml-12")
                     ui.label("Verbose logging").classes("text-subtitle2 mt-3")
-                    self.verbose = ui.switch("Backend", value=self.verbose_logging)
+                    self.verbose = ui.switch("Backend", value=self.verbose_logging, on_change=self.switch_flipped)
                     ui.label("Debug logging in all services, as 'debug on' in the CLI.") \
                         .classes("text-caption opacity-70 -mt-2 ml-12")
-                    self.shelf_verbose = ui.switch("Shelf", value=False)
+                    self.shelf_verbose = ui.switch("Shelf", value=False, on_change=self.switch_flipped)
                     self.shelf_verbose.set_enabled(False)
                     ui.label("Debug log lines from the shelf to the shelf log, as 'shelfdebug on' in the CLI.") \
                         .classes("text-caption opacity-70 -mt-2 ml-12")
@@ -247,8 +253,7 @@ class DeveloperDialog:
                     self.git_output = ui.label("").classes("w-full whitespace-pre-wrap font-mono text-xs max-h-60 overflow-auto")
                     self.restart_all_button = ui.button("Restart all services", icon="restart_alt", on_click=self.restart_all).props("no-caps outline")
                     self.restart_all_button.visible = False
-        self.d.add_close_button()
-        self.d.add_button("OK", self.ok, primary=True)
+        self.d.add_close_button("Close")
         with self.d.body:
             self.timer = ui.timer(STATUS_INTERVAL, self.update_status)
         self.d.on_closed.append(self.timer.cancel)
@@ -273,7 +278,11 @@ class DeveloperDialog:
         response = await run.io_bound(link.client.exchange_message, messages.GetShelfDebugMode())
         if isinstance(response, messages.ShelfDebugModeResponse):
             self.shelf_verbose_logging = response.enabled
-            self.shelf_verbose.value = response.enabled
+            self.setting_switches = True
+            try:
+                self.shelf_verbose.value = response.enabled
+            finally:
+                self.setting_switches = False
             self.shelf_verbose.set_enabled(True)
         await self.update_health()
         self.git_label.text = await run.io_bound(git_version)
@@ -519,17 +528,38 @@ class DeveloperDialog:
             self.restart_all_button.visible = False
         self._set_busy(False)
 
-    async def ok(self):
-        if self.on_saved is not None:
-            self.d.set_buttons_enabled(False)
-            backend_verbose: bool = bool(self.verbose.value)
-            shelf_verbose: bool = bool(self.shelf_verbose.value)
-            error = await self.on_saved(
-                bool(self.developer_mode.value),
-                backend_verbose if backend_verbose != self.verbose_logging else None,
-                shelf_verbose if self.shelf_verbose_logging is not None and shelf_verbose != self.shelf_verbose_logging else None)
-            self.d.set_buttons_enabled(True)
-            if error is not None:
-                self.d.done(error)
-                return
-        self.d.close()
+    async def switch_flipped(self, _event: Any = None):
+        """Apply the switches at once. On failure they are set back to what is in effect."""
+        if self.setting_switches or self.on_saved is None:
+            return
+        developer_mode = bool(self.developer_mode.value)
+        backend_verbose = bool(self.verbose.value)
+        shelf_verbose = bool(self.shelf_verbose.value)
+        if (developer_mode == self.applied_developer_mode and backend_verbose == self.verbose_logging and
+                (self.shelf_verbose_logging is None or shelf_verbose == self.shelf_verbose_logging)):
+            # Nothing to change, eg. the event of a switch set back after a failure, which may come
+            # after setting_switches is cleared
+            return
+        error = await self.on_saved(
+            developer_mode,
+            backend_verbose if backend_verbose != self.verbose_logging else None,
+            shelf_verbose if self.shelf_verbose_logging is not None and shelf_verbose != self.shelf_verbose_logging else None)
+        if error is not None:
+            self.d.done(error)
+            self.switch_error = True
+            self.setting_switches = True
+            try:
+                self.developer_mode.value = self.applied_developer_mode
+                self.verbose.value = self.verbose_logging
+                if self.shelf_verbose_logging is not None:
+                    self.shelf_verbose.value = self.shelf_verbose_logging
+            finally:
+                self.setting_switches = False
+            return
+        self.applied_developer_mode = developer_mode
+        self.verbose_logging = backend_verbose
+        if self.shelf_verbose_logging is not None:
+            self.shelf_verbose_logging = shelf_verbose
+        if self.switch_error:
+            self.d.done("")
+            self.switch_error = False
