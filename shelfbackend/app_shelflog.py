@@ -8,10 +8,15 @@ import argparse
 import logging
 import re
 import socket
+import threading
+import time
 
 import bambooconfig
 import journallog
+import messages
 from bambooconfig import cfg
+from client import ShelfClient
+from settings import SettingType
 
 logger = logging.getLogger("shelf")
 
@@ -24,15 +29,43 @@ LEVELS: dict[str, int] = {
     "V": logging.DEBUG,
 }
 ESP_LOG_LINE = re.compile(r"^([EWIDV]) \(\d+\) ")
+# Debug lines of the RC522 driver, most of the shelf's debug log. Logged only if the
+# SHELF_LOG_RC522 setting is on.
+RC522_DEBUG_LINE = re.compile(r"^D \(\d+\) rc522:")
+# How often the setting is read from the backend, in seconds
+SETTING_INTERVAL = 5.0
 # Color codes added by ESP-IDF when CONFIG_LOG_COLORS is set
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 # Keep at most this much of a line that never ends
 MAX_PARTIAL_LINE = 4096
 
 
-def log_line(line: str, sender: str, multiple_senders: bool):
+class Rc522Setting:
+    """The SHELF_LOG_RC522 setting, read from the backend in a thread. Off while the backend
+    cannot be reached, as when the setting has never been set."""
+    def __init__(self):
+        self.log_rc522: bool = False
+        self.client = ShelfClient(client_name="Shelf log", blocking_reconnect=False)
+
+    def start(self):
+        threading.Thread(target=self._run, name="rc522-setting", daemon=True).start()
+
+    def _run(self):
+        while True:
+            response = self.client.exchange_message(messages.GetSetting(SettingType.SHELF_LOG_RC522))
+            if isinstance(response, messages.GetSettingResponse):
+                log_rc522 = (response.value or "").lower() == "true"
+                if log_rc522 != self.log_rc522:
+                    logging.info(f"{'Logging' if log_rc522 else 'Not logging'} the shelf's rc522 debug lines")
+                self.log_rc522 = log_rc522
+            time.sleep(SETTING_INTERVAL)
+
+
+def log_line(line: str, sender: str, multiple_senders: bool, log_rc522: bool = True):
     line = ANSI_ESCAPE.sub("", line).rstrip()
     if len(line) == 0:
+        return
+    if not log_rc522 and RC522_DEBUG_LINE.match(line):
         return
     match = ESP_LOG_LINE.match(line)
     level = LEVELS[match.group(1)] if match else logging.INFO
@@ -48,6 +81,9 @@ def main():
     bambooconfig.load(args.config)
     logging.info(f"🔵 Started Shelf Log App, listening on UDP port {cfg.shelflog_port}")
 
+    rc522_setting = Rc522Setting()
+    rc522_setting.start()
+
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((cfg.shelflog_address, cfg.shelflog_port))
     # Data received after the last newline, per sender
@@ -59,7 +95,7 @@ def main():
         lines = text.split("\n")
         partial[sender] = lines.pop()[-MAX_PARTIAL_LINE:]
         for line in lines:
-            log_line(line, sender, len(partial) > 1)
+            log_line(line, sender, len(partial) > 1, rc522_setting.log_rc522)
 
 
 if __name__ == "__main__":

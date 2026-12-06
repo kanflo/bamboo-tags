@@ -41,6 +41,9 @@ class SettingType(Enum):
     DEBUG_MODE = "debug_mode"
     # "True" for debug log lines from the shelf
     SHELF_DEBUG_MODE = "shelf_debug_mode"
+    # "True" to log the shelf's rc522 debug lines too, they are most of its debug log. Read by
+    # the shelf log app.
+    SHELF_LOG_RC522 = "shelf_log_rc522"
 
 
 

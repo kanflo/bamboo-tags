@@ -155,6 +155,10 @@ of the REST API on UDP port 5555 once it knows the address, the log written befo
 make shelflog
 ```
 
+With Shelf verbose logging on in Developer tools, the shelf also sends its debug lines. The
+debug lines of the tag reader driver, `D (…) rc522: …`, are most of them and are left out
+unless "rc522 debug lines" is on as well.
+
 The combined log of all services and the shelf in one stream (busy when the shelf logs at
 debug level):
 

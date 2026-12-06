@@ -1271,7 +1271,8 @@ class FilamentBackend:
             else:
                 self.send_message(sock, messages.BackendResponse("Not in test mode"))
         elif isinstance(msg, messages.GetSetting):
-            if msg.setting == SettingType.SHELF_ADDRESS:
+            if msg.setting in (SettingType.SHELF_ADDRESS, SettingType.SHELF_LOG_RC522):
+                # Asked for often
                 logger.debug(f"Received get setting request: {msg.setting}")
             else:
                 logger.info(f"Received get setting request: {msg.setting}")

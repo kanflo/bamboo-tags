@@ -9,7 +9,8 @@ from nicegui import run, ui
 
 import messages
 from webapp.backendlink import link
-from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, crash_shelf, reboot_shelf, reset_shelf_setup, service_status, set_reader_enabled, systemctl, unit_name
+from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, crash_shelf, reboot_shelf, reset_shelf_setup, service_status, set_reader_enabled, systemctl, unit_name, update_setting
+from settings import SettingType
 from webapp.widgets import FormDialog
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,8 @@ class DeveloperDialog:
         # Read from the backend in open(), None if that failed
         self.shelf_verbose_logging: bool|None = None
         self.applied_developer_mode: bool = link.developer_mode
+        # The SHELF_LOG_RC522 setting in effect, None until read from the backend
+        self.rc522_logging: bool|None = None
         # Set while the switches are set by the code, not flipped by the user
         self.setting_switches = False
         # The status line shows a switch that failed
@@ -215,12 +218,16 @@ class DeveloperDialog:
                     ui.label("Shows developer tools, eg. a button that erases a tag.").classes("text-caption opacity-70 -mt-2 ml-12")
                     ui.label("Verbose logging").classes("text-subtitle2 mt-3")
                     self.verbose = ui.switch("Backend", value=self.verbose_logging, on_change=self.switch_flipped)
-                    ui.label("Debug logging in all services, as 'debug on' in the CLI.") \
+                    ui.label("Debug logging in all services.") \
                         .classes("text-caption opacity-70 -mt-2 ml-12")
                     self.shelf_verbose = ui.switch("Shelf", value=False, on_change=self.switch_flipped)
                     self.shelf_verbose.set_enabled(False)
-                    ui.label("Debug log lines from the shelf to the shelf log, as 'shelfdebug on' in the CLI.") \
+                    ui.label("Debug log lines from the shelf to the shelf log.") \
                         .classes("text-caption opacity-70 -mt-2 ml-12")
+                    self.rc522_switch = ui.switch("rc522 debug lines", value=False, on_change=self.rc522_flipped).classes("ml-8")
+                    self.rc522_switch.set_enabled(False)
+                    ui.label("Also log the debug lines of the tag reader driver, most of the shelf's debug log. "
+                             "Needs Shelf on.").classes("text-caption opacity-70 -mt-2 ml-20")
 
                 with ui.tab_panel(shelf_tab).classes("px-0 py-2 gap-3"):
                     self.health_grid = ui.grid(columns="auto 1fr").classes("w-full gap-x-4 gap-y-0 text-sm")
@@ -284,6 +291,14 @@ class DeveloperDialog:
             finally:
                 self.setting_switches = False
             self.shelf_verbose.set_enabled(True)
+        value = await run.io_bound(link.client.get_setting, SettingType.SHELF_LOG_RC522)
+        self.rc522_logging = (value or "").lower() == "true"
+        self.setting_switches = True
+        try:
+            self.rc522_switch.value = self.rc522_logging
+        finally:
+            self.setting_switches = False
+        self._update_rc522_switch()
         await self.update_health()
         self.git_label.text = await run.io_bound(git_version)
 
@@ -528,6 +543,29 @@ class DeveloperDialog:
             self.restart_all_button.visible = False
         self._set_busy(False)
 
+    def _update_rc522_switch(self):
+        """The rc522 switch only matters while the shelf sends debug lines"""
+        self.rc522_switch.set_enabled(self.rc522_logging is not None and bool(self.shelf_verbose_logging))
+
+    async def rc522_flipped(self, _event: Any = None):
+        """Log the shelf's rc522 debug lines or not, at once"""
+        log_rc522 = bool(self.rc522_switch.value)
+        if self.setting_switches or self.rc522_logging is None or log_rc522 == self.rc522_logging:
+            return
+        if await run.io_bound(update_setting, link.client, SettingType.SHELF_LOG_RC522, str(log_rc522)):
+            self.rc522_logging = log_rc522
+            if self.switch_error:
+                self.d.done("")
+                self.switch_error = False
+            return
+        self.d.done("Failed to save the rc522 logging setting in the backend.")
+        self.switch_error = True
+        self.setting_switches = True
+        try:
+            self.rc522_switch.value = self.rc522_logging
+        finally:
+            self.setting_switches = False
+
     async def switch_flipped(self, _event: Any = None):
         """Apply the switches at once. On failure they are set back to what is in effect."""
         if self.setting_switches or self.on_saved is None:
@@ -560,6 +598,7 @@ class DeveloperDialog:
         self.verbose_logging = backend_verbose
         if self.shelf_verbose_logging is not None:
             self.shelf_verbose_logging = shelf_verbose
+        self._update_rc522_switch()
         if self.switch_error:
             self.d.done("")
             self.switch_error = False
