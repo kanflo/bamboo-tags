@@ -104,6 +104,17 @@ static void event_handler(void *arg, esp_event_base_t event_base, int32_t event_
 }
 
 /* Start the SoftAP provisioning hotspot */
+void wifi_reconnect(void)
+{
+    ESP_LOGW(TAG, "Reconnecting to the WiFi");
+    // The disconnect event connects again
+    esp_err_t err = esp_wifi_disconnect();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to disconnect: %s", esp_err_to_name(err));
+        (void) esp_wifi_connect();
+    }
+}
+
 static void start_provisioning(void)
 {
     wifi_prov_mgr_config_t config = {

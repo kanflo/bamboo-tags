@@ -360,7 +360,7 @@ reports new tag read errors, mutex timeouts or WiFi disconnects.
 | `version`, `idf_version` | Firmware and ESP-IDF version |
 | `uptime_s` | Seconds since the start |
 | `reset_reason` | Why the shelf started, eg. `power on`, `restart`, `panic`, `task watchdog`, `brownout` |
-| `starts`, `panics`, `watchdogs`, `brownouts` | Counted since power on, the RST button or a reset over USB |
+| `starts`, `panics`, `watchdogs`, `brownouts`, `network_restarts` | Counted since power on, the RST button or a reset over USB. `network_restarts` are restarts because the backend did not answer, see [When the backend stops answering](#when-the-backend-stops-answering) |
 | `heap_free`, `heap_min_free`, `heap_largest_block` | Free memory now, the least since the start and the largest free block, in bytes |
 | `stack_free_min` | The least free stack of each task since it started, in bytes. `rc522` is the tightest of the four scanner tasks |
 | `wifi_rssi`, `wifi_disconnects`, `wifi_last_disconnect_reason` | Signal strength in dBm, disconnects since the start and the last one's `wifi_err_reason_t` |
@@ -369,6 +369,23 @@ reports new tag read errors, mutex timeouts or WiFi disconnects.
 | `crash` | The last crash from the core dump, `null` if none: `task`, `pc`, `backtrace`, `backtrace_corrupted`, `exc_cause`, `exc_vaddr` and the first characters of the crashed firmware's `elf_sha256` |
 
 Other than `starts` and the crash counters, the counts start from 0 at each start.
+
+Until the first report since the backend started, Developer tools say so. That
+takes up to 5 minutes after a restart of the backend.
+
+#### When the backend stops answering
+
+A shelf can lose its network while its WiFi connection looks up, and only a
+restart brings it back. So when the backend has not answered a heartbeat for
+5 minutes, the shelf drops the WiFi connection and connects again. After 15
+minutes without an answer it restarts. Any HTTP answer counts, also an error:
+the network works then.
+
+If the backend itself is down, eg. its host is off, a restart does not help.
+The wait before the next restart is therefore doubled for each restart in a row,
+up to 2 hours, and starts over at 15 minutes with the first answer. The
+restarts are counted in `network_restarts`, and the backend logs one when the
+shelf reports it.
 
 #### Core dumps
 

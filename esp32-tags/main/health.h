@@ -27,6 +27,16 @@ void health_count_wifi_disconnect(uint8_t reason);
 void health_note_stack(const char *name);
 
 /**
+ * @brief How long the backend may stay silent before the shelf restarts, 15 min and doubled for
+ *        each such restart in a row up to 2 h
+ */
+uint32_t health_network_restart_after_s(void);
+/** @brief The shelf restarts because the backend did not answer, counted since power on */
+void health_network_restart(void);
+/** @brief The backend answered, the next silence gets the first wait again */
+void health_network_answered(void);
+
+/**
  * @brief The backend has accepted a health report with the crash in it, erase the core dump
  */
 void health_crash_reported(void);

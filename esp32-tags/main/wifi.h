@@ -22,4 +22,10 @@ esp_netif_t* wifi_connect(const char *hostname);
  */
 void wifi_clear_button_init(void);
 
+/*
+ * Drop the WiFi connection and connect again, eg. when the network seems dead while the
+ * connection is up
+ */
+void wifi_reconnect(void);
+
 #endif // __WIFI_H__

@@ -30,14 +30,25 @@ static const char *TAG = "health";
 
 // Kept over restarts other than power on, the RST button and a reset over USB: counts the
 // restarts and crashes since power on
-#define RESTARTS_MAGIC  (0x4865616cUL)  // "Heal"
+// A new magic when the struct changes, the counters then start over once after the upgrade
+#define RESTARTS_MAGIC  (0x4865616dUL)
 typedef struct {
     uint32_t magic;
     uint32_t starts;
     uint32_t panics;
     uint32_t watchdogs;
     uint32_t brownouts;
+    // Restarts because the backend did not answer, see health_network_restart()
+    uint32_t network_restarts;
+    // The wait before the next such restart, 0 for the first wait
+    uint32_t network_wait_s;
 } restarts_t;
+
+// The backend has not answered for this long: restart. Doubled for each restart in a row without
+// an answer, up to the longest, so that a backend that is down for hours does not restart the
+// shelf every 15 minutes.
+#define NETWORK_RESTART_FIRST_S  (15 * 60)
+#define NETWORK_RESTART_MAX_S  (2 * 60 * 60)
 static RTC_NOINIT_ATTR restarts_t restarts;
 
 typedef struct {
@@ -186,9 +197,27 @@ void health_init(void)
         default:
             break;
     }
-    ESP_LOGI(TAG, "Start %" PRIu32 " since power on: %" PRIu32 " panics, %" PRIu32 " watchdog resets, %" PRIu32 " brownouts",
-             restarts.starts, restarts.panics, restarts.watchdogs, restarts.brownouts);
+    ESP_LOGI(TAG, "Start %" PRIu32 " since power on: %" PRIu32 " panics, %" PRIu32 " watchdog resets, %" PRIu32 " brownouts, "
+             "%" PRIu32 " network restarts",
+             restarts.starts, restarts.panics, restarts.watchdogs, restarts.brownouts, restarts.network_restarts);
     read_crash();
+}
+
+uint32_t health_network_restart_after_s(void)
+{
+    return restarts.network_wait_s == 0 ? NETWORK_RESTART_FIRST_S : restarts.network_wait_s;
+}
+
+void health_network_restart(void)
+{
+    restarts.network_restarts++;
+    uint32_t wait_s = health_network_restart_after_s() * 2;
+    restarts.network_wait_s = wait_s > NETWORK_RESTART_MAX_S ? NETWORK_RESTART_MAX_S : wait_s;
+}
+
+void health_network_answered(void)
+{
+    restarts.network_wait_s = 0;
 }
 
 void health_count_tag_read(uint32_t slot_index)
@@ -293,8 +322,9 @@ int health_to_json(char *buffer, size_t size)
     put(&w, "\"idf_version\":\"%s\",", esp_get_idf_version());
     put(&w, "\"uptime_s\":%" PRIu64 ",", (uint64_t) (esp_timer_get_time() / 1000000));
     put(&w, "\"reset_reason\":\"%s\",", reset_reason_name(esp_reset_reason()));
-    put(&w, "\"starts\":%" PRIu32 ",\"panics\":%" PRIu32 ",\"watchdogs\":%" PRIu32 ",\"brownouts\":%" PRIu32 ",",
-        restarts.starts, restarts.panics, restarts.watchdogs, restarts.brownouts);
+    put(&w, "\"starts\":%" PRIu32 ",\"panics\":%" PRIu32 ",\"watchdogs\":%" PRIu32 ",\"brownouts\":%" PRIu32 ","
+        "\"network_restarts\":%" PRIu32 ",",
+        restarts.starts, restarts.panics, restarts.watchdogs, restarts.brownouts, restarts.network_restarts);
     put(&w, "\"heap_free\":%" PRIu32 ",", (uint32_t) esp_get_free_heap_size());
     put(&w, "\"heap_min_free\":%" PRIu32 ",", (uint32_t) esp_get_minimum_free_heap_size());
     put(&w, "\"heap_largest_block\":%" PRIu32 ",", (uint32_t) heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));

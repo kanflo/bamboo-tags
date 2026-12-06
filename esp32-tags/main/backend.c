@@ -28,6 +28,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "health.h"
+#include "wifi.h"
 
 static const char *TAG = "backend";
 
@@ -45,6 +46,9 @@ static const char *TAG = "backend";
 #define RETRY_DELAY_MAX_S  (30)
 // How often the shelf sends its health report, the first goes with the first heartbeat answered
 #define HEALTH_INTERVAL_S  (5 * 60)
+// The backend has not answered for this long: reconnect to the WiFi. A link that is up but passes
+// nothing is fixed by a restart, the shelf restarts later, see health_network_restart_after_s().
+#define NETWORK_RECONNECT_S  (5 * 60)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port = 0;
@@ -87,6 +91,23 @@ static bool send_reader_state(uint16_t slot_number, const char *state);
 static bool send_health(void);
 
 
+/* The backend has not answered for silent_s seconds: reconnect to the WiFi, later restart */
+static void check_network(int64_t silent_s, bool *reconnected)
+{
+    uint32_t restart_s = health_network_restart_after_s();
+    if (silent_s >= restart_s) {
+        ESP_LOGE(TAG, "No answer from the backend for %" PRId64 " min, restarting", silent_s / 60);
+        health_network_restart();
+        delay_ms(250);
+        esp_restart();
+    } else if (!*reconnected && silent_s >= NETWORK_RECONNECT_S) {
+        ESP_LOGW(TAG, "No answer from the backend for %" PRId64 " min, restarting in %" PRId64 " min if none comes",
+                 silent_s / 60, (restart_s - silent_s) / 60);
+        *reconnected = true;
+        wifi_reconnect();
+    }
+}
+
 static void backend_heartbeat_task(void *arg)
 {
     // Since when the backend has refused every heartbeat (HTTP 403), 0 if it has not
@@ -95,11 +116,22 @@ static void backend_heartbeat_task(void *arg)
     uint32_t retry_delay_s = RETRY_DELAY_S;
     // When the health report was last sent, 0 if not since the start
     int64_t health_sent_us = 0;
+    // When the backend last answered, a refusal too, or the task started
+    int64_t answered_us = esp_timer_get_time();
+    bool reconnected = false;
     while (heartbeat_task_running) {
         bool success = false;
         int http_status = 0;
         if (backend_address_known()) {
             success = backend_heartbeat(&http_status);
+            if (success || http_status != 0) {
+                // The network works
+                answered_us = esp_timer_get_time();
+                reconnected = false;
+                health_network_answered();
+            } else {
+                check_network((esp_timer_get_time() - answered_us) / 1000000, &reconnected);
+            }
             if (success || http_status != HTTP_STATUS_REFUSED) {
                 // Answered, or not reached: a backend that is down keeps its shelf
                 refused_since_us = 0;
