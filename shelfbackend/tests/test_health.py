@@ -11,7 +11,8 @@ import app_rest
 import messages
 from bambooconfig import cfg
 from tests.helpers import make_backend
-from webapp.developerdialog import crash_lines, format_duration, health_lines
+from webapp.backendlink import BackendLink, LOST_CONNECTION_GRACE
+from webapp.developerdialog import stack_entries, crash_lines, format_duration, health_lines
 
 CRASH = {"task": "led_task", "pc": "0x42001234", "backtrace": ["0x42001234", "0x42005678"],
          "backtrace_corrupted": False, "exc_cause": 29, "exc_vaddr": "0x00000010", "elf_sha256": "0123456789"}
@@ -198,3 +199,28 @@ class TestHealthLines(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStackEntries(unittest.TestCase):
+    def test_only_low_tasks_marked(self):
+        r = report()
+        r["stack_free_min"] = {"httpd": 260, "led_task": 900, "main": 2000}
+        self.assertEqual(stack_entries(r), [("httpd", 260, True), ("led_task", 900, False), ("main", 2000, False)])
+
+    def test_missing(self):
+        r = report()
+        r.pop("stack_free_min", None)
+        self.assertEqual(stack_entries(r), [])
+
+
+class TestLostConnectionBanner(unittest.TestCase):
+    def test_waits_for_a_restart(self):
+        link = BackendLink()
+        link.connected = False
+        link.disconnected_since = time.time() - 3
+        self.assertFalse(link.connection_lost)
+        link.disconnected_since = time.time() - LOST_CONNECTION_GRACE - 1
+        self.assertTrue(link.connection_lost)
+        link._set_connected(True)
+        self.assertFalse(link.connection_lost)
+        self.assertIsNone(link.disconnected_since)

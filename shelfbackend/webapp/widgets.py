@@ -64,8 +64,8 @@ def frame(title: str = "", back: bool = False) -> Frame:
             right = ui.row().classes("items-center gap-1 no-wrap")
         banner = ui.label("⚠ Lost connection to the backend, reconnecting…") \
             .classes("w-full bg-negative text-white text-center font-bold p-2")
-    banner.visible = not link.connected
-    ui.timer(0.5, lambda: banner.set_visibility(not link.connected))
+    banner.visible = link.connection_lost
+    ui.timer(0.5, lambda: banner.set_visibility(link.connection_lost))
     return Frame(title_label, after_title, right)
 
 

@@ -43,6 +43,15 @@ def format_duration(seconds: int) -> str:
     return f"{secs} s"
 
 
+def stack_entries(report: dict[str, Any]) -> list[tuple[str, int, bool]]:
+    """The tasks' least stack headroom as (task, bytes, low), tightest first"""
+    stacks = report.get("stack_free_min")
+    if not isinstance(stacks, dict):
+        return []
+    return [(name, free, free < STACK_LOW_BYTES)
+            for free, name in sorted((free, name) for name, free in stacks.items() if isinstance(free, int))]
+
+
 def health_lines(report: dict[str, Any], received_at: float, now: float) -> list[tuple[str, str, bool]]:
     """The shelf health report as (label, value, warning) rows for the dialog"""
     def number(key: str, source: dict[str, Any] = report) -> int|None:
@@ -69,11 +78,10 @@ def health_lines(report: dict[str, Any], received_at: float, now: float) -> list
         if heap_min is not None:
             text += f", least {heap_min // 1024} kB"
         rows.append(("Memory", text, False))
-    stacks = report.get("stack_free_min")
-    if isinstance(stacks, dict) and stacks:
-        tightest = sorted((free, name) for name, free in stacks.items() if isinstance(free, int))
-        rows.append(("Stack headroom", ", ".join(f"{name} {free}" for free, name in tightest) + " bytes",
-                     bool(tightest) and tightest[0][0] < STACK_LOW_BYTES))
+    tightest = stack_entries(report)
+    if tightest:
+        rows.append(("Stack headroom", ", ".join(f"{name} {free}" for name, free, _ in tightest) + " bytes",
+                     any(low for _, _, low in tightest)))
     rssi, disconnects = report.get("wifi_rssi"), number("wifi_disconnects")
     wifi: list[str] = []
     if isinstance(rssi, int):
@@ -240,8 +248,10 @@ class DeveloperDialog:
         if not isinstance(response, messages.ShelfHealthResponse):
             return
         rows: list[tuple[str, str, bool]] = []
+        stacks: list[tuple[str, int, bool]] = []
         if response.report is not None and response.received_at is not None:
             rows += health_lines(response.report, response.received_at, time.time())
+            stacks = stack_entries(response.report)
         if rows or response.last_crash is not None:
             # The last crash is kept by the backend, also before the first report since its start
             rows += crash_lines(response.last_crash, time.time())
@@ -251,7 +261,15 @@ class DeveloperDialog:
         with self.health_grid:
             for label, value, warning in rows:
                 ui.label(label).classes("opacity-70")
-                ui.label(value).classes(("text-negative " if warning else "") + ("font-mono text-xs" if label == "Backtrace" else ""))
+                if label == "Stack headroom" and stacks:
+                    # Only the tasks that are low in red, not the whole list
+                    with ui.row().classes("gap-0 items-baseline"):
+                        for i, (name, free, low) in enumerate(stacks):
+                            last = i == len(stacks) - 1
+                            ui.label(f"{name} {free}" + (" bytes" if last else ", ")).classes(
+                                "whitespace-pre" + (" text-negative" if low else ""))
+                else:
+                    ui.label(value).classes(("text-negative " if warning else "") + ("font-mono text-xs" if label == "Backtrace" else ""))
 
     def _update_buttons(self):
         """Enable the buttons that make sense for the state of each service: no Start when it is

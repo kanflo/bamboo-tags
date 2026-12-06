@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 # Seconds between attempts to reconnect to the backend
 RECONNECT_INTERVAL = 2.0
+# The lost connection banner waits this long, a restart of the backend takes a few seconds
+LOST_CONNECTION_GRACE = 10.0
 # Seconds between asking the backend for the Bambu Cloud state
 CLOUD_CHECK_INTERVAL = 30.0
 # Seconds between asking while the backend has not settled the cloud state, eg. just started
@@ -35,6 +37,8 @@ class BackendLink:
         self.client = ShelfClient(client_name="Web", blocking_reconnect=False)
         self.push_client = ShelfClient(client_name="Web Push", blocking_reconnect=False)
         self.connected: bool = False
+        # When the connection was lost, or the link started, None while connected
+        self.disconnected_since: float|None = time.time()
         self.shelf: FilamentShelf|None = None
         # Bumped whenever connected or shelf changes
         self.version: int = 0
@@ -66,6 +70,7 @@ class BackendLink:
     def _set_connected(self, connected: bool):
         if connected != self.connected:
             self.connected = connected
+            self.disconnected_since = None if connected else time.time()
             self.version += 1
             if connected:
                 logger.info("Connected to backend")
@@ -107,6 +112,12 @@ class BackendLink:
                 self.printer_settings_valid = message.success
             else:
                 self.refresh()
+
+    @property
+    def connection_lost(self) -> bool:
+        """Not connected to the backend for a while, not just during a restart of it"""
+        since = self.disconnected_since
+        return not self.connected and since is not None and time.time() - since >= LOST_CONNECTION_GRACE
 
     @property
     def cloud_logged_out(self) -> bool:
