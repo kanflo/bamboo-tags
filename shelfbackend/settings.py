@@ -46,6 +46,13 @@ class SettingType(Enum):
     SHELF_LOG_RC522 = "shelf_log_rc522"
 
 
+# Settings that are often not set, off or empty: not an error when asked for
+OPTIONAL_SETTINGS: frozenset[SettingType] = frozenset({
+    SettingType.SHELF_ADDRESS, SettingType.PREVENT_FILAMENT_RUNOUT, SettingType.DEVELOPER_MODE,
+    SettingType.DEBUG_MODE, SettingType.SHELF_DEBUG_MODE, SettingType.SHELF_LOG_RC522,
+})
+
+
 
 
 

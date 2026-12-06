@@ -25,3 +25,15 @@ class TestShelfLogLines(unittest.TestCase):
 
     def test_colors_removed_before_matching(self):
         self.assertEqual(self.logged("\x1b[0;37mD (1234) rc522: Polling\x1b[0m", False), [])
+
+
+class TestUnsetSetting(unittest.TestCase):
+    def test_unset_switch_is_not_an_error(self):
+        """The rc522 setting is asked for every few seconds and is not set until switched on"""
+        import messages
+        from settings import SettingType
+        from tests.helpers import make_backend
+        backend = make_backend()
+        with self.assertNoLogs("app_backend", level=logging.WARNING):
+            backend.handle_message(None, messages.GetSetting(SettingType.SHELF_LOG_RC522), False)
+        self.assertIsNone(backend.sent[-1].value)

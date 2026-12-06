@@ -52,13 +52,14 @@ class Rc522Setting:
 
     def _run(self):
         while True:
+            # First a wait: the services start at the same time, the backend may not be up yet
+            time.sleep(SETTING_INTERVAL)
             response = self.client.exchange_message(messages.GetSetting(SettingType.SHELF_LOG_RC522))
             if isinstance(response, messages.GetSettingResponse):
                 log_rc522 = (response.value or "").lower() == "true"
                 if log_rc522 != self.log_rc522:
                     logging.info(f"{'Logging' if log_rc522 else 'Not logging'} the shelf's rc522 debug lines")
                 self.log_rc522 = log_rc522
-            time.sleep(SETTING_INTERVAL)
 
 
 def log_line(line: str, sender: str, multiple_senders: bool, log_rc522: bool = True):

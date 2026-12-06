@@ -30,7 +30,7 @@ import bambooconfig
 import journallog
 from bambooconfig import cfg
 from safefile import write_atomically
-from settings import BackendSettings, SettingType, BAMBU_REGION
+from settings import BackendSettings, SettingType, BAMBU_REGION, OPTIONAL_SETTINGS
 from readerapi import ReaderAPI, DEFAULT_PORT as SHELF_DEFAULT_PORT
 import shelfdiscovery
 from printersync import LED_OFF, PrinterSync
@@ -1284,9 +1284,10 @@ class FilamentBackend:
             if setting_value is not None:
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, setting_value))
             else:
-                if msg.setting == SettingType.SHELF_ADDRESS:
-                    # Asked for every few seconds by the setup guide in the web app until there is one
-                    logger.debug("No shelf address yet")
+                if msg.setting in OPTIONAL_SETTINGS:
+                    # Off or not set up yet, eg. the shelf address is asked for every few seconds
+                    # by the setup guide in the web app until there is one
+                    logger.debug(f"Setting {msg.setting} is not set")
                 else:
                     logger.error(f"🔴 Setting {msg.setting} not found")
                 self.send_message(sock, messages.GetSettingResponse(msg.setting, None, "Setting not found"))
