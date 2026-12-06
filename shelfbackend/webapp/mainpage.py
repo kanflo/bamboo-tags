@@ -336,12 +336,15 @@ class MainPage:
                         ui.button(icon="cleaning_services", on_click=lambda i=index: self.erase_tag(i)) \
                             .props("flat round color=negative").tooltip("Erase tag")
 
+    # A little larger than the default badge, to be seen from across the room
+    READER_BADGE_CLASSES = "text-sm px-3 py-1"
+
     def reader_status(self, index: int, view: SlotView):
         """A badge for a slot whose tag reader has problems, with Try again for a disabled one"""
         since = time.strftime("%H:%M", time.localtime(view.reader_since)) if view.reader_since else None
         if view.reader_state == READER_DISABLED:
-            with ui.row().classes("items-center justify-center gap-1 no-wrap"):
-                ui.badge("Reader disabled", color="negative").props("rounded").classes("px-2") \
+            with ui.column().classes("items-center gap-1"):
+                ui.badge("Reader disabled", color="negative").props("rounded").classes(self.READER_BADGE_CLASSES) \
                     .tooltip("The tag reader failed over and over" + (f", disabled at {since}" if since else "")
                              + ". The shelf tries it again after a while.")
                 ui.button("Try again", icon="refresh", on_click=lambda i=index: self.enable_reader(i)) \
@@ -349,7 +352,7 @@ class MainPage:
         elif view.reader_state == READER_FAILING:
             ui.icon("warning", color="warning").tooltip("The tag reader has errors" + (f" since {since}" if since else ""))
         elif view.reader_state == READER_ABSENT:
-            ui.badge("No reader", color="grey").props("rounded").classes("px-2") \
+            ui.badge("No reader", color="grey").props("rounded").classes(self.READER_BADGE_CLASSES) \
                 .tooltip("The tag reader of this slot did not start, check its cable")
 
     async def enable_reader(self, index: int):
