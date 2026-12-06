@@ -29,13 +29,15 @@ OTA_START_TIMEOUT = 15  # Seconds to wait for OTA to start
 # WiFi may take minutes. This is a last resort, should the backend never end it.
 OTA_UPDATE_MAX_TIME = 30 * 60
 OTA_RESYNC_TIMEOUT = 20  # Seconds to wait for the shelf to come back online after OTA
+# After a cancelled or failed upgrade the shelf restarts too, it may first have to give up on a stalled download
+OTA_RESTART_TIMEOUT = 60
 # The shelf name is its hostname, the shelf firmware refuses other names
 SHELF_NAME_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
 
-async def countdown_close(d: FormDialog, seconds: int = 3):
+async def countdown_close(d: FormDialog, seconds: int = 3, message: str = "Success 🎉"):
     for i in range(seconds, 0, -1):
-        d.done(f"Success 🎉 Closing in {i} second{'s' if i != 1 else ''}.")
+        d.done(f"{message} Closing in {i} second{'s' if i != 1 else ''}.")
         await asyncio.sleep(1)
     d.close()
 
@@ -401,27 +403,50 @@ class SettingsPage:
                     return
             finally:
                 cancel_button.visible = False
-            if not success and cancelled:
-                d.done("Upgrade cancelled, the shelf restarts on its current firmware.")
-                set_enabled(True)
-                return
             if not success:
-                d.done("Upgrade failed, the shelf stopped or reported a failure. See the backend log.")
-                set_enabled(True)
+                # The shelf restarts on its current firmware, wait for it to be back
+                what = "cancelled" if cancelled else "failed"
+                d.busy(f"Upgrade {what}, waiting for the shelf to restart on its current firmware.")
+                progress.value = 0
+                if not await shelf_back(OTA_RESTART_TIMEOUT):
+                    d.done(f"Upgrade {what}, and the shelf has not answered for {OTA_RESTART_TIMEOUT} s. "
+                           "Check that it is powered and on the WiFi.")
+                    set_enabled(True)
+                    return
+                version = f" on {self.firmware_version}" if self.firmware_version else ""
+                if cancelled:
+                    await countdown_close(d, 5, f"Upgrade cancelled. The shelf is running again{version}, its tags are synced.")
+                else:
+                    d.done(f"Upgrade failed, see the backend log. The shelf is running again{version}, its tags are synced.")
+                    set_enabled(True)
                 return
 
             progress.value = 1
             d.busy("Reconnecting to the upgraded shelf.")
-            await asyncio.sleep(2)  # Wait for the shelf to reboot
+            if not await shelf_back(OTA_RESYNC_TIMEOUT):
+                d.done("Failed to reconnect to the shelf after the upgrade.")
+                set_enabled(True)
+                return
+            version = f" The shelf runs {self.firmware_version}." if self.firmware_version else ""
+            await countdown_close(d, 3, f"Success 🎉{version}")
+
+        async def shelf_back(timeout: float) -> bool:
+            """Wait for the shelf to answer after its restart, then have the backend read its tags
+            again and read the firmware version it runs. The shelf's REST API is off during an
+            upgrade, so it answers only once it has restarted."""
+            api = readerapi.ReaderAPI(self.shelf_address)
+            await asyncio.sleep(2)
             start = time.time()
             while not await run.io_bound(api.ping):
-                if time.time() - start > OTA_RESYNC_TIMEOUT:
-                    d.done("Failed to reconnect to the shelf after the upgrade.")
-                    set_enabled(True)
-                    return
+                if time.time() - start > timeout:
+                    return False
                 await asyncio.sleep(0.5)
-            await countdown_close(d)
+            await run.io_bound(link.client.exchange_message, messages.SyncShelfTags())
+            # A poll that is already running may have read the version before the restart
+            while self.polling:
+                await asyncio.sleep(0.2)
             await self.poll_shelf()
+            return True
 
         async def cancel_upgrade():
             cancel_button.disable()
