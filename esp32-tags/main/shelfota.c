@@ -39,16 +39,6 @@ static volatile bool g_ota_started = false;
 
 extern void app_stop_scanners(void);
 
-/**
- * @brief Error logging handler
- */
-static void log_error_if_nonzero(const char *message, int error_code)
-{
-    if (error_code != 0) {
-        ESP_LOGE(TAG, "Last error %s: 0x%x", message, error_code);
-    }
-}
-
 static esp_err_t validate_image_header(esp_app_desc_t *new_app_info)
 {
     if (new_app_info == NULL) {
