@@ -434,6 +434,8 @@ void app_main(void)
 /** Stop scanner tasks */
 void app_stop_scanners(void)
 {
+    // The monitor would otherwise use the destroyed handles, and see the stopped readers as failing
+    reader_stop();
     (void) rc522_destroy(scanner_1);
     (void) rc522_destroy(scanner_2);
     (void) rc522_destroy(scanner_3);

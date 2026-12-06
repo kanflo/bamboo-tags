@@ -45,6 +45,12 @@ void reader_init(uint32_t index, rc522_handle_t scanner);
 void reader_start_monitor(void);
 
 /**
+ * @brief Stop watching the readers, call before they are destroyed (rc522_destroy). Their state
+ *        is left as it is, the shelf restarts after an upgrade.
+ */
+void reader_stop(void);
+
+/**
  * @brief A tag in the slot was read (success) or could not be read after all attempts
  */
 void reader_note_read(uint32_t index, bool success);

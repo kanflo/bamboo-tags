@@ -223,7 +223,9 @@ the backend fails the upgrade after 30 s without progress.
 To stop an upgrade, press **Cancel upgrade** in the dialog. The shelf's own REST
 API is off during an upgrade, so the backend tells it in the answer to its next
 progress report, `CANCEL` instead of `OK`, which is at most 32 KB of download
-away. The shelf then drops the download and restarts on its current firmware.
+away. The shelf then drops the download and restarts on its current firmware. The
+dialog waits for it to answer again, has the backend read its tags, and shows
+the version it runs before it closes.
 Once the whole image is downloaded it is too late, and the upgrade completes.
 Closing the dialog does not stop the upgrade.
 
@@ -424,6 +426,10 @@ health section. A reader that didn't start at all is `absent`.
 
 The counters in the rc522 driver come with `rc522_get_stats()`, added to the
 `kanflo/esp-idf-rc522` fork for this.
+
+An upgrade stops the readers, and the watching stops with them. After the
+restart that follows an upgrade, cancelled or not, all readers start over as
+working, and the backend forgets the states from before the restart.
 
 `/forgetbackend` makes the shelf forget its backend and restart, keeping its
 WiFi details and name, as if it had just been set up. "Reset shelf setup" in

@@ -58,6 +58,8 @@ static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static reader_t readers[CONFIG_READER_COUNT];
 // Taken while a reader is checked, enabled or disabled: by the monitor task and the REST API
 static SemaphoreHandle_t change_mutex;
+// The readers are destroyed for an upgrade, their handles must not be used any more
+static bool stopped;
 
 const char *reader_state_name(reader_state_t state)
 {
@@ -210,6 +212,10 @@ bool reader_set_enabled(uint32_t index, bool enabled)
         return false;
     }
     xSemaphoreTake(change_mutex, portMAX_DELAY);
+    if (stopped) {
+        xSemaphoreGive(change_mutex);
+        return false;
+    }
     if (enabled) {
         enable(index, true);
     } else {
@@ -222,7 +228,7 @@ bool reader_set_enabled(uint32_t index, bool enabled)
 static void check_reader(uint32_t index)
 {
     reader_t *r = &readers[index];
-    if (r->state == reader_state_absent) {
+    if (stopped || r->scanner == NULL || r->state == reader_state_absent) {
         return;
     }
     int64_t now = esp_timer_get_time();
@@ -275,6 +281,21 @@ static void monitor_task(void *arg)
         }
         health_note_stack("reader_monitor");
     }
+}
+
+void reader_stop(void)
+{
+    if (change_mutex == NULL) {
+        return;
+    }
+    // Waits for a check that is running, none starts after this
+    xSemaphoreTake(change_mutex, portMAX_DELAY);
+    stopped = true;
+    for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
+        readers[i].scanner = NULL;
+    }
+    xSemaphoreGive(change_mutex);
+    ESP_LOGI(TAG, "Stopped watching the readers");
 }
 
 void reader_start_monitor(void)
