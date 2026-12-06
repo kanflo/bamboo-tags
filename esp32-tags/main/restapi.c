@@ -39,7 +39,7 @@ static const char *TAG = "api";
 // The longest DNS label, the hostname buffer in bambootags.c holds 64 characters
 #define MAX_HOSTNAME_LENGTH (63)
 
-#define MAX_URI_HANDLERS (16)
+#define MAX_URI_HANDLERS (20)
 
 static char g_backend_address[MAX_BACKEND_ADDRESS];
 static uint32_t g_backend_port;
@@ -59,6 +59,7 @@ static esp_err_t status_handler(httpd_req_t *req);
 static esp_err_t led_handler(httpd_req_t *req);
 static esp_err_t rename_handler(httpd_req_t *req);
 static esp_err_t restart_handler(httpd_req_t *req);
+static esp_err_t crash_handler(httpd_req_t *req);
 static esp_err_t forgetbackend_handler(httpd_req_t *req);
 static esp_err_t ota_handler(httpd_req_t *req);
 static esp_err_t loglevel_handler(httpd_req_t *req);
@@ -124,6 +125,12 @@ static const httpd_uri_t restart_endpoint = {
     .uri       = "/restart",
     .method    = HTTP_GET,
     .handler   = restart_handler,
+};
+
+static const httpd_uri_t crash_endpoint = {
+    .uri       = "/crash",
+    .method    = HTTP_GET,
+    .handler   = crash_handler,
 };
 
 static const httpd_uri_t forgetbackend_endpoint = {
@@ -223,6 +230,7 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &version_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &rename_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &restart_endpoint) == ESP_OK);
+        assert(httpd_register_uri_handler(g_server, &crash_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &forgetbackend_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &ota_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &loglevel_endpoint) == ESP_OK);
@@ -941,6 +949,27 @@ static esp_err_t restart_handler(httpd_req_t *req)
     delay_ms(250);
     esp_restart(); // Reboots the ESP32
     return ESP_OK;
+}
+
+/* Crash on purpose, for testing the core dump and how the backend and the web app show a crash.
+ * Needs ?sure=yes so that a browser prefetching links cannot crash the shelf. */
+static esp_err_t crash_handler(httpd_req_t *req)
+{
+    char query[32] = {0};
+    char sure[8] = {0};
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "sure", sure, sizeof(sure)) != ESP_OK || strcmp(sure, "yes") != 0) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Add ?sure=yes to crash the shelf");
+        return ESP_FAIL;
+    }
+    ESP_LOGW(TAG, "Crashing on purpose, the backend asked for it");
+    httpd_resp_send(req, "OK", HTTPD_RESP_USE_STRLEN);
+    delay_ms(250);
+    // A store to address 0, a StoreProhibited panic like a real NULL pointer bug. Volatile so
+    // that the compiler neither warns about nor removes it.
+    static volatile uintptr_t crash_address = 0;
+    *(volatile uint32_t *) crash_address = 0xdead;
+    return ESP_OK; // Never reached
 }
 
 /* Forget the backend address and restart, as after WiFi setup. The shelf then waits for a backend

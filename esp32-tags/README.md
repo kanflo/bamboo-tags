@@ -339,7 +339,7 @@ Install `bambootags-<version>.bin` as in step 3.
 
 The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
 `/version`, `/health`, `/reader`, `/writetag`, `/erasetag`, `/led`, `/identify`,
-`/rename`, `/restart`, `/ota`, `/loglevel`, `/init` and `/forgetbackend`. To try one by hand:
+`/rename`, `/restart`, `/crash`, `/ota`, `/loglevel`, `/init` and `/forgetbackend`. To try one by hand:
 
 ```bash
 curl "http://<shelf address>:8000/status"
@@ -392,6 +392,12 @@ The `coredump` partition came with the health report. A shelf updated over
 the air keeps its old partition table and has no core dumps, it needs to be
 flashed over USB once, see [Flashing your own build over
 USB](#flashing-your-own-build-over-usb). It keeps its settings.
+
+To test it, press **Crash shelf** in Developer tools, or call
+`/crash?sure=yes` on the shelf. The shelf writes to address 0, which panics
+like a real NULL pointer bug, and restarts. Its first health report after the
+restart carries the crash, with `crash_handler` in `restapi.c` at the top of the
+backtrace.
 
 ### Tag readers that fail
 
