@@ -197,48 +197,56 @@ class DeveloperDialog:
 
         self.d = FormDialog(host, "Developer tools", width="38rem")
         with self.d.body:
-            self.developer_mode = ui.switch("Developer mode", value=link.developer_mode)
-            ui.label("Shows developer tools, eg. a button that erases a tag.").classes("text-caption opacity-70 -mt-2 ml-12")
-            ui.label("Verbose logging").classes("text-subtitle2 mt-3")
-            self.verbose = ui.switch("Backend", value=self.verbose_logging)
-            ui.label("Debug logging in all services, as 'debug on' in the CLI.") \
-                .classes("text-caption opacity-70 -mt-2 ml-12")
-            self.shelf_verbose = ui.switch("Shelf", value=False)
-            self.shelf_verbose.set_enabled(False)
-            ui.label("Debug log lines from the shelf to the shelf log, as 'shelfdebug on' in the CLI.") \
-                .classes("text-caption opacity-70 -mt-2 ml-12")
+            with ui.tabs().props("dense no-caps align=left").classes("w-full") as tabs:
+                logging_tab = ui.tab("Logging", icon="tune")
+                shelf_tab = ui.tab("Shelf", icon="monitor_heart")
+                services_tab = ui.tab("Services", icon="dns")
+                git_tab = ui.tab("Git", icon="commit")
+            # The same height for all tabs, so that the dialog does not jump when switching
+            with ui.tab_panels(tabs, value=logging_tab).props("keep-alive").classes("w-full min-h-[24rem]"):
+                with ui.tab_panel(logging_tab).classes("px-0 py-2 gap-1"):
+                    self.developer_mode = ui.switch("Developer mode", value=link.developer_mode)
+                    ui.label("Shows developer tools, eg. a button that erases a tag.").classes("text-caption opacity-70 -mt-2 ml-12")
+                    ui.label("Verbose logging").classes("text-subtitle2 mt-3")
+                    self.verbose = ui.switch("Backend", value=self.verbose_logging)
+                    ui.label("Debug logging in all services, as 'debug on' in the CLI.") \
+                        .classes("text-caption opacity-70 -mt-2 ml-12")
+                    self.shelf_verbose = ui.switch("Shelf", value=False)
+                    self.shelf_verbose.set_enabled(False)
+                    ui.label("Debug log lines from the shelf to the shelf log, as 'shelfdebug on' in the CLI.") \
+                        .classes("text-caption opacity-70 -mt-2 ml-12")
 
-            ui.label("Services").classes("text-subtitle2 mt-3")
-            with ui.list().props("dense separator").classes("w-full"):
-                for service in SERVICES:
-                    self._service_row(service)
+                with ui.tab_panel(shelf_tab).classes("px-0 py-2 gap-3"):
+                    self.health_grid = ui.grid(columns="auto 1fr").classes("w-full gap-x-4 gap-y-0 text-sm")
+                    with self.health_grid:
+                        ui.label(NO_REPORT_TEXT).classes("opacity-70 col-span-2")
+                    with ui.row().classes("gap-2"):
+                        self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
+                            .props("no-caps outline color=negative")
+                        self.reset_button = ui.button("Reset shelf setup", icon="restart_alt", on_click=self.confirm_reset) \
+                            .props("no-caps outline color=negative")
+                        self.crash_button = ui.button("Crash shelf", icon="bug_report", on_click=self.confirm_crash) \
+                            .props("no-caps outline color=negative")
+                    with ui.row().classes("items-center gap-1"):
+                        ui.label("Disable reader").classes("text-sm opacity-70 mr-1")
+                        self.disable_buttons = [
+                            ui.button(str(n), on_click=lambda n=n: self.disable_reader(n))
+                                .props("no-caps outline dense color=negative padding='0 10px'")
+                                .tooltip(f"Disable the tag reader of slot {n}, to test. Try again on the main page enables it.")
+                            for n in range(1, 5)]
 
-            ui.label("Shelf").classes("text-subtitle2 mt-3")
-            self.health_grid = ui.grid(columns="auto 1fr").classes("w-full gap-x-4 gap-y-0 text-sm")
-            with self.health_grid:
-                ui.label(NO_REPORT_TEXT).classes("opacity-70 col-span-2")
-            with ui.row().classes("gap-2"):
-                self.reboot_button = ui.button("Reboot shelf", icon="power_settings_new", on_click=self.reboot) \
-                    .props("no-caps outline color=negative")
-                self.reset_button = ui.button("Reset shelf setup", icon="restart_alt", on_click=self.confirm_reset) \
-                    .props("no-caps outline color=negative")
-                self.crash_button = ui.button("Crash shelf", icon="bug_report", on_click=self.confirm_crash) \
-                    .props("no-caps outline color=negative")
-            with ui.row().classes("items-center gap-1"):
-                ui.label("Disable reader").classes("text-sm opacity-70 mr-1")
-                self.disable_buttons = [
-                    ui.button(str(n), on_click=lambda n=n: self.disable_reader(n))
-                        .props("no-caps outline dense color=negative padding='0 10px'")
-                        .tooltip(f"Disable the tag reader of slot {n}, to test. Try again on the main page enables it.")
-                    for n in range(1, 5)]
+                with ui.tab_panel(services_tab).classes("px-0 py-2"):
+                    with ui.list().props("dense separator").classes("w-full"):
+                        for service in SERVICES:
+                            self._service_row(service)
 
-            ui.label("Code").classes("text-subtitle2 mt-3")
-            with ui.row().classes("w-full items-center no-wrap gap-2"):
-                self.git_label = ui.label("...").classes("flex-1 font-mono text-sm")
-                self.pull_button = ui.button(icon="download", on_click=self.pull).props("flat round color=primary").tooltip("git pull")
-            self.git_output = ui.label("").classes("w-full whitespace-pre-wrap font-mono text-xs max-h-40 overflow-auto")
-            self.restart_all_button = ui.button("Restart all services", icon="restart_alt", on_click=self.restart_all).props("no-caps outline")
-            self.restart_all_button.visible = False
+                with ui.tab_panel(git_tab).classes("px-0 py-2 gap-2"):
+                    with ui.row().classes("w-full items-center no-wrap gap-2"):
+                        self.git_label = ui.label("...").classes("flex-1 font-mono text-sm")
+                        self.pull_button = ui.button(icon="download", on_click=self.pull).props("flat round color=primary").tooltip("git pull")
+                    self.git_output = ui.label("").classes("w-full whitespace-pre-wrap font-mono text-xs max-h-60 overflow-auto")
+                    self.restart_all_button = ui.button("Restart all services", icon="restart_alt", on_click=self.restart_all).props("no-caps outline")
+                    self.restart_all_button.visible = False
         self.d.add_close_button()
         self.d.add_button("OK", self.ok, primary=True)
         with self.d.body:
