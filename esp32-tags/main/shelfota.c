@@ -179,7 +179,10 @@ static void shelfota_task(void *args)
             last_reported_size = image_len_read;
             uint32_t ota_progress = (image_size > 0) ? ((image_len_read * 100) / image_size) : 0;
             ESP_LOGI(TAG, "OTA Progress: %" PRIu32 " %%", ota_progress);
-            (void) backend_ota_progress(ota_progress);
+            if (backend_ota_progress(ota_progress) == backend_ota_progress_cancel) {
+                ESP_LOGW(TAG, "The upgrade was cancelled after %" PRIu32 " of %" PRIu32 " bytes", image_len_read, image_size);
+                goto ota_end;
+            }
         }
     }
 
@@ -191,6 +194,7 @@ static void shelfota_task(void *args)
     }
     ESP_LOGI(TAG, "Complete data was received.");
     download_successful = true;
+    // Too late to cancel, the image is complete
     (void) backend_ota_progress(100);
 
 ota_end:

@@ -215,6 +215,18 @@ Copy the firmware, `bambootags-<version>.bin` (not the `-usb.bin` image), to
 `firmware/` in the backend's data folder (`data_dir` in the config file) and
 press the upgrade button in the web app.
 
+The web app follows the upgrade for as long as the shelf keeps sending
+progress, which on a poor WiFi link can take many minutes. If the shelf gets no
+firmware data for 30 s, it gives up and restarts on its current firmware, and
+the backend fails the upgrade after 30 s without progress.
+
+To stop an upgrade, press **Cancel upgrade** in the dialog. The shelf's own REST
+API is off during an upgrade, so the backend tells it in the answer to its next
+progress report, `CANCEL` instead of `OK`, which is at most 32 KB of download
+away. The shelf then drops the download and restarts on its current firmware.
+Once the whole image is downloaded it is too late, and the upgrade completes.
+Closing the dialog does not stop the upgrade.
+
 If you run the official releases, that is all. There are no keys or
 certificates for you to deal with. The rest of this page is for people who
 build the firmware themselves.

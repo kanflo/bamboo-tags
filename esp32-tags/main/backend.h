@@ -26,7 +26,15 @@ bool backend_reboot(void);
 bool backend_heartbeat(int *http_status);
 
 bool backend_ota_start(void);
-bool backend_ota_progress(uint32_t progress);
+typedef enum {
+    backend_ota_progress_ok = 0,
+    // Not reached or not taken, the upgrade goes on
+    backend_ota_progress_failed,
+    // The upgrade was cancelled in the web app, stop it
+    backend_ota_progress_cancel,
+} backend_ota_progress_t;
+
+backend_ota_progress_t backend_ota_progress(uint32_t progress);
 bool backend_ota_finish(bool success);
 
 #endif // __BACKEND_H_

@@ -303,7 +303,8 @@ void backend_deinit(void)
     heartbeat_handle = NULL;
 }
 
-// Longest response body read, the backend REST API answers "OK" or "NOK"
+// Longest response body read, the backend REST API answers "OK", "NOK", or "CANCEL" to an OTA
+// progress report of an upgrade cancelled in the web app
 #define RESPONSE_MAX_LENGTH  (16)
 
 /**
@@ -315,12 +316,17 @@ void backend_deinit(void)
  * @param query Query string, without "?"
  * @param body JSON body, POSTed, or NULL for a GET
  * @param what What is called, for the log
+ * @param answer_out The answer, at least RESPONSE_MAX_LENGTH + 1 bytes, or NULL. Empty if none.
  * @return true If the backend handled the call
  */
-static bool backend_request_status(const char *path, const char *query, const char *body, const char *what, int *http_status_out)
+static bool backend_request_answer(const char *path, const char *query, const char *body, const char *what,
+                                   int *http_status_out, char *answer_out)
 {
     if (http_status_out != NULL) {
         *http_status_out = 0;
+    }
+    if (answer_out != NULL) {
+        answer_out[0] = 0;
     }
     if (!backend_address_known()) {
         ESP_LOGE(TAG, "Address of backend not known");
@@ -358,31 +364,41 @@ static bool backend_request_status(const char *path, const char *query, const ch
         if (http_status_out != NULL) {
             *http_status_out = http_status;
         }
-        char body[RESPONSE_MAX_LENGTH + 1] = {0};
-        int length = esp_http_client_read_response(client, body, RESPONSE_MAX_LENGTH);
+        char response[RESPONSE_MAX_LENGTH + 1] = {0};
+        int length = esp_http_client_read_response(client, response, RESPONSE_MAX_LENGTH);
         if (length < 0) {
             length = 0;
         }
-        body[length] = 0;
+        response[length] = 0;
         // Allow trailing whitespace, eg. a newline
-        while (length > 0 && (body[length-1] == '\n' || body[length-1] == '\r' || body[length-1] == ' ')) {
-            body[--length] = 0;
+        while (length > 0 && (response[length-1] == '\n' || response[length-1] == '\r' || response[length-1] == ' ')) {
+            response[--length] = 0;
         }
-        success = http_status == 200 && strcmp(body, "OK") == 0;
-        if (success) {
+        if (answer_out != NULL) {
+            strlcpy(answer_out, response, RESPONSE_MAX_LENGTH + 1);
+        }
+        success = http_status == 200 && strcmp(response, "OK") == 0;
+        if (http_status == 200 && strcmp(response, "CANCEL") == 0) {
+            ESP_LOGW(TAG, "%s: cancelled by the backend", what);
+        } else if (success) {
             if (strcmp(path, "/heartbeat") == 0 || strcmp(path, "/health") == 0) {
                 // Every 30 s and 5 min, would fill the log
-                ESP_LOGD(TAG, "%s: HTTP status %d, %s", what, http_status, body);
+                ESP_LOGD(TAG, "%s: HTTP status %d, %s", what, http_status, response);
             } else {
-                ESP_LOGI(TAG, "%s: HTTP status %d, %s", what, http_status, body);
+                ESP_LOGI(TAG, "%s: HTTP status %d, %s", what, http_status, response);
             }
         } else {
-            ESP_LOGE(TAG, "%s refused by the backend: HTTP status %d, %s", what, http_status, body);
+            ESP_LOGE(TAG, "%s refused by the backend: HTTP status %d, %s", what, http_status, response);
         }
     }
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
     return success;
+}
+
+static bool backend_request_status(const char *path, const char *query, const char *body, const char *what, int *http_status_out)
+{
+    return backend_request_answer(path, query, body, what, http_status_out, NULL);
 }
 
 static bool backend_request(const char *path, const char *query, const char *what)
@@ -585,11 +601,16 @@ bool backend_ota_start(void)
     return backend_request("/ota/start", "", "OTA start");
 }
 
-bool backend_ota_progress(uint32_t progress)
+backend_ota_progress_t backend_ota_progress(uint32_t progress)
 {
     char query[24];
+    char answer[RESPONSE_MAX_LENGTH + 1];
     snprintf(query, sizeof(query), "progress=%" PRIu32, progress);
-    return backend_request("/ota/progress", query, "OTA progress");
+    if (backend_request_answer("/ota/progress", query, NULL, "OTA progress", NULL, answer)) {
+        return backend_ota_progress_ok;
+    }
+    // The answer to a progress report is how the web app cancels, the shelf's REST API is stopped
+    return strcmp(answer, "CANCEL") == 0 ? backend_ota_progress_cancel : backend_ota_progress_failed;
 }
 
 bool backend_ota_finish(bool ota_success)
