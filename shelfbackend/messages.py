@@ -335,16 +335,34 @@ class GetShelfHealth(Message):
     def __init__(self):
         super().__init__()
 
+class ResetShelfCounters(Message):
+    """Start the shelf's restart and crash counters over, as shown in the web app. The shelf keeps
+    counting since power on, the backend keeps the counts at the reset and shows the difference.
+    Responded to with a BackendResponse, "No report" if no health report has arrived."""
+    def __init__(self):
+        super().__init__()
+
+# The counters of the shelf's health report that ResetShelfCounters starts over
+SHELF_RESET_COUNTERS = ("starts", "panics", "watchdogs", "brownouts")
+
 class ShelfHealthResponse(Message):
     """Response to GetShelfHealth: the latest report and when it arrived (time.time()), both None
     if no report has arrived since the backend started. last_crash is the last crash reported, kept
     over restarts of the backend: {"crash": the report's "crash", "received_at": time.time(),
     "version": the firmware that crashed}, None if none."""
-    def __init__(self, report: dict[str, Any]|None, received_at: float|None, last_crash: dict[str, Any]|None = None):
+    def __init__(self, report: dict[str, Any]|None, received_at: float|None, last_crash: dict[str, Any]|None = None,
+                 counters_reset: dict[str, Any]|None = None):
         super().__init__()
         self._report = report
         self._received_at = received_at
         self._last_crash = last_crash
+        self._counters_reset = counters_reset
+
+    @property
+    def counters_reset(self) -> dict[str, Any]|None:
+        """The counters when they were reset, {"reset_at": time.time(), "starts": ..., "panics": ...},
+        None if never reset or the shelf has been powered off since"""
+        return getattr(self, "_counters_reset", None)
 
     @property
     def last_crash(self) -> dict[str, Any]|None:

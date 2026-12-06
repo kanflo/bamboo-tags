@@ -379,6 +379,11 @@ reported once. The backend logs the crash with an `addr2line` command line,
 keeps the last one in `shelf_crash.json` in its data folder, and Developer
 tools show it under "Last crash".
 
+The shelf counts its starts and crashes since power on. Press **Reset** next to
+the counts in Developer tools to count from now on instead: the backend keeps
+the counts at the reset in `shelf_counters.json` and shows the difference. A
+power off starts the shelf's counts over, and the reset is then dropped.
+
 To decode the backtrace, you need the ELF file of the firmware that crashed.
 `release.sh` keeps it as `release/bambootags-<version>.elf`, where the version
 is the one in the backend's log line and in Developer tools. For a build that

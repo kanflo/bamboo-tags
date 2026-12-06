@@ -51,6 +51,44 @@ class TestBackendHealth(unittest.TestCase):
         self.assertIsInstance(self.backend.sent[-1], messages.BackendResponse)
         return [line for line in logs.output if line.startswith("WARNING")]
 
+    def test_counters_reset(self):
+        r = report()
+        r.update({"starts": 9, "panics": 3})
+        self.send(r)
+        self.backend.handle_message(None, messages.ResetShelfCounters(), False)
+        self.assertEqual(self.backend.sent[-1].status, "OK")
+        # Kept over a restart of the backend
+        self.assertEqual(self.backend.load_shelf_counters_reset()["panics"], 3)
+        self.backend.handle_message(None, messages.GetShelfHealth(), False)
+        response = self.backend.sent[-1]
+        self.assertEqual(response.counters_reset["starts"], 9)
+        rows = {label: value for label, value, _ in health_lines(response.report, response.received_at, time.time(), response.counters_reset)}
+        label = next(label for label in rows if label.startswith("Since "))
+        self.assertNotEqual(label, "Since power on")
+        self.assertEqual(rows[label], "0 restarts, no crashes")
+
+        # A crash after the reset
+        r = report()
+        r.update({"starts": 10, "panics": 4, "uptime_s": 5, "reset_reason": "panic"})
+        self.send(r)
+        rows = {label: value for label, value, _ in health_lines(r, time.time(), time.time(), self.backend.shelf_counters_reset)}
+        self.assertEqual(rows[label], "1 restart, 1 panic")
+
+    def test_counters_reset_dropped_at_power_off(self):
+        r = report()
+        r.update({"starts": 9, "panics": 3})
+        self.send(r)
+        self.backend.reset_shelf_counters()
+        r = report()
+        r.update({"starts": 1, "uptime_s": 5})
+        self.send(r)
+        self.assertIsNone(self.backend.shelf_counters_reset)
+        self.assertIsNone(self.backend.load_shelf_counters_reset())
+
+    def test_counters_reset_without_report(self):
+        self.backend.handle_message(None, messages.ResetShelfCounters(), False)
+        self.assertEqual(self.backend.sent[-1].status, "No report")
+
     def test_kept_and_answered(self):
         self.send(report())
         self.backend.handle_message(None, messages.GetShelfHealth(), False)
@@ -166,7 +204,7 @@ class TestHealthLines(unittest.TestCase):
     def test_healthy(self):
         rows = self.rows(report())
         self.assertEqual(rows["Uptime"], ("11 min", False))
-        self.assertEqual(rows["Since power on"], ("1 starts, no crashes", False))
+        self.assertEqual(rows["Since power on"], ("1 start, no crashes", False))
         # Tightest stack first, under 512 bytes is a warning
         self.assertTrue(rows["Stack headroom"][0].startswith("led_task 900"))
         self.assertFalse(rows["Stack headroom"][1])

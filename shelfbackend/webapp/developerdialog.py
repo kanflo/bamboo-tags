@@ -52,8 +52,19 @@ def stack_entries(report: dict[str, Any]) -> list[tuple[str, int, bool]]:
             for free, name in sorted((free, name) for name, free in stacks.items() if isinstance(free, int))]
 
 
-def health_lines(report: dict[str, Any], received_at: float, now: float) -> list[tuple[str, str, bool]]:
-    """The shelf health report as (label, value, warning) rows for the dialog"""
+def counted(n: int, things: str) -> str:
+    """"1 panic", "2 panics": things is the plural, ending in s"""
+    return f"{n} {things[:-1] if n == 1 else things}"
+
+
+# The label of the row with the restart and crash counters starts with this, it has a Reset button
+COUNTERS_LABEL = "Since "
+
+
+def health_lines(report: dict[str, Any], received_at: float, now: float,
+                 counters_reset: dict[str, Any]|None = None) -> list[tuple[str, str, bool]]:
+    """The shelf health report as (label, value, warning) rows for the dialog. With counters_reset,
+    the counts at a reset (see messages.ResetShelfCounters), the restarts and crashes since then."""
     def number(key: str, source: dict[str, Any] = report) -> int|None:
         value = source.get(key)
         return value if isinstance(value, int) else None
@@ -68,10 +79,20 @@ def health_lines(report: dict[str, Any], received_at: float, now: float) -> list
     if isinstance(reason, str):
         rows.append(("Started by", reason, reason in messages.SHELF_CRASH_REASONS))
     starts = number("starts")
-    crashes = [f"{number(key)} {what}" for key, what in CRASH_COUNTERS if number(key)]
     if starts is not None:
-        rows.append(("Since power on", f"{starts} starts" + (", " + ", ".join(crashes) if crashes else ", no crashes"),
-                     bool(crashes)))
+        reset_at = counters_reset.get("reset_at") if counters_reset is not None else None
+        if counters_reset is not None and isinstance(reset_at, (int, float)):
+            def since(key: str) -> int:
+                base = counters_reset.get(key)
+                return max(0, (number(key) or 0) - (base if isinstance(base, int) else 0))
+            crashes = [counted(since(key), what) for key, what in CRASH_COUNTERS if since(key)]
+            label = COUNTERS_LABEL + time.strftime("%Y-%m-%d %H:%M", time.localtime(reset_at))
+            text = counted(since("starts"), "restarts")
+        else:
+            crashes = [counted(number(key) or 0, what) for key, what in CRASH_COUNTERS if number(key)]
+            label = COUNTERS_LABEL + "power on"
+            text = counted(starts, "starts")
+        rows.append((label, text + (", " + ", ".join(crashes) if crashes else ", no crashes"), bool(crashes)))
     heap, heap_min = number("heap_free"), number("heap_min_free")
     if heap is not None:
         text = f"{heap // 1024} kB free"
@@ -252,7 +273,7 @@ class DeveloperDialog:
         rows: list[tuple[str, str, bool]] = []
         stacks: list[tuple[str, int, bool]] = []
         if response.report is not None and response.received_at is not None:
-            rows += health_lines(response.report, response.received_at, time.time())
+            rows += health_lines(response.report, response.received_at, time.time(), response.counters_reset)
             stacks = stack_entries(response.report)
         if rows or response.last_crash is not None:
             # The last crash is kept by the backend, also before the first report since its start
@@ -270,6 +291,12 @@ class DeveloperDialog:
                             last = i == len(stacks) - 1
                             ui.label(f"{name} {free}" + (" bytes" if last else ", ")).classes(
                                 "whitespace-pre" + (" text-negative" if low else ""))
+                elif label.startswith(COUNTERS_LABEL):
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        ui.label(value).classes("text-negative" if warning else "")
+                        ui.button("Reset", on_click=self.reset_counters) \
+                            .props("no-caps flat dense color=primary padding='0 6px'") \
+                            .tooltip("Count restarts and crashes from now on. The shelf keeps counting since power on.")
                 else:
                     ui.label(value).classes(("text-negative " if warning else "") + ("font-mono text-xs" if label == "Backtrace" else ""))
 
@@ -366,6 +393,14 @@ class DeveloperDialog:
             logger.error(f"Disabling the tag reader of slot {slot_number} failed: {error}")
             self.d.done(f"Disabling the reader failed: {error}")
         self._set_busy(False)
+
+    async def reset_counters(self):
+        """Count the shelf's restarts and crashes from now on"""
+        response = await run.io_bound(link.client.exchange_message, messages.ResetShelfCounters())
+        if not isinstance(response, messages.BackendResponse) or response.status != "OK":
+            ui.notify("Failed to reset the counters" + (f": {response.status}" if isinstance(response, messages.BackendResponse) else ""),
+                      type="warning")
+        await self.update_health()
 
     def confirm_crash(self):
         """Crash the shelf on purpose after asking, to test the core dump"""
