@@ -198,6 +198,8 @@ void restapi_init(char *backend_address, uint32_t backend_port)
     config.max_uri_handlers = MAX_URI_HANDLERS;
     config.lru_purge_enable = true;
     config.server_port = REST_API_PORT;
+    // The default 4 KB left only 260 bytes of headroom in the health report, an overflow restarts the shelf
+    config.stack_size = 6 * 1024;
     // The web server of WiFi provisioning uses the default control port, and is still running for
     // a few seconds after the shelf has joined the network and this server is started
     config.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
