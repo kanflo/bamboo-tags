@@ -14,33 +14,43 @@
 #include "config.h"
 
 /*
-A tag contains the following data:
+A tag contains the following data, as a null terminated string:
 
-FLMNT/<tag version>/<owner name>/<owner roll id>/<manufacturer>/<filament type>/<fancy color name>/<rgba color>/<temperature>/<bed temperature>/<hash>/END/
+FLMNT/v1/<key>=<value>/<key>=<value>/.../<crc16>
 
-The FLMNT and END markers are used to find the filament data
-<tag version> : version of tag data, v1 for now
-<owner name> : name of owner, may be kept blank but isn't it fancy to be able to track a filament you borrowed?
-<owner roll id> : a owner defined roll ID, probably useless and may be left blank
-<manufacturer> : name of manufacturer, optional
-<filament type> : Bambulab style filament type, eg. 'GFL99' for plain PLA. A mandatory field
-<fancy color name> : Fancy name of color, optional
-<rgba color> : Color in hex, plain red would as you might guess FF0000FF
-<temperature> : Filament integer temperature in degrees Centigrade, optional
-<bed temperature> : Bed integer temperature in degrees Centigrade, optional
-<crc16> CRC16 CCITT-FALSE of all data between FLMNT/ and the bed temperature. Makes sure we don't get any read errors and use PETG settings for a PLA print (try it, it's a great learning experience)
+FLMNT is the start marker, v1 the version of the format. The fields are named by short keys:
 
-or perhaps an example:
+t   Bambu filament type code, eg. GFL99 for Generic PLA. Required
+c   Color as RGBA hex, eg. 00FF00FF. Required
+m   Maker
+cn  Color name
+nt  Nozzle temperature in degrees Centigrade, "min-max" or a single value, eg. 190-230
+bt  Bed temperature
+ct  Chamber temperature
+k   Pressure advance K factor, comma separated for several nozzle diameters with "@<diameter>",
+    eg. 0.020,0.032@0.6. A value without a diameter is for a 0.4 mm nozzle
+d   Filament diameter in mm, 1.75 if left out
 
-FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/354a/END/
+Only fields that are set are written, in the order above. Readers skip keys they do not know. A value
+cannot contain "/", it is written as "%2F" and "%" as "%25". The tag reader does not decode values,
+it only checks that the type and color are there.
 
-and to make sure there are no ambiguities regarding the hash calculation:
+<crc16> is the CRC16 CCITT-FALSE of the data between "FLMNT/" and "/<crc16>", 4 hex digits. It is
+always the last field, a tag that was cut short does not end in a matching CRC.
 
-char *tag = "v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50";
+An example, and the CRC calculation:
+
+FLMNT/v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/k=0.02/85d6
+
+char *tag = "v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/k=0.02";
 uint16_t crc = crc16(tag, strlen(tag));
-printf("crc:%04x\n", crc)
-% crc:354a
 
+The old format had the fields in fixed positions and an end marker:
+
+FLMNT/v1/<owner>/<roll id>/<maker>/<type code>/<color name>/<rgba color>/<temperature>/<bed temperature>/<crc16>/END/
+
+Tags in the old format are still read, and the backend has the shelf rewrite them in the new
+format. TODO: Remove the old format once all tags have been rewritten.
 */
 
 #define SUPPORTED_TAG_VERSION   (1)
@@ -62,6 +72,7 @@ typedef enum {
     tag_status_unformatted, // Unformatted tag read
     tag_error,              // Error reading or writing tag
     tag_error_too_long,     // The data does not fit in the user memory of the tag
+    tag_error_invalid,      // The data to write would not read back as a valid tag
 } tag_status_t;
 
 typedef struct {
@@ -71,7 +82,7 @@ typedef struct {
     SemaphoreHandle_t rc522_mutex;
                               // SPI bus mutex, only needed because of the rc522 implementation
     uint8_t *tag_data;        // Current tag data as null terminated string. NULL if none present of if tag is not foramatted
-    uint16_t tag_data_length; // Length of current tag data. 0 if none present
+    uint16_t tag_data_length; // Length of current tag data string, without the null terminator. 0 if none present
     uint8_t uid_str[RC522_PICC_UID_STR_BUFFER_SIZE_MAX];
 } tag_t;
 

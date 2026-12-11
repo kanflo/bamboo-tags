@@ -347,6 +347,22 @@ The backend talks to the shelf over HTTP on port 8000: `/ping`, `/status`,
 curl "http://<shelf address>:8000/status"
 ```
 
+### Tags
+
+The tag format is described in [main/tag.h](main/tag.h): named fields such as
+`t=GFL99` and `nt=190-230`, then a CRC. `/writetag?slot=N&tag=<data>` writes
+the data from the version on; the shelf adds `FLMNT/` and the CRC. With
+`&uid=<uid>` it only writes if the tag in the slot has that UID, and answers
+400 otherwise. The backend uses this when it writes on its own, as the spool
+may have been swapped in the meantime. `/version` has `"named_tags": true`; the
+backend and web app write no tags to a shelf without it, as older firmware
+frames them in the old format and can't read them back.
+
+Tags in the old format, with the fields in fixed positions and `/END/` after
+the CRC, are still read. When the backend sees one, it has the shelf rewrite
+it in the new format, without the owner and roll id. This is temporary, and
+goes once all tags are rewritten.
+
 ### Health
 
 `/health` answers with the shelf's health report as JSON. The shelf also POSTs

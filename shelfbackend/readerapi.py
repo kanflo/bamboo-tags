@@ -34,6 +34,7 @@ class ReaderAPI:
         self.reader_address = reader_address
         self.rest_api_address = rest_api_address
         self.session = requests.Session()
+        self._writes_named_tags: bool = False
 
     def ping(self) -> bool:
         """Pings the ESP32 tag reader to check if it is online. Returns True if the reader is online, False otherwise."""
@@ -179,8 +180,9 @@ class ReaderAPI:
     *    Rename the device, reflected in mDNS hostname
     *  /led?slot=<slot>&state=<state>
     *    Set led (slot:1..4, state:[off, ams_updating, ams_synced, ams_error]), returns "OK\n" or "ERROR\n"
-    *  /writetag?slot=<slot>&tag=<data>
-    *    Write tag led (slot:1..4, tag:url encoded tag data), returns "OK\n" or , "ERROR\n"
+    *  /writetag?slot=<slot>&tag=<data>[&uid=<uid>]
+    *    Write tag (slot:1..4, tag:url encoded tag data), returns "OK" or an HTTP error. With uid,
+    *    only if the tag in the slot has that UID
     *  /erasetag?slot=<slot>
     *    Erase tag (slot:1..4) so that it reads as unformatted, returns "OK" or an HTTP error
     *  /status
@@ -189,13 +191,26 @@ class ReaderAPI:
     *    Reboot the device
     """
 
-    def write_tag(self, slot_number: int, tag_data: str) -> bool:
-        """Writes a tag to the ESP32 tag reader. Returns True if successful, False otherwise.
-        Raises TagRejected with the reader's reason if it refuses the request."""
+    def writes_named_tags(self) -> bool:
+        """Whether the shelf firmware writes tags with named fields (esp32-tags/main/tag.h). Older
+        firmware frames the data in the old format and the tag would not read back."""
+        if self._writes_named_tags:
+            return True
+        # Not kept when False, the shelf may get new firmware
+        self._writes_named_tags = self.get_version().get("named_tags") is True
+        return self._writes_named_tags
+
+    def write_tag(self, slot_number: int, tag_data: str, uid: str|None = None) -> bool:
+        """Writes a tag to the ESP32 tag reader, only if the tag in the slot has the UID uid if
+        given. Returns True if successful, False otherwise. Raises TagRejected with the reader's
+        reason if it refuses the request."""
         try:
             # Encoded by hand: requests leaves "&", "#" and "+" in a URL as they are, which would cut
             # the tag data short or change it. "/" separates the fields, it is safe in a query.
-            response = self.session.get(f"http://{self.reader_address}/writetag?slot={slot_number}&tag={quote(tag_data, safe='/')}", timeout=10)
+            url = f"http://{self.reader_address}/writetag?slot={slot_number}&tag={quote(tag_data, safe='/')}"
+            if uid is not None:
+                url += f"&uid={quote(uid, safe='')}"
+            response = self.session.get(url, timeout=10)
             if 400 <= response.status_code < 500:
                 reason = response.text.strip() or response.reason
                 logging.error(f"Tag reader refused the tag: {response.status_code} {reason}")

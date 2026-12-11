@@ -109,8 +109,8 @@ class TestLastTagFile(DataDirTest):
         from datatypes.tag import Tag
         from webapp import tagdialog
         tag = Tag("04 AA")
-        tag.data = "v1/Me/0001/eSun/GFG99/Grey/949494ff/0/0"
-        tagdialog._save_last_tag(tag, 2)
+        tag.data = "v1/t=GFG99/c=949494ff/m=eSun/cn=Grey/nt=230-250/k=0.04"
+        tagdialog._save_last_tag(tag)
         loaded = tagdialog._load_last_tag()
         self.assertEqual((loaded.uid, loaded.data), (tag.uid, tag.data))
 

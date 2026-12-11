@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -34,20 +35,13 @@ _Static_assert(MAX_TAG_DATA_LENGTH % RC522_NXP_READ_SIZE == 0, "Tag data is read
 
 //#define TAG_DEBUG
 
-typedef enum {
-    field_start_marker = 0,
-    field_version,
-    field_owner,
-    field_id,
-    field_manfacturer,
-    field_bambu_filament_id,
-    field_human_color,
-    field_color_code,
-    field_temperature,
-    field_bed_temperature,
-    field_crc,
-    field_end_marker,
-} tag_field_t;
+// The required fields of the format with named fields
+#define TAG_FIELD_TYPE "t="
+#define TAG_FIELD_COLOR "c="
+// The old format has the fields in fixed positions, the version is field 0
+#define OLD_FIELD_TYPE      (4)
+#define OLD_FIELD_COLOR     (6)
+#define OLD_FIELD_COUNT     (9)
 
 tag_t tags[CONFIG_READER_COUNT];
 
@@ -94,122 +88,118 @@ uint16_t crc16(char *data, uint16_t length)
 }
 
 /**
- * @brief Parse tag
+ * @brief Parse tag data, see tag.h for the format. Both the format with named fields and the old
+ *        one with fields in fixed positions are valid.
  *
- * @param tag Tag data
- * @param tag_length Length of tag data
- * @return int16_t Length of tag data if tag is valid, else a negated tag_field_t
+ * @param tag Tag data, null terminated at tag_length - 1 by this function
+ * @param tag_length Length of the tag data buffer
+ * @param old_format Set to true for the old format, may be NULL
+ * @return int16_t Length of the tag data string if the tag is valid, else a negated tag_parse_status_t
  */
-static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
+static int16_t parse_tag(uint8_t *tag, uint16_t tag_length, bool *old_format)
 {
-    tag_parse_status_t tag_status = tag_ok;
-    bool valid = true;
-    bool done = false;
     tag[tag_length-1] = 0;
-    uint32_t i = 0;
-    uint32_t tag_version = 0;
-    uint16_t data_start_offset = 0;
-    uint32_t tag_crc = 0, calc_crc = 0;
-    char *token, *str, *tofree;
-    uint16_t tag_data_len = 0;
-    // Make sure tag is null terminated
-    tofree = str = strdup((char*) tag);  // We own str's memory now.
-    if (str == NULL) {
-        ESP_LOGE(TAG, "Out of memory parsing the tag");
+    const char *data = (const char*) tag;
+    size_t length = strlen(data);
+    const size_t start_length = strlen(TAG_START_MARKER TAG_DELIMITER);
+    if (old_format != NULL) {
+        *old_format = false;
+    }
+
+    if (strncmp(data, TAG_START_MARKER TAG_DELIMITER, start_length) != 0) {
+        ESP_LOGI(TAG, "Start syntax error");
         return -tag_esyntax;
     }
-    while (!done && (token = strsep(&str, TAG_DELIMITER))) {
-        ESP_LOGI(TAG, "%02" PRIu32 " : %-15s", i, token);
-        if (i < field_version) {
-            data_start_offset += strlen(token) + 1;
+    const char *payload = data + start_length;
+
+    // The version, "v<number>/"
+    char *version_end = NULL;
+    uint32_t tag_version = 0;
+    if (payload[0] == 'v') {
+        tag_version = strtoul(&payload[1], &version_end, 10);
+    }
+    if (version_end == NULL || version_end == &payload[1] || *version_end != TAG_DELIMITER[0]) {
+        ESP_LOGI(TAG, "Version syntax error");
+        return -tag_esyntax;
+    }
+    if (tag_version == 0 || tag_version > SUPPORTED_TAG_VERSION) {
+        ESP_LOGI(TAG, "Version error");
+        return -tag_eversion;
+    }
+
+    // TODO: Remove the old format, with "/END/" after the CRC, once all tags have been rewritten
+    size_t end = length;
+    bool old = false;
+    const char *end_markers[] = {TAG_DELIMITER TAG_END_MARKER TAG_DELIMITER, TAG_DELIMITER TAG_END_MARKER};
+    for (size_t i = 0; i < sizeof(end_markers) / sizeof(end_markers[0]); i++) {
+        size_t marker_length = strlen(end_markers[i]);
+        if (length >= marker_length && strcmp(&data[length - marker_length], end_markers[i]) == 0) {
+            end = length - marker_length;
+            old = true;
+            break;
         }
-        if (i > field_start_marker && i < field_crc) {
-            tag_data_len += 1 + strlen(token);
+    }
+
+    // The CRC is the last field, 4 hex digits. A tag that was cut short ends in something else.
+    const char *crc_start = &data[end];
+    while (crc_start > payload && crc_start[-1] != TAG_DELIMITER[0]) {
+        crc_start--;
+    }
+    if (crc_start <= version_end || &data[end] - crc_start != 4 || !isxdigit((int) crc_start[0]) ||
+        !isxdigit((int) crc_start[1]) || !isxdigit((int) crc_start[2]) || !isxdigit((int) crc_start[3])) {
+        ESP_LOGI(TAG, "Tag incomplete, no CRC");
+        return -tag_eincomplete;
+    }
+    // The fields and the CRC are separated by a delimiter
+    const char *fields_end = crc_start - 1;
+
+    // The filament type and color code are required. The old format has them in fixed positions,
+    // the version is field 0.
+    bool has_type = false, has_color = false;
+    uint16_t field = 0;
+    const char *f = payload;
+    while (f < fields_end) {
+        const char *f_end = memchr(f, TAG_DELIMITER[0], fields_end - f);
+        if (f_end == NULL) {
+            f_end = fields_end;
         }
-        switch (i) {
-            case field_start_marker:
-                if (strcmp(token, TAG_START_MARKER) != 0) {
-                    valid = false;
-                    tag_status = tag_esyntax;
-                    ESP_LOGI(TAG, "  Start syntax error");
-                    done = true;
-                }
-                break;
-            case field_version: {
-                    char *version_end = NULL;
-                    if (token[0] == 'v') {
-                        tag_version = strtoul(&token[1], &version_end, 10);
-                    }
-                    if (token[0] == 'v' && version_end != &token[1] && *version_end == 0) {
-                        if (tag_version == 0 || tag_version > SUPPORTED_TAG_VERSION) {
-                            valid = false;
-                            tag_status = tag_eversion;
-                            ESP_LOGI(TAG, "  Version error");
-                            done = true;
-                        }
-                    } else {
-                        valid = false;
-                        tag_status = tag_esyntax;
-                        ESP_LOGI(TAG, "  Version syntax error");
-                        done = true;
-                    }
-                    break;
+        size_t f_length = f_end - f;
+        if (old) {
+            if (field == OLD_FIELD_TYPE) {
+                has_type = f_length > 0;
+            } else if (field == OLD_FIELD_COLOR) {
+                has_color = f_length > 0;
             }
-            case field_bambu_filament_id:
-            case field_color_code:
-                if (strlen(token) == 0) {
-                    ESP_LOGI(TAG, "  Tag incomplete");
-                    tag_status = tag_eincomplete;
-                    valid = false;
-                    done = true;
-                }
-                break;
-            case field_crc:
-                tag_crc = (uint32_t) strtol(token, NULL, 16);
-                break;
-            case field_end_marker:
-                if (strcmp(token, TAG_END_MARKER) != 0) {
-                    tag_status = tag_esyntax;
-                    ESP_LOGI(TAG, "  End syntax error");
-                    valid = false;
-                }
-                done = true;
-                break;
+        } else {
+            if (f_length > 2 && strncmp(f, TAG_FIELD_TYPE, 2) == 0) {
+                has_type = true;
+            } else if (f_length > 2 && strncmp(f, TAG_FIELD_COLOR, 2) == 0) {
+                has_color = true;
             }
-        i++;
-    }
-    free(tofree);
-
-    if (valid && !done) {
-        // The data ended before the end marker
-        tag_status = tag_eincomplete;
-        valid = false;
-        ESP_LOGI(TAG, "  Tag incomplete");
-    }
-
-    // Only a tag that parsed has data to check, for others tag_data_len may be 0
-    if (valid) {
-        tag_data_len--;  // Strip the last /
-        char *data_start = (char*) &tag[data_start_offset];
-        calc_crc = crc16(data_start, tag_data_len);
-        if (calc_crc != tag_crc) {
-            tag_status = tag_ecrc;
-            valid = false;
-            ESP_LOGI(TAG, "  CRC error");
         }
+        field++;
+        f = f_end + 1;
+    }
+    if (old && field != OLD_FIELD_COUNT) {
+        ESP_LOGI(TAG, "%" PRIu16 " fields in an old format tag, not %d", field, OLD_FIELD_COUNT);
+        return -tag_esyntax;
+    }
+    if (!has_type || !has_color) {
+        ESP_LOGI(TAG, "Tag incomplete, no filament type or color");
+        return -tag_eincomplete;
     }
 
-    if (valid) {
-        ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32, tag_version, calc_crc);
-    } else {
-        ESP_LOGI(TAG, "Tag is invalid or unsupported (error %" PRIi16 ")", tag_status);
+    uint32_t tag_crc = (uint32_t) strtoul(crc_start, NULL, 16);
+    uint32_t calc_crc = crc16((char*) payload, fields_end - payload);
+    if (calc_crc != tag_crc) {
+        ESP_LOGI(TAG, "CRC error");
+        return -tag_ecrc;
     }
-
-    if (valid) {
-        return tag_data_len;
-    } else {
-        return -tag_status;
+    ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32 "%s", tag_version, calc_crc, old ? ", old format" : "");
+    if (old_format != NULL) {
+        *old_format = old;
     }
+    return (int16_t) length;
 }
 
 /**
@@ -358,7 +348,7 @@ tag_status_t tag_read_internal(uint32_t index)
         read_count--;
     }
 
-    int16_t status = parse_tag(tag->tag_data, tag->tag_data_length);
+    int16_t status = parse_tag(tag->tag_data, tag->tag_data_length, NULL);
     if (status > 0) {
         tag->tag_data_length = status;
     } else {
@@ -368,11 +358,6 @@ tag_status_t tag_read_internal(uint32_t index)
         //tag->tag_data = NULL;
         tag_status = (tag_status_t) status;
     }
-#if 0
-    // If enabling, remember to comment out xSemaphoreTake in tag_write(...)
-    const char *data = "FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/354a/END/";
-    return tag_write(tag, (uint8_t*) data, strlen(data));
-#endif
 
     return tag_status;
 }
@@ -381,14 +366,20 @@ tag_status_t tag_read_internal(uint32_t index)
  * @brief Write tag data.
  *
  * @param tag The tag
- * @param data The data
- * @param length Length of data
- * @return tag_status_t Outcome of write operation
+ * @param data The data, framed and null terminated, see tag.h
+ * @param length Length of data, including the null terminator
+ * @return tag_status_t Outcome of write operation, tag_error_invalid if the data would not read
+ *         back as a valid tag
  */
 tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 {
     assert(index < CONFIG_READER_COUNT);
     ESP_LOGI(TAG, "Writing %" PRIu16 " bytes to tag in slot %lu", length, index);
+    if (length == 0 || data[length - 1] != 0 || parse_tag(data, length, NULL) < 0) {
+        // It would not read back as a valid tag
+        ESP_LOGE(TAG, "Not writing invalid tag data to slot %lu", index);
+        return tag_error_invalid;
+    }
     if (reader_get_state(index) == reader_state_disabled) {
         ESP_LOGE(TAG, "The reader of slot %lu is disabled, not writing", index);
         return tag_error;
@@ -451,8 +442,6 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
     return tag_status;
 }
 
-// Bytes written in addition to the parsed tag data: "FLMNT/", "/<crc16>/END/" and the null terminator
-#define TAG_WRITE_OVERHEAD (strlen(TAG_START_MARKER "/") + strlen("/0000/" TAG_END_MARKER "/") + 1)
 // Bytes to erase when the length of the written data is unknown, covers the start marker
 #define TAG_MIN_ERASE_LENGTH (2 * RC522_NXP_PAGE_SIZE)
 
@@ -487,7 +476,7 @@ tag_status_t tag_erase(uint32_t index)
         xSemaphoreGive(tag->rc522_mutex);
         return tag_error;
     }
-    int16_t remaining_size = tag_valid(index) ? tag->tag_data_length + TAG_WRITE_OVERHEAD : TAG_MIN_ERASE_LENGTH;
+    int16_t remaining_size = tag_valid(index) ? tag->tag_data_length + 1 : TAG_MIN_ERASE_LENGTH;
     uint16_t max_length = user_memory_size(tag->picc);
     if (max_length == 0) {
         ESP_LOGE(TAG, "Unknown tag type %s in slot %lu, not erasing", rc522_picc_type_name(tag->picc->type), index);
@@ -559,18 +548,3 @@ tag_t *tag_get(uint32_t index)
     assert(index < CONFIG_READER_COUNT);
     return &tags[index];
 }
-
-#ifdef __TAG_TESTING__
-void main()
-{
-    uint8_t *valid_tag = "FLMNT/v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/354a/END";
-    uint8_t *version_tag = "FLMNT/v2/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/479d/END";
-    uint8_t *syntax_tag = "FLMT/v2/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50/479d/END";
-    //ESP_LOGI(TAG, "%04x", crc16(tag, strlen(tag)));
-    (void) parse_tag(valid_tag);
-    ESP_LOGI(TAG, "---");
-    (void) parse_tag(version_tag);
-    ESP_LOGI(TAG, "---");
-    (void) parse_tag(syntax_tag);
-}
-#endif // __TAG_TESTING__

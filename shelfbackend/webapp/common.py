@@ -20,12 +20,10 @@ from settings import SettingType
 logger = logging.getLogger(__name__)
 
 
-# The fields of the tag data, "v1/owner/serial/maker/type code/color name/color code/temp/bed temp"
-TAG_FIELD_COUNT = 9
 # The most bytes of tag data (UTF-8) that fit on the smallest tag the shelf takes, an NTAG213 with
-# 140 bytes of user memory. The shelf adds 17 bytes: "FLMNT/", "/<crc16>/END/" and a null.
-# Larger tags fit 160 - 17 = 143 bytes, the shelf reads no more.
-MAX_TAG_DATA_BYTES = 140 - 17
+# 140 bytes of user memory. The shelf adds 12 bytes: "FLMNT/", "/<crc16>" and a null.
+# Larger tags fit 160 - 12 = 148 bytes, the shelf reads no more.
+MAX_TAG_DATA_BYTES = 140 - 12
 
 # Filament weight of a fresh roll in grams
 FRESH_ROLL_FILAMENT_WEIGHT = 1000
@@ -97,25 +95,31 @@ def get_filaments(client: ShelfClient) -> list[dict[str, Any]]|None:
     return response.filaments
 
 
+def tag_bytes(tag: Tag) -> int:
+    """Bytes of tag data, to compare with MAX_TAG_DATA_BYTES"""
+    return len(tag.encode().encode("utf-8"))
+
+
 def write_tag(client: ShelfClient, slot_index: int, tag: Tag) -> str|None:
     """Write a tag in a slot via the ESP32 tag reader, retrying a few times.
     Returns None on success or an error message."""
-    if str(tag.data).count("/") != TAG_FIELD_COUNT - 1:
-        # A "/" in a name, it separates the fields and the tag would read as unwritten
-        return "'/' is not allowed in the owner, maker or color name"
-    too_long = len(str(tag.data).encode("utf-8")) - MAX_TAG_DATA_BYTES
+    too_long = tag_bytes(tag) - MAX_TAG_DATA_BYTES
     if too_long > 0:
-        return f"The tag text is {too_long} byte{'s' if too_long > 1 else ''} too long, shorten the owner, maker or color name"
+        return f"The tag text is {too_long} byte{'s' if too_long > 1 else ''} too long, shorten the maker or color name"
     response = client.exchange_message(messages.GetShelfAddress())
     if not isinstance(response, messages.GetShelfAddressResponse) or response.shelf_address is None:
         logger.error("Failed to get shelf address from backend")
         return "Failed to get shelf address from backend"
     api = readerapi.ReaderAPI(response.shelf_address, response.rest_api_address)
+    if not api.writes_named_tags():
+        # It would write the tag in a format it cannot read back
+        return "Update the shelf firmware before writing tags"
     for attempt in range(4):
         if attempt > 0:
             time.sleep(5)
         try:
-            if api.write_tag(slot_index+1, str(tag.data)):
+            # Only the tag that was edited, the spool may have been swapped since
+            if api.write_tag(slot_index+1, tag.encode(), tag.uid or None):
                 return None
         except readerapi.TagRejected as e:
             # The shelf refused the data, eg. too long for the tag, retrying does not help

@@ -31,7 +31,7 @@ import journallog
 from bambooconfig import cfg
 from safefile import write_atomically
 from settings import BackendSettings, SettingType, BAMBU_REGION, OPTIONAL_SETTINGS
-from readerapi import ReaderAPI, DEFAULT_PORT as SHELF_DEFAULT_PORT
+from readerapi import ReaderAPI, TagRejected, DEFAULT_PORT as SHELF_DEFAULT_PORT
 import shelfdiscovery
 from printersync import LED_OFF, PrinterSync
 from snitch import ShelfSnitch
@@ -45,6 +45,9 @@ logger = logging.getLogger(__name__)
 PRINTER_SYNC_INTERVAL = 2.0
 # Seconds before trying again to set an LED that could not be set
 LED_RETRY_INTERVAL = 30.0
+# Seconds before a tag in the old format is rewritten again if rewriting it failed.
+# TODO: Remove the rewriting once all tags are in the new format
+TAG_REWRITE_RETRY_INTERVAL = 60.0
 # How long to look for a started print job in Bambu Cloud, and how often
 PRINT_JOB_FETCH_TIMEOUT = 10 * 60
 PRINT_JOB_FETCH_INTERVAL = 30
@@ -75,8 +78,6 @@ class Filament(peewee.Model):
     color_code = peewee.CharField()
     type_code = peewee.CharField()
     maker = peewee.CharField()
-    owner = peewee.CharField()
-    owner_serial = peewee.CharField()
     # Remaining filament in grams
     weight = peewee.IntegerField()
     # Weight of the empty spool in grams, None if unknown
@@ -190,8 +191,13 @@ def migrate_database():
     for name, field in [("state", PrintJob.state), ("progress", PrintJob.progress), ("ended_at", PrintJob.ended_at)]:
         if name not in job_columns:
             operations.append(migrator.add_column("printjob", name, field))
+    added = len(operations)
+    # The owner and roll id are no longer on the tags
+    for name in ["owner", "owner_serial"]:
+        if name in columns:
+            operations.append(migrator.drop_column("filament", name))
     if len(operations) > 0:
-        logging.info(f"Migrating database, adding {len(operations)} column(s)")
+        logging.info(f"Migrating database, adding {added} and dropping {len(operations) - added} column(s)")
         migrate(*operations)
     if "initial_weight" not in columns:
         # Take the existing rolls as full rolls of DEFAULT_INITIAL_WEIGHT, or of what is left if that is more
@@ -347,6 +353,8 @@ class FilamentBackend:
         self.led_states: list[str|None] = [None] * SHELF_SLOT_COUNT
         # When to try again to set an LED that could not be set, eg. while the tag reader is offline
         self.led_retry_at: list[float] = [0.0] * SHELF_SLOT_COUNT
+        # When a tag in the old format was last rewritten, by UID
+        self.tag_rewrites: dict[str, float] = {}
         # LED changes for the tag reader, set by a thread as the HTTP call may be slow
         self.led_queue: queue.Queue[tuple[int, str]] = queue.Queue()
         # The print job, see print_job_status(). A print job has been seen to start and not end.
@@ -700,6 +708,37 @@ class FilamentBackend:
         self.shelf.set_slot_tag(slot_index, tag)
         self.add_tag_to_db(tag)
         self.printer_sync.restart(slot_index)
+        if tag.is_old_format:
+            self.rewrite_old_tag(slot_index, tag)
+
+    def rewrite_old_tag(self, slot_index: int, tag: Tag) -> threading.Thread|None:
+        """Have the shelf rewrite a tag in the old format in the new one, in a thread, which is
+        returned. The shelf reports the rewritten tag as found. TODO: Remove once all tags are in
+        the new format."""
+        reader: ReaderAPI|None = self.reader
+        now = time.time()
+        if reader is None or self.ota_in_progress:
+            return None
+        if now - self.tag_rewrites.get(tag.uid, -TAG_REWRITE_RETRY_INTERVAL) < TAG_REWRITE_RETRY_INTERVAL:
+            logger.debug(f"The tag {tag.uid} was rewritten less than {TAG_REWRITE_RETRY_INTERVAL:.0f} s ago")
+            return None
+        self.tag_rewrites[tag.uid] = now
+        data = tag.encode()
+        def rewrite():
+            if not reader.writes_named_tags():
+                logger.info(f"Not rewriting the tag {tag.uid} in slot {slot_index} in the new format, the shelf firmware is too old")
+                return
+            logger.info(f"Rewriting the tag {tag.uid} in slot {slot_index} in the new format: {data}")
+            try:
+                # Only the same tag, the spool may have been swapped
+                if reader.write_tag(slot_index + 1, data, tag.uid):
+                    return
+                logger.error(f"🔴 Could not rewrite the tag {tag.uid} in slot {slot_index}, trying again when it is read")
+            except TagRejected as e:
+                logger.error(f"🔴 The shelf did not rewrite the tag {tag.uid} in slot {slot_index}: {e}")
+        thread = threading.Thread(target=rewrite, name="tag-rewrite", daemon=True)
+        thread.start()
+        return thread
 
     def sync_printer(self):
         """Send the tags of the slots that are not in sync to the printer, again until the AMS
@@ -1043,7 +1082,7 @@ class FilamentBackend:
             filament = Filament.get(Filament.uid == tag.uid) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
             updated: bool = False
             # The fields that come from the tag, the weights are kept
-            for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "owner_serial"]:
+            for field in ["filament_description", "color_name", "color_code", "type_code", "maker"]:
                 value = getattr(tag, field)
                 if getattr(filament, field) != value:
                     setattr(filament, field, value)
@@ -1060,8 +1099,6 @@ class FilamentBackend:
                             color_code = tag.color_code,
                             type_code = tag.type_code,
                             maker = tag.maker,
-                            owner = tag.owner,
-                            owner_serial = tag.owner_serial,
                             weight = 0,
                             empty_spool_weight = lookup_empty_spool_weight(tag.maker, tag.type_code))
 
@@ -1393,8 +1430,6 @@ class FilamentBackend:
                     "color_code": r.color_code, # pyright: ignore[reportUnknownMemberType]
                     "type_code": r.type_code, # pyright: ignore[reportUnknownMemberType]
                     "maker": r.maker, # pyright: ignore[reportUnknownMemberType]
-                    "owner": r.owner, # pyright: ignore[reportUnknownMemberType]
-                    "owner_serial": r.owner_serial, # pyright: ignore[reportUnknownMemberType]
                     "weight": r.weight, # pyright: ignore[reportUnknownMemberType]
                     "empty_spool_weight": r.empty_spool_weight, # pyright: ignore[reportUnknownMemberType]
                     "initial_weight": r.initial_weight, # pyright: ignore[reportUnknownMemberType]
@@ -1409,7 +1444,7 @@ class FilamentBackend:
             logger.info(f"🟠 Received update filament request: {msg.filament}")
             try:
                 filament = Filament.get_by_id(msg.filament["id"]) # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
-                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "owner", "weight", "empty_spool_weight", "initial_weight", "weighed_at"]:
+                for field in ["filament_description", "color_name", "color_code", "type_code", "maker", "weight", "empty_spool_weight", "initial_weight", "weighed_at"]:
                     if field in msg.filament:
                         setattr(filament, field, msg.filament[field]) # pyright: ignore[reportUnknownArgumentType]
                 filament.updated_at = datetime.now().astimezone(timezone.utc)
@@ -1569,7 +1604,7 @@ if __name__ == "__main__":
     db.init(database, pragmas={"foreign_keys": 1})
     db.connect()
     migrate_database()
-    # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", owner = "Johan", weight = 42)
+    # f = Filament.create(uid = "11:22:33:44", filament_description = "Filament", color_name = "Devilish Orange", color_code = "ff0000ff", type_code = "CFL100", maker = "PolyTerra", weight = 42)
     logging.info("🔵 Starting Filament Backend App")
     backend = FilamentBackend(reduce_chatter = args.reduce_chatter)
     # Pick up the tags already in the shelf, clients get them when they connect

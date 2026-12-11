@@ -36,7 +36,7 @@ The shelf has one arm per AMS slot, each with a green and a red LED at its tip. 
 
 When you put a roll of filament in the AMS and its tagged box in the matching slot on the shelf, the shelf reads the tag and sends it to the backend. The backend sets up the AMS slot with the filament type and color. When that is done, it tells the shelf, which shows the slot as synced on its LED.
 
-If a tag is blank, you can write it from the web app with the filament in the box: owner, maker, type, color and, for a fresh roll, its weight.
+If a tag is blank, you can write it from the web app with the filament in the box: maker, type, color, temperatures, K factor and, for a fresh roll, its weight.
 
 ## System design
 

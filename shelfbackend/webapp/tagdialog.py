@@ -11,7 +11,7 @@ from safefile import write_atomically
 from datatypes.tag import Tag
 import messages
 from webapp.backendlink import link
-from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, get_filaments, get_spool_weights, lookup_spool_weight, write_tag
+from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, MAX_TAG_DATA_BYTES, get_spool_weights, lookup_spool_weight, tag_bytes, write_tag
 from webapp.widgets import FormDialog, Quiet
 
 logger = logging.getLogger(__name__)
@@ -39,41 +39,26 @@ def _load_last_tag() -> Tag|None:
     return tag
 
 
-def _save_last_tag(tag: Tag, next_serial: int):
-    """Save the written tag and the serial number the next new tag gets"""
-    write_atomically(cfg.last_tag_file, yaml.dump({"uid": tag.uid, "data": tag.data, "next_serial": next_serial}))
+def _save_last_tag(tag: Tag):
+    """Save the written tag, the next new tag starts from it"""
+    write_atomically(cfg.last_tag_file, yaml.dump({"uid": tag.uid, "data": tag.data}))
 
 
-def _parse_serial(serial: Any) -> int|None:
-    """A tag serial number is four or more hex digits"""
+# The nozzle diameters with a K factor input, the common Bambu nozzles
+K_NOZZLES: list[float] = [0.2, 0.4, 0.6, 0.8]
+# Limits of the inputs
+MAX_TEMPERATURE = 400
+MAX_K = 2.0
+
+
+def _float(value: Any) -> float|None:
+    """The value of a number input with decimals, None if empty"""
+    if value is None or str(value).strip() == "":
+        return None
     try:
-        return int(str(serial), 16)
+        return float(value)
     except ValueError:
         return None
-
-
-def _next_serial() -> int:
-    """The serial number of a new tag, a counter that only increases. It is saved with the last
-    written tag, and never goes below the last tag or any tag in the filament database, so a lost
-    counter file does not hand out a serial again."""
-    data = _load_last_tag_file()
-    candidates: list[int] = [1]
-    saved = data.get("next_serial")
-    if isinstance(saved, int):
-        candidates.append(saved)
-    last_tag = _load_last_tag()
-    if last_tag is not None:
-        serial = _parse_serial(last_tag.owner_serial)
-        if serial is not None:
-            candidates.append(serial + 1)
-    filaments = get_filaments(link.client)
-    if filaments is None:
-        logger.warning("Could not get the filaments from the backend, the tag serial number is based on the saved counter only")
-    for filament in filaments or []:
-        serial = _parse_serial(filament.get("owner_serial"))
-        if serial is not None:
-            candidates.append(serial + 1)
-    return max(candidates)
 
 
 def _int(value: Any) -> int|None:
@@ -108,11 +93,13 @@ class TagDialog:
 
         old_tag = _load_last_tag()
         if self.fresh_tag and old_tag is not None:
-            # Start from the previously written tag
-            if old_tag.owner is not None:
-                self.tag.owner = old_tag.owner
+            # Start from the previously written tag, the next spool is often the same filament
             self.tag.maker = old_tag.maker
             self.tag.type_code = old_tag.type_code
+            self.tag.set_nozzle_temp(old_tag.nozzle_temp_min, old_tag.nozzle_temp_max)
+            self.tag.bed_temp = old_tag.bed_temp
+            self.tag.chamber_temp = old_tag.chamber_temp
+            self.tag.k_factors = old_tag.k_factors
 
         color_code = self.tag.color_code or "000000"
         color_code = f"#{color_code[:6]}"
@@ -123,15 +110,29 @@ class TagDialog:
         else:
             selected = "Generic PLA" if "Generic PLA" in options else options[0]
 
-        self.d = FormDialog(host, f"{'Write new' if self.fresh_tag else 'Edit'} filament in slot {slot_index+1}")
+        self.d = FormDialog(host, f"{'Write new' if self.fresh_tag else 'Edit'} filament in slot {slot_index+1}", width="34rem")
         with self.d.body:
-            self.owner = ui.input("Owner", value=self.tag.owner or "").classes("w-full")
             self.type = ui.select(options, label="Filament type", value=selected, with_input=True,
                                   on_change=self._on_maker_or_type_changed).classes("w-full")
             self.maker = ui.input("Maker", value=self.tag.maker, on_change=self._on_maker_or_type_changed).classes("w-full")
             with ui.row().classes("w-full gap-3 no-wrap"):
-                self.color_name = ui.input("Color", value=self.tag.color_name).classes("flex-1")
+                self.color_name = ui.input("Color", value=self.tag.color_name,
+                                           on_change=self._update_size).classes("flex-1")
                 self.color = ui.color_input("Color code", value=color_code, preview=True).classes("w-40")
+
+            ui.label("Temperatures (°C)").classes("text-subtitle2 mt-2")
+            with ui.element("div").classes("grid grid-cols-2 sm:grid-cols-4 gap-x-3 w-full"):
+                self.nozzle_min = self._number("Nozzle min", self.tag.nozzle_temp_min, 0)
+                self.nozzle_max = self._number("Nozzle max", self.tag.nozzle_temp_max, 0)
+                self.bed = self._number("Bed", self.tag.bed_temp, 0)
+                self.chamber = self._number("Chamber", self.tag.chamber_temp, 0)
+            ui.label("Pressure advance K factor, per nozzle diameter").classes("text-subtitle2 mt-2")
+            k_factors = self.tag.k_factors
+            with ui.element("div").classes("grid grid-cols-2 sm:grid-cols-4 gap-x-3 w-full"):
+                self.k_inputs: dict[float, ui.number] = {
+                    nozzle: self._number(f"{nozzle} mm", k_factors.get(nozzle), 3) for nozzle in K_NOZZLES
+                }
+            self.size_label = ui.label("").classes("text-xs opacity-70")
             if self.fresh_tag:
                 ui.separator().classes("my-2")
                 # On by default, most new tags go on new rolls
@@ -147,6 +148,57 @@ class TagDialog:
                 ui.label("For a fresh roll, weigh it to learn the weight of the empty spool.").classes("text-xs opacity-70")
         self.d.add_close_button()
         self.save_button = self.d.add_button("Write tag", self.save, primary=True)
+        self._update_size()
+
+    def _number(self, label: str, value: float|None, decimals: int) -> ui.number:
+        """A number input that updates the size of the tag data"""
+        return ui.number(label, value=value, min=0, precision=decimals, on_change=self._update_size)
+
+    def _edited_tag(self) -> Tag:
+        """A copy of the tag with the values of the dialog"""
+        tag = Tag("0")
+        tag.copy(self.tag)
+        # The format of the color code is RRGGBBAA, the color input has no alpha
+        tag.color_code = str(self.color.value or "#000000").lower().replace("#", "")[:6] + "ff"
+        tag.color_name = str(self.color_name.value)
+        tag.maker = str(self.maker.value)
+        tag.type_code = self._selected_type_code()
+        tag.set_nozzle_temp(_int(self.nozzle_min.value), _int(self.nozzle_max.value))
+        tag.bed_temp = _int(self.bed.value)
+        tag.chamber_temp = _int(self.chamber.value)
+        # K factors of other nozzle diameters on the tag are kept
+        k_factors = tag.k_factors
+        for nozzle, element in self.k_inputs.items():
+            k = _float(element.value)
+            if k is None:
+                k_factors.pop(nozzle, None)
+            else:
+                k_factors[nozzle] = k
+        tag.k_factors = k_factors
+        return tag
+
+    def _validate(self) -> str|None:
+        """An error message for values that cannot be written, or None"""
+        low, high = _int(self.nozzle_min.value), _int(self.nozzle_max.value)
+        for name, value in [("nozzle", low), ("nozzle", high), ("bed", _int(self.bed.value)), ("chamber", _int(self.chamber.value))]:
+            if value is not None and not 0 < value <= MAX_TEMPERATURE:
+                return f"The {name} temperature must be between 1 and {MAX_TEMPERATURE} °C"
+        if low is not None and high is not None and low > high:
+            return "The lowest nozzle temperature is above the highest"
+        for nozzle, element in self.k_inputs.items():
+            k = _float(element.value)
+            if k is not None and not 0 < k <= MAX_K:
+                return f"The K factor for {nozzle} mm must be between 0 and {MAX_K}"
+        return None
+
+    def _update_size(self):
+        """Show how much of the tag the data takes"""
+        if not hasattr(self, "size_label"):
+            # Called while the dialog is being built
+            return
+        size = tag_bytes(self._edited_tag())
+        self.size_label.text = f"{size} of {MAX_TAG_DATA_BYTES} bytes on the tag"
+        self.size_label.classes(replace="text-xs " + ("text-negative" if size > MAX_TAG_DATA_BYTES else "opacity-70"))
 
     async def open(self):
         self.d.open()
@@ -185,6 +237,7 @@ class TagDialog:
 
     def _on_maker_or_type_changed(self):
         """Follow the known spool weight for the maker and filament type unless the user has edited it"""
+        self._update_size()
         if not self.fresh_tag or self.spool_weight_edited:
             return
         self.quiet.set(self.spool_weight, lookup_spool_weight(self.spool_weights, str(self.maker.value), self._selected_type_code()))
@@ -211,20 +264,14 @@ class TagDialog:
         self.spool_weight_edited = True
 
     async def save(self):
+        error = self._validate()
+        if error is not None:
+            self.d.done(error)
+            return
         self.d.set_buttons_enabled(False)
         self.d.busy("Writing filament tag...")
 
-        new_serial: int|None = None
-        # The format of the color code is RRGGBBAA, the color input has no alpha
-        self.tag.color_code = str(self.color.value or "#000000").lower().replace("#", "")[:6] + "ff"
-        self.tag.color_name = str(self.color_name.value)
-        self.tag.maker = str(self.maker.value)
-        self.tag.owner = str(self.owner.value)
-        self.tag.type_code = self._selected_type_code()
-        if self.tag.owner_serial == "":
-            # A new tag gets the next serial number
-            new_serial = await run.io_bound(_next_serial)
-            self.tag.owner_serial = f"{new_serial:04x}"
+        self.tag = self._edited_tag()
         filament_weight = _int(self.filament_weight.value) if self.fresh_tag else None
         spool_weight = _int(self.spool_weight.value) if self.fresh_tag else None
         # The filament weight of a fresh roll is what 100% left means
@@ -241,13 +288,7 @@ class TagDialog:
             self.d.set_buttons_enabled(True)
             return
 
-        if new_serial is not None:
-            next_serial = new_serial + 1
-        else:
-            # An edited tag keeps its serial, keep the counter
-            saved = _load_last_tag_file().get("next_serial")
-            next_serial = saved if isinstance(saved, int) else 1
-        _save_last_tag(self.tag, next_serial)
+        _save_last_tag(self.tag)
         published: bool = await run.io_bound(self._publish, filament_weight, spool_weight, initial_weight)
         self.d.close()
         if published:

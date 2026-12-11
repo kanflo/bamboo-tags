@@ -464,7 +464,11 @@ static esp_err_t version_handler(httpd_req_t *req)
 
     (void) httpd_resp_send_str(req, "  \"version\": \"");
     (void) httpd_resp_send_str(req, BUILD_FULL_REV);
-    (void) httpd_resp_send_str(req, "\"\n");
+    (void) httpd_resp_send_str(req, "\",\n");
+
+    // Tags are written with named fields, see tag.h. The backend does not write tags to a shelf
+    // without it, it would write them in a format the shelf cannot read back.
+    (void) httpd_resp_send_str(req, "  \"named_tags\": true\n");
 
     (void) httpd_resp_send_str(req, "}\n");
     status = httpd_resp_send_chunk(req, NULL, 0);
@@ -565,6 +569,8 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     bool request_ok = false;
     esp_err_t status = ESP_FAIL;
     tag_status_t tag_status = tag_error;
+    // The UID the tag in the slot must have, empty for any tag
+    char uid[RC522_PICC_UID_STR_BUFFER_SIZE_MAX] = {0};
 
     // Read URL query string, extra byte for null termination.
     buf_len = httpd_req_get_url_query_len(req) + 1;
@@ -615,6 +621,12 @@ static esp_err_t writetag_handler(httpd_req_t *req)
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot parameter");
                     break;
                 }
+                if (httpd_query_key_value(buf, "uid", encoded_param_data, buf_len) == ESP_OK) {
+                    // Room for an encoded UID, the decoder does not null terminate
+                    char decoded[3 * RC522_PICC_UID_STR_BUFFER_SIZE_MAX] = {0};
+                    example_uri_decode(decoded, encoded_param_data, strnlen(encoded_param_data, sizeof(decoded) - 1));
+                    strlcpy(uid, decoded, sizeof(uid));
+                }
             } else {
                 httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing slot/tag parameters");
                 break;
@@ -623,15 +635,22 @@ static esp_err_t writetag_handler(httpd_req_t *req)
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing parameters");
             break;
         }
+        if (uid[0] != 0 && strcmp(uid, (char*) tag_get_uid(slot_number - 1)) != 0) {
+            // Eg. the spool was swapped since the writer read the tag
+            ESP_LOGW(TAG, "Not writing slot %" PRIu32 ", the tag is not %s", slot_number, uid);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Another tag is in the slot");
+            break;
+        }
         request_ok = true;
     } while(0);
 
     if (request_ok) {
-        size_t write_data_len = strlen(tag_data) + strlen("FLMNT//354a/END/") + 1;
+        // The format is described in tag.h
+        size_t write_data_len = strlen(tag_data) + strlen("FLMNT//0000") + 1;
         write_data = malloc(write_data_len);
         if (write_data) {
             uint16_t crc = crc16(tag_data, strlen(tag_data));
-            snprintf(write_data, write_data_len, "FLMNT/%s/%04x/END/", tag_data, crc);
+            snprintf(write_data, write_data_len, "FLMNT/%s/%04x", tag_data, crc);
             ESP_LOGD(TAG, "write_data=%s", write_data);
             // Reads the tag back too, which updates the tag data /status reports
             tag_status = tag_write(slot_number - 1, (uint8_t*) write_data, write_data_len);
@@ -660,6 +679,9 @@ static esp_err_t writetag_handler(httpd_req_t *req)
     } else if (request_ok && tag_status == tag_error_too_long) {
         ESP_LOGI(TAG, "Write tag API call errored, the data is too long");
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Tag data too long for the tag");
+    } else if (request_ok && tag_status == tag_error_invalid) {
+        ESP_LOGI(TAG, "Write tag API call errored, the data is not a valid tag");
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Not a valid tag, the filament type or color is missing");
     } else if (request_ok) {
         ESP_LOGI(TAG, "Write tag API call errored");
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Error writing tag");

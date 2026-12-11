@@ -189,7 +189,7 @@ class FilamentEditDialog:
     STATE_EMPTY = "Empty"
     DEFAULT_NOMINAL_WEIGHT = 1000
     # The filament keys stored on the tag
-    TAG_KEYS = ["maker", "type_code", "color_name", "color_code", "owner"]
+    TAG_KEYS = ["maker", "type_code", "color_name", "color_code"]
 
     def __init__(self, page: FilamentsPage, filament: dict[str, Any], spool_weights: list[dict[str, Any]]):
         self.page = page
@@ -223,15 +223,14 @@ class FilamentEditDialog:
 
         self.d = FormDialog(page.dialog_host, "Edit filament", width="34rem")
         with self.d.body:
-            ui.label(f"UID {filament.get('uid', '')} · serial {filament.get('owner_serial', '')}").classes("text-caption opacity-70")
+            ui.label(f"UID {filament.get('uid', '')}").classes("text-caption opacity-70")
             with ui.element("div").classes("grid grid-cols-1 sm:grid-cols-2 gap-x-3 w-full"):
                 self.maker = ui.input("Maker", value=str(filament.get("maker", "")), on_change=self._on_spool_changed)
                 self.type = ui.select(type_names, label="Filament type", value=selected, with_input=True,
                                       on_change=self._on_spool_changed)
                 self.color_name = ui.input("Color name", value=str(filament.get("color_name", "")))
                 self.color = ui.color_input("Color", value=self.initial_color, preview=True)
-                self.owner = ui.input("Owner", value=str(filament.get("owner", "")))
-            self.tag_inputs = [self.maker, self.type, self.color_name, self.color, self.owner]
+            self.tag_inputs = [self.maker, self.type, self.color_name, self.color]
             if not self.tag_present:
                 for element in self.tag_inputs:
                     element.disable()
@@ -351,10 +350,6 @@ class FilamentEditDialog:
             self._compute_weights()
         except ValueError as e:
             return str(e)
-        if self.tag_present:
-            for element in [self.maker, self.color_name, self.owner]:
-                if "/" in str(element.value):
-                    return "'/' is not allowed"
         return None
 
     def get_filament(self) -> dict[str, Any]:
@@ -372,7 +367,6 @@ class FilamentEditDialog:
             return f
         f["maker"] = str(self.maker.value).strip()
         f["color_name"] = str(self.color_name.value).strip()
-        f["owner"] = str(self.owner.value).strip()
         color = str(self.color.value or "").lower()
         if color and color != self.initial_color:
             # Keep the alpha channel of the original color code, or make it opaque
@@ -450,7 +444,6 @@ class FilamentEditDialog:
         tag.type_code = filament["type_code"]
         tag.color_name = filament["color_name"]
         tag.color_code = filament["color_code"]
-        tag.owner = filament["owner"]
         # Re-parse to get an updated filament description
         tag = Tag(uid, tag.data)
         logger.info(f"Writing tag {tag} in slot {slot_index+1}")
