@@ -425,5 +425,6 @@ void led_init()
     for (uint32_t i = 0; i < CONFIG_READER_COUNT; i++) {
         led_states[i] = led_state_off;
     }
-    xTaskCreate(led_task, "led_task", 5*512, NULL, 21, &led_handle);
+    // 2.5 kB left only 476 bytes of headroom
+    xTaskCreate(led_task, "led_task", 4*1024, NULL, 21, &led_handle);
 }
