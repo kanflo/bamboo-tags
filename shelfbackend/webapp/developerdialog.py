@@ -65,12 +65,16 @@ NO_REPORT_TEXT = ("No health report from the shelf since the backend started. Th
 
 # The label of the row with the restart and crash counters starts with this, it has a Reset button
 COUNTERS_LABEL = "Since "
+# The label of the row with the tag readers' states and fault counters, it has a Reset button
+READERS_LABEL = "Readers"
 
 
 def health_lines(report: dict[str, Any], received_at: float, now: float,
-                 counters_reset: dict[str, Any]|None = None) -> list[tuple[str, str, bool]]:
+                 counters_reset: dict[str, Any]|None = None,
+                 reader_counters_reset: dict[str, Any]|None = None) -> list[tuple[str, str, bool]]:
     """The shelf health report as (label, value, warning) rows for the dialog. With counters_reset,
-    the counts at a reset (see messages.ResetShelfCounters), the restarts and crashes since then."""
+    the counts at a reset (see messages.ResetShelfCounters), the restarts and crashes since then.
+    With reader_counters_reset (see messages.ResetReaderCounters), the readers' faults since then."""
     def number(key: str, source: dict[str, Any] = report) -> int|None:
         value = source.get(key)
         return value if isinstance(value, int) else None
@@ -134,22 +138,34 @@ def health_lines(report: dict[str, Any], received_at: float, now: float,
     if isinstance(slots, list):
         readers: list[str] = []
         problems = False
+        base_slots = reader_counters_reset.get("slots") if reader_counters_reset is not None else None
+        reset_at = reader_counters_reset.get("reset_at") if reader_counters_reset is not None else None
         for index, slot in enumerate(slots):
             if not isinstance(slot, dict) or not isinstance(slot.get("reader"), str):
                 continue
+
+            def since(key: str) -> int:
+                """The count since the reset, all of it if not reset"""
+                base = base_slots[index] if isinstance(base_slots, list) and index < len(base_slots) else None
+                base_count = base.get(key) if isinstance(base, dict) else None
+                return max(0, (number(key, slot) or 0) - (base_count if isinstance(base_count, int) else 0))
+
             state: str = slot["reader"]
             text = f"{index + 1} {state}"
             details: list[str] = []
-            if number("disabled_count", slot):
-                details.append(f"disabled {number('disabled_count', slot)}x")
-            if number("reader_errors", slot):
-                details.append(f"{number('reader_errors', slot)} errors")
+            if since("disabled_count"):
+                details.append(f"disabled {since('disabled_count')}x")
+            if since("reader_errors"):
+                details.append(f"{since('reader_errors')} errors")
             if details:
                 text += f" ({', '.join(details)})"
             readers.append(text)
-            problems = problems or state != "ok" or bool(number("disabled_count", slot))
+            problems = problems or state != "ok" or bool(since("disabled_count"))
         if readers:
-            rows.append(("Readers", ", ".join(readers), problems))
+            text = ", ".join(readers)
+            if isinstance(reset_at, (int, float)):
+                text += time.strftime("; faults since %Y-%m-%d %H:%M", time.localtime(reset_at))
+            rows.append((READERS_LABEL, text, problems))
     version = report.get("version")
     if isinstance(version, str):
         rows.append(("Firmware", f"{version}, ESP-IDF {report.get('idf_version', '?')}", False))
@@ -310,7 +326,8 @@ class DeveloperDialog:
         rows: list[tuple[str, str, bool]] = []
         stacks: list[tuple[str, int, bool]] = []
         if response.report is not None and response.received_at is not None:
-            rows += health_lines(response.report, response.received_at, time.time(), response.counters_reset)
+            rows += health_lines(response.report, response.received_at, time.time(), response.counters_reset,
+                                 response.reader_counters_reset)
             stacks = stack_entries(response.report)
         if rows or response.last_crash is not None:
             # The last crash is kept by the backend, also before the first report since its start
@@ -337,6 +354,12 @@ class DeveloperDialog:
                         ui.button("Reset", on_click=self.reset_counters) \
                             .props("no-caps flat dense color=primary padding='0 6px'") \
                             .tooltip("Count restarts and crashes from now on. The shelf keeps counting since power on.")
+                elif label == READERS_LABEL:
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        ui.label(value).classes("text-negative" if warning else "")
+                        ui.button("Reset", on_click=self.reset_reader_counters) \
+                            .props("no-caps flat dense color=primary padding='0 6px'") \
+                            .tooltip("Count the readers' errors and disables from now on. The shelf counts since it started.")
                 else:
                     ui.label(value).classes(("text-negative " if warning else "") + ("font-mono text-xs" if label == "Backtrace" else ""))
 
@@ -439,6 +462,14 @@ class DeveloperDialog:
         response = await run.io_bound(link.client.exchange_message, messages.ResetShelfCounters())
         if not isinstance(response, messages.BackendResponse) or response.status != "OK":
             ui.notify("Failed to reset the counters" + (f": {response.status}" if isinstance(response, messages.BackendResponse) else ""),
+                      type="warning")
+        await self.update_health()
+
+    async def reset_reader_counters(self):
+        """Count the tag readers' errors and disables from now on"""
+        response = await run.io_bound(link.client.exchange_message, messages.ResetReaderCounters())
+        if not isinstance(response, messages.BackendResponse) or response.status != "OK":
+            ui.notify("Failed to reset the reader counters" + (f": {response.status}" if isinstance(response, messages.BackendResponse) else ""),
                       type="warning")
         await self.update_health()
 

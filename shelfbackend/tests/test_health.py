@@ -85,6 +85,50 @@ class TestBackendHealth(unittest.TestCase):
         self.assertIsNone(self.backend.shelf_counters_reset)
         self.assertIsNone(self.backend.load_shelf_counters_reset())
 
+    def reader_report(self, errors: int, disabled: int, **fields) -> dict:
+        slots = [{"tags_read": 1, "read_errors": 0, "reader": "ok", "reader_errors": 0, "disabled_count": 0}
+                 for _ in range(4)]
+        slots[1].update({"reader_errors": errors, "disabled_count": disabled})
+        return report(slots=slots, **fields)
+
+    def readers_row(self, r: dict) -> tuple[str, bool]:
+        response_reset = self.backend.reader_counters_reset
+        return next((value, warning) for label, value, warning in health_lines(r, time.time(), time.time(), None, response_reset)
+                    if label == "Readers")
+
+    def test_reader_counters_reset(self):
+        r = self.reader_report(5, 2)
+        self.send(r)
+        self.assertIn("2 ok (disabled 2x, 5 errors)", self.readers_row(r)[0])
+        self.backend.handle_message(None, messages.ResetReaderCounters(), False)
+        self.assertEqual(self.backend.sent[-1].status, "OK")
+        # Kept over a restart of the backend, and answered
+        self.assertEqual(self.backend.load_reader_counters_reset()["slots"][1], {"reader_errors": 5, "disabled_count": 2})
+        self.backend.handle_message(None, messages.GetShelfHealth(), False)
+        self.assertEqual(self.backend.sent[-1].reader_counters_reset["slots"][1]["reader_errors"], 5)
+        value, warning = self.readers_row(r)
+        self.assertTrue(value.startswith("1 ok, 2 ok, 3 ok, 4 ok; faults since "), value)
+        self.assertFalse(warning)
+
+        # More errors after the reset
+        r = self.reader_report(7, 2, uptime_s=900)
+        self.send(r)
+        self.assertIn("2 ok (2 errors)", self.readers_row(r)[0])
+
+    def test_reader_counters_reset_dropped_at_restart(self):
+        self.send(self.reader_report(5, 2, starts=3))
+        self.backend.reset_reader_counters()
+        # The shelf restarted, without a crash: its readers count from 0 again
+        r = self.reader_report(1, 0, starts=4, uptime_s=5)
+        self.send(r)
+        self.assertIsNone(self.backend.reader_counters_reset)
+        self.assertIsNone(self.backend.load_reader_counters_reset())
+        self.assertIn("2 ok (1 errors)", self.readers_row(r)[0])
+
+    def test_reader_counters_reset_without_report(self):
+        self.backend.handle_message(None, messages.ResetReaderCounters(), False)
+        self.assertEqual(self.backend.sent[-1].status, "No report")
+
     def test_counters_reset_without_report(self):
         self.backend.handle_message(None, messages.ResetShelfCounters(), False)
         self.assertEqual(self.backend.sent[-1].status, "No report")

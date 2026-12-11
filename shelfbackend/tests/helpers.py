@@ -66,6 +66,7 @@ def make_backend() -> FilamentBackend:
     backend.shelf_health_at = None
     backend.shelf_crash = None
     backend.shelf_counters_reset = None
+    backend.reader_counters_reset = None
     backend.settings = BackendSettings()
     backend.ota_in_progress = False
     backend.tag_rewrites = {}

@@ -28,6 +28,7 @@ DATABASE_FILE = "filaments.sql"
 LAST_TAG_FILE = "last_tag.yaml"
 SHELF_CRASH_FILE = "shelf_crash.json"
 SHELF_COUNTERS_FILE = "shelf_counters.json"
+READER_COUNTERS_FILE = "reader_counters.json"
 FIRMWARE_DIR = "firmware"
 
 
@@ -83,6 +84,11 @@ class BambooConfig:
     def shelf_counters_file(self) -> str:
         """The shelf's restart and crash counters when they were last reset in the web app"""
         return os.path.join(self.data_dir, SHELF_COUNTERS_FILE)
+
+    @property
+    def reader_counters_file(self) -> str:
+        """The tag readers' fault counters when they were last reset in the web app"""
+        return os.path.join(self.data_dir, READER_COUNTERS_FILE)
 
     @property
     def firmware_dir(self) -> str:

@@ -344,6 +344,7 @@ class FilamentBackend:
         # The last crash the shelf reported, see ShelfHealthResponse. Kept in a file.
         self.shelf_crash: dict[str, Any]|None = self.load_shelf_crash()
         self.shelf_counters_reset: dict[str, Any]|None = self.load_shelf_counters_reset()
+        self.reader_counters_reset: dict[str, Any]|None = self.load_reader_counters_reset()
 
         # Sends the tags to the printer until the AMS slots match, see sync_printer()
         self.printer_sync = PrinterSync(SHELF_SLOT_COUNT)
@@ -860,6 +861,12 @@ class FilamentBackend:
             # The counters count since power on, the reset is of no use after a power off
             logger.info("The shelf was powered off since its counters were reset, they count since power on again")
             self.set_shelf_counters_reset(None)
+        if self.reader_counters_reset is not None and (
+                count(report, "starts") != count(self.reader_counters_reset, "starts")
+                or count(report, "uptime_s") < count(self.reader_counters_reset, "uptime_s")):
+            # The readers count since the shelf started
+            logger.info("The shelf restarted since its reader counters were reset, they count since the start again")
+            self.set_reader_counters_reset(None)
         if new_start:
             # The counters start from 0 at each start
             return
@@ -917,6 +924,52 @@ class FilamentBackend:
             pass
         except OSError as e:
             logger.error(f"Failed to save the shelf's counters to {cfg.shelf_counters_file}: {e}")
+
+    def reset_reader_counters(self) -> bool:
+        """Keep the readers' fault counters of the latest health report, the web app shows the
+        counts since then. False if no report has arrived."""
+        report = self.shelf_health
+        if report is None:
+            return False
+        def number(source: dict[str, Any], key: str) -> int:
+            value = source.get(key)
+            return value if isinstance(value, int) else 0
+        slots = report.get("slots")
+        counters: dict[str, Any] = {
+            "reset_at": time.time(), "starts": number(report, "starts"), "uptime_s": number(report, "uptime_s"),
+            "slots": [{key: number(slot if isinstance(slot, dict) else {}, key) for key in messages.READER_RESET_COUNTERS}
+                      for slot in (slots if isinstance(slots, list) else [])],
+        }
+        logger.info(f"The tag readers' counters were reset at {counters['slots']}")
+        self.set_reader_counters_reset(counters)
+        return True
+
+    def set_reader_counters_reset(self, counters: dict[str, Any]|None):
+        self.reader_counters_reset = counters
+        try:
+            if counters is None:
+                os.remove(cfg.reader_counters_file)
+            else:
+                write_atomically(cfg.reader_counters_file, json.dumps(counters, indent=4))
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.error(f"Failed to save the tag readers' counters to {cfg.reader_counters_file}: {e}")
+
+    def load_reader_counters_reset(self) -> dict[str, Any]|None:
+        """The counters saved by reset_reader_counters, None if none or unreadable"""
+        try:
+            with open(cfg.reader_counters_file, "r") as f:
+                counters = json.load(f)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as e:
+            logger.error(f"Cannot read the tag readers' counters from {cfg.reader_counters_file}: {e}")
+            return None
+        if not isinstance(counters, dict) or not isinstance(counters.get("reset_at"), (int, float)) \
+                or not isinstance(counters.get("slots"), list):
+            return None
+        return counters
 
     def load_shelf_counters_reset(self) -> dict[str, Any]|None:
         """The counters saved by reset_shelf_counters, None if none or unreadable"""
@@ -1269,9 +1322,11 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.GetShelfHealth):
             self.send_message(sock, messages.ShelfHealthResponse(self.shelf_health, self.shelf_health_at, self.shelf_crash,
-                                                                 self.shelf_counters_reset))
+                                                                 self.shelf_counters_reset, self.reader_counters_reset))
         elif isinstance(msg, messages.ResetShelfCounters):
             self.send_message(sock, messages.BackendResponse("OK" if self.reset_shelf_counters() else "No report"))
+        elif isinstance(msg, messages.ResetReaderCounters):
+            self.send_message(sock, messages.BackendResponse("OK" if self.reset_reader_counters() else "No report"))
         elif isinstance(msg, messages.ListClients):
             logger.info(f"Received client list request")
             client_list: list[Client] = []
