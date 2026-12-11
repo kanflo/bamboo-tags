@@ -1,5 +1,6 @@
 """The Developer Tools dialog, shown in the Settings page with developer_mode in the config file."""
 
+import json
 import logging
 import subprocess
 import time
@@ -192,6 +193,33 @@ def crash_lines(last_crash: dict[str, Any]|None, now: float) -> list[tuple[str, 
     return rows
 
 
+def crash_report(last_crash: dict[str, Any]) -> tuple[str, str]:
+    """The last crash of the shelf as a text file to download, (file name, text): a summary, the
+    command that decodes the backtrace and the crash as the backend keeps it"""
+    crash: dict[str, Any] = last_crash.get("crash") if isinstance(last_crash.get("crash"), dict) else {}
+    version = last_crash.get("version", "unknown")
+    received_at = last_crash.get("received_at")
+    stamp = time.localtime(received_at) if isinstance(received_at, (int, float)) else None
+    backtrace = crash.get("backtrace")
+    addresses = " ".join(a for a in backtrace if isinstance(a, str)) if isinstance(backtrace, list) else ""
+    lines = [
+        "Bamboo Tags shelf crash",
+        f"Reported:  {time.strftime('%Y-%m-%d %H:%M:%S', stamp) if stamp else '?'}",
+        f"Firmware:  {version}, ELF SHA256 {crash.get('elf_sha256', '?')}...",
+        f"Task:      {crash.get('task', '?')}",
+        f"PC:        {crash.get('pc', '?')}",
+        f"Exception: cause {crash.get('exc_cause', '?')}, address {crash.get('exc_vaddr', '?')}",
+        f"Backtrace: {addresses or 'none'}" + (" (corrupted)" if crash.get("backtrace_corrupted") else ""),
+        "",
+    ]
+    if addresses:
+        lines += ["Decode the backtrace in esp32-tags/:",
+                  f"xtensa-esp32s3-elf-addr2line -pfiaC -e release/bambootags-{version}.elf {addresses}", ""]
+    lines += ["As reported:", json.dumps(last_crash, indent=4, sort_keys=True), ""]
+    name = f"shelf-crash-{time.strftime('%Y%m%d-%H%M%S', stamp) if stamp else 'unknown'}.txt"
+    return name, "\n".join(lines)
+
+
 STATUS_COLORS: dict[str, str] = {"active": "positive", "failed": "negative", "activating": "warning", "deactivating": "warning"}
 
 
@@ -332,6 +360,7 @@ class DeveloperDialog:
         if rows or response.last_crash is not None:
             # The last crash is kept by the backend, also before the first report since its start
             rows += crash_lines(response.last_crash, time.time())
+        last_crash = response.last_crash if isinstance(response.last_crash, dict) and isinstance(response.last_crash.get("crash"), dict) else None
         if not rows:
             return
         self.health_grid.clear()
@@ -360,6 +389,12 @@ class DeveloperDialog:
                         ui.button("Reset", on_click=self.reset_reader_counters) \
                             .props("no-caps flat dense color=primary padding='0 6px'") \
                             .tooltip("Count the readers' errors and disables from now on. The shelf counts since it started.")
+                elif label == "Last crash" and last_crash is not None:
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        ui.label(value).classes("text-negative" if warning else "")
+                        ui.button("Download", on_click=lambda crash=last_crash: self.download_crash(crash)) \
+                            .props("no-caps flat dense color=primary padding='0 6px'") \
+                            .tooltip("The crash as a text file, with the command that decodes the backtrace")
                 else:
                     ui.label(value).classes(("text-negative " if warning else "") + ("font-mono text-xs" if label == "Backtrace" else ""))
 
@@ -464,6 +499,11 @@ class DeveloperDialog:
             ui.notify("Failed to reset the counters" + (f": {response.status}" if isinstance(response, messages.BackendResponse) else ""),
                       type="warning")
         await self.update_health()
+
+    def download_crash(self, last_crash: dict[str, Any]):
+        """Download the last crash of the shelf as a text file, see crash_report"""
+        name, text = crash_report(last_crash)
+        ui.download.content(text, name, "text/plain")
 
     async def reset_reader_counters(self):
         """Count the tag readers' errors and disables from now on"""

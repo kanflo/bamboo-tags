@@ -13,7 +13,7 @@ import readerapi
 from bambooconfig import cfg
 from tests.helpers import make_backend
 from webapp.backendlink import BackendLink, LOST_CONNECTION_GRACE
-from webapp.developerdialog import stack_entries, crash_lines, format_duration, health_lines
+from webapp.developerdialog import stack_entries, crash_lines, crash_report, format_duration, health_lines
 
 CRASH = {"task": "led_task", "pc": "0x42001234", "backtrace": ["0x42001234", "0x42005678"],
          "backtrace_corrupted": False, "exc_cause": 29, "exc_vaddr": "0x00000010", "elf_sha256": "0123456789"}
@@ -273,6 +273,20 @@ class TestHealthLines(unittest.TestCase):
         # Older than a day is not a warning
         self.assertFalse(crash_lines({"crash": CRASH, "received_at": now - 2 * 86400}, now)[0][2])
         self.assertEqual(crash_lines(None, now), [("Last crash", "none reported", False)])
+
+    def test_crash_report(self):
+        received_at = time.mktime((2026, 12, 11, 14, 2, 3, 0, 0, -1))
+        name, text = crash_report({"crash": CRASH, "received_at": received_at, "version": "20261205-abc123"})
+        self.assertEqual(name, "shelf-crash-20261211-140203.txt")
+        self.assertIn("Task:      led_task", text)
+        self.assertIn("xtensa-esp32s3-elf-addr2line -pfiaC -e release/bambootags-20261205-abc123.elf 0x42001234 0x42005678", text)
+        self.assertIn('"exc_cause": 29', text)
+
+    def test_crash_report_without_backtrace(self):
+        name, text = crash_report({"crash": {"task": "main"}})
+        self.assertEqual(name, "shelf-crash-unknown.txt")
+        self.assertIn("Backtrace: none", text)
+        self.assertNotIn("addr2line", text)
 
     def test_durations(self):
         self.assertEqual(format_duration(42), "42 s")
