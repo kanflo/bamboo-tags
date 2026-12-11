@@ -65,6 +65,14 @@ def filament_type(type_code: str) -> str:
     return TYPE_CODE_PREFIXES.get(type_code[:3], "PLA")
 
 
+def nozzle_temperatures(tag: Tag) -> tuple[int, int]:
+    """The min and max nozzle temperature of the tag for the AMS slot, 0 for a tag without
+    them as the printer was sent before tags had temperatures"""
+    if tag.nozzle_temp_min is None or tag.nozzle_temp_max is None:
+        return 0, 0
+    return tag.nozzle_temp_min, tag.nozzle_temp_max
+
+
 class ConnectAttemptFilter(logging.Filter):
     """Demote pybambu's repeated "Connect: Attempting Connection" to DEBUG while the printer is unreachable.
 
@@ -202,7 +210,7 @@ class BambuPrinter:
                         #"tray_uuid":"00000000000000000000000000000001",  #Not standard
                         }
                     }
-        logger.info(f"Setting AMS slot {tray_id} to {type} {code} {color}")
+        logger.info(f"Setting AMS slot {tray_id} to {type} {code} {color} {nozzle_temp_min}-{nozzle_temp_max}°C")
         logger.debug(f"{ams_update}")
         sent: bool = self.bambu_client.publish(ams_update) # pyright: ignore[reportUnknownMemberType]
         if not sent:
@@ -310,8 +318,8 @@ class BambuPrinter:
         if isinstance(message, messages.TagFound):
             # Dropped if the printer is offline, the backend sends it again when it is online
             tag: Tag = message.tag
-            # TODO: We're currently not allowed to change print temperature
-            self.change_filament(message.slot_index, tag.type_code, filament_type(tag.type_code), tag.color_code, 0, 0)
+            self.change_filament(message.slot_index, tag.type_code, filament_type(tag.type_code), tag.color_code,
+                                 *nozzle_temperatures(tag))
         elif isinstance(message, messages.UpdatePrinterSettings):
             if await self.connect(settings_message=message):
                 logger.info("Connected to printer")
