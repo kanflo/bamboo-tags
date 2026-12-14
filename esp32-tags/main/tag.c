@@ -25,7 +25,6 @@ static const char *TAG = "tag";
 
 #define TAG_DELIMITER "/"
 #define TAG_START_MARKER "FLMNT"
-#define TAG_END_MARKER "END"
 
 //#define RC522_NXP_PAGE_SIZE (4)
 #define RC522_NXP_READ_SIZE (RC522_NXP_PAGE_SIZE * 4)
@@ -35,13 +34,9 @@ _Static_assert(MAX_TAG_DATA_LENGTH % RC522_NXP_READ_SIZE == 0, "Tag data is read
 
 //#define TAG_DEBUG
 
-// The required fields of the format with named fields
+// The required fields
 #define TAG_FIELD_TYPE "t="
 #define TAG_FIELD_COLOR "c="
-// The old format has the fields in fixed positions, the version is field 0
-#define OLD_FIELD_TYPE      (4)
-#define OLD_FIELD_COLOR     (6)
-#define OLD_FIELD_COUNT     (9)
 
 tag_t tags[CONFIG_READER_COUNT];
 
@@ -88,23 +83,18 @@ uint16_t crc16(char *data, uint16_t length)
 }
 
 /**
- * @brief Parse tag data, see tag.h for the format. Both the format with named fields and the old
- *        one with fields in fixed positions are valid.
+ * @brief Parse tag data, see tag.h for the format
  *
  * @param tag Tag data, null terminated at tag_length - 1 by this function
  * @param tag_length Length of the tag data buffer
- * @param old_format Set to true for the old format, may be NULL
  * @return int16_t Length of the tag data string if the tag is valid, else a negated tag_parse_status_t
  */
-static int16_t parse_tag(uint8_t *tag, uint16_t tag_length, bool *old_format)
+static int16_t parse_tag(uint8_t *tag, uint16_t tag_length)
 {
     tag[tag_length-1] = 0;
     const char *data = (const char*) tag;
     size_t length = strlen(data);
     const size_t start_length = strlen(TAG_START_MARKER TAG_DELIMITER);
-    if (old_format != NULL) {
-        *old_format = false;
-    }
 
     if (strncmp(data, TAG_START_MARKER TAG_DELIMITER, start_length) != 0) {
         ESP_LOGI(TAG, "Start syntax error");
@@ -127,25 +117,13 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length, bool *old_format)
         return -tag_eversion;
     }
 
-    // TODO: Remove the old format, with "/END/" after the CRC, once all tags have been rewritten
-    size_t end = length;
-    bool old = false;
-    const char *end_markers[] = {TAG_DELIMITER TAG_END_MARKER TAG_DELIMITER, TAG_DELIMITER TAG_END_MARKER};
-    for (size_t i = 0; i < sizeof(end_markers) / sizeof(end_markers[0]); i++) {
-        size_t marker_length = strlen(end_markers[i]);
-        if (length >= marker_length && strcmp(&data[length - marker_length], end_markers[i]) == 0) {
-            end = length - marker_length;
-            old = true;
-            break;
-        }
-    }
-
     // The CRC is the last field, 4 hex digits. A tag that was cut short ends in something else.
-    const char *crc_start = &data[end];
+    const char *end = &data[length];
+    const char *crc_start = end;
     while (crc_start > payload && crc_start[-1] != TAG_DELIMITER[0]) {
         crc_start--;
     }
-    if (crc_start <= version_end || &data[end] - crc_start != 4 || !isxdigit((int) crc_start[0]) ||
+    if (crc_start <= version_end || end - crc_start != 4 || !isxdigit((int) crc_start[0]) ||
         !isxdigit((int) crc_start[1]) || !isxdigit((int) crc_start[2]) || !isxdigit((int) crc_start[3])) {
         ESP_LOGI(TAG, "Tag incomplete, no CRC");
         return -tag_eincomplete;
@@ -153,10 +131,8 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length, bool *old_format)
     // The fields and the CRC are separated by a delimiter
     const char *fields_end = crc_start - 1;
 
-    // The filament type and color code are required. The old format has them in fixed positions,
-    // the version is field 0.
+    // The filament type and color code are required
     bool has_type = false, has_color = false;
-    uint16_t field = 0;
     const char *f = payload;
     while (f < fields_end) {
         const char *f_end = memchr(f, TAG_DELIMITER[0], fields_end - f);
@@ -164,25 +140,12 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length, bool *old_format)
             f_end = fields_end;
         }
         size_t f_length = f_end - f;
-        if (old) {
-            if (field == OLD_FIELD_TYPE) {
-                has_type = f_length > 0;
-            } else if (field == OLD_FIELD_COLOR) {
-                has_color = f_length > 0;
-            }
-        } else {
-            if (f_length > 2 && strncmp(f, TAG_FIELD_TYPE, 2) == 0) {
-                has_type = true;
-            } else if (f_length > 2 && strncmp(f, TAG_FIELD_COLOR, 2) == 0) {
-                has_color = true;
-            }
+        if (f_length > 2 && strncmp(f, TAG_FIELD_TYPE, 2) == 0) {
+            has_type = true;
+        } else if (f_length > 2 && strncmp(f, TAG_FIELD_COLOR, 2) == 0) {
+            has_color = true;
         }
-        field++;
         f = f_end + 1;
-    }
-    if (old && field != OLD_FIELD_COUNT) {
-        ESP_LOGI(TAG, "%" PRIu16 " fields in an old format tag, not %d", field, OLD_FIELD_COUNT);
-        return -tag_esyntax;
     }
     if (!has_type || !has_color) {
         ESP_LOGI(TAG, "Tag incomplete, no filament type or color");
@@ -195,10 +158,7 @@ static int16_t parse_tag(uint8_t *tag, uint16_t tag_length, bool *old_format)
         ESP_LOGI(TAG, "CRC error");
         return -tag_ecrc;
     }
-    ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32 "%s", tag_version, calc_crc, old ? ", old format" : "");
-    if (old_format != NULL) {
-        *old_format = old;
-    }
+    ESP_LOGI(TAG, "Tag is valid, version=%" PRIu32 " crc=0x%04" PRIx32, tag_version, calc_crc);
     return (int16_t) length;
 }
 
@@ -348,7 +308,7 @@ tag_status_t tag_read_internal(uint32_t index)
         read_count--;
     }
 
-    int16_t status = parse_tag(tag->tag_data, tag->tag_data_length, NULL);
+    int16_t status = parse_tag(tag->tag_data, tag->tag_data_length);
     if (status > 0) {
         tag->tag_data_length = status;
     } else {
@@ -375,7 +335,7 @@ tag_status_t tag_write(uint32_t index, uint8_t *data, uint16_t length)
 {
     assert(index < CONFIG_READER_COUNT);
     ESP_LOGI(TAG, "Writing %" PRIu16 " bytes to tag in slot %lu", length, index);
-    if (length == 0 || data[length - 1] != 0 || parse_tag(data, length, NULL) < 0) {
+    if (length == 0 || data[length - 1] != 0 || parse_tag(data, length) < 0) {
         // It would not read back as a valid tag
         ESP_LOGE(TAG, "Not writing invalid tag data to slot %lu", index);
         return tag_error_invalid;

@@ -8,7 +8,7 @@ from datatypes.tag import Tag
 
 class TestFraming(unittest.TestCase):
     def setUp(self):
-        tag = Tag("04 AA", "v1/Me/0001/eSun/GFG99/Grey/949494ff/0/0")
+        tag = Tag("04 AA", "v1/t=GFG99/c=949494ff/m=eSun/cn=Grey")
         self.data = framing.encode(messages.ShelfUpdated(1.0)) + framing.encode(messages.TagFound(1, tag))
 
     def test_one_byte_at_a_time(self):

@@ -34,7 +34,6 @@ class ReaderAPI:
         self.reader_address = reader_address
         self.rest_api_address = rest_api_address
         self.session = requests.Session()
-        self._writes_named_tags: bool = False
 
     def ping(self) -> bool:
         """Pings the ESP32 tag reader to check if it is online. Returns True if the reader is online, False otherwise."""
@@ -190,15 +189,6 @@ class ReaderAPI:
     *  /reboot
     *    Reboot the device
     """
-
-    def writes_named_tags(self) -> bool:
-        """Whether the shelf firmware writes tags with named fields (esp32-tags/main/tag.h). Older
-        firmware frames the data in the old format and the tag would not read back."""
-        if self._writes_named_tags:
-            return True
-        # Not kept when False, the shelf may get new firmware
-        self._writes_named_tags = self.get_version().get("named_tags") is True
-        return self._writes_named_tags
 
     def write_tag(self, slot_number: int, tag_data: str, uid: str|None = None) -> bool:
         """Writes a tag to the ESP32 tag reader, only if the tag in the slot has the UID uid if

@@ -111,9 +111,6 @@ def write_tag(client: ShelfClient, slot_index: int, tag: Tag) -> str|None:
         logger.error("Failed to get shelf address from backend")
         return "Failed to get shelf address from backend"
     api = readerapi.ReaderAPI(response.shelf_address, response.rest_api_address)
-    if not api.writes_named_tags():
-        # It would write the tag in a format it cannot read back
-        return "Update the shelf firmware before writing tags"
     for attempt in range(4):
         if attempt > 0:
             time.sleep(5)

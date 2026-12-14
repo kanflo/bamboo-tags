@@ -7,7 +7,7 @@ from datatypes.amsslot import AMSSlot
 from datatypes.shelf import FilamentShelf
 from datatypes.tag import Tag
 
-TAG = Tag("04 AA", "v1/Me/0001/eSun/GFG99/Grey/949494ff/0/0")
+TAG = Tag("04 AA", "v1/t=GFG99/c=949494ff/m=eSun/cn=Grey")
 T = 1000.0
 
 

@@ -21,16 +21,12 @@ class FakeReader:
     """Stands in for ReaderAPI, records the LED states set"""
     reader_address = "127.0.0.1:8000"
 
-    def __init__(self, ok: bool = True, named_tags: bool = True):
+    def __init__(self, ok: bool = True):
         self.ok = ok
-        self.named_tags = named_tags
         self.leds: list[tuple[int, str]] = []
         self.log_levels: list[str] = []
         # (slot number, data, uid) of the written tags
         self.written: list[tuple[int, str, str|None]] = []
-
-    def writes_named_tags(self) -> bool:
-        return self.named_tags
 
     def write_tag(self, slot_number: int, tag_data: str, uid: str|None = None) -> bool:
         self.written.append((slot_number, tag_data, uid))
@@ -69,7 +65,6 @@ def make_backend() -> FilamentBackend:
     backend.reader_counters_reset = None
     backend.settings = BackendSettings()
     backend.ota_in_progress = False
-    backend.tag_rewrites = {}
     backend.forget_leds()
     backend.sent = []
     backend.send_message = lambda sock, message: backend.sent.append(message) or True

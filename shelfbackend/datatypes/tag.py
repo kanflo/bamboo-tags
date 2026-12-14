@@ -5,12 +5,6 @@ The format of a tag is described in esp32-tags/main/tag.h. The tag reader adds "
 data and "/<crc16>" after it, here the data is from the version on:
 
 v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/ct=45/k=0.02,0.032@0.6/d=1.75
-
-Tags in the old format, with the fields in fixed positions, are read too:
-
-v1/<owner>/<roll id>/<maker>/<type code>/<color name>/<rgba color>/<temperature>/<bed temperature>
-
-They are written in the new format. TODO: Remove the old format once all tags have been rewritten.
 """
 
 import json
@@ -30,8 +24,6 @@ TAG_START = "FLMNT/"
 # The nozzle diameter of a K factor without one, and the filament diameter if none is given
 DEFAULT_NOZZLE_DIAMETER = 0.4
 DEFAULT_FILAMENT_DIAMETER = 1.75
-# The fields of the old format after the version
-OLD_FIELD_COUNT = 8
 
 # The keys of the fields, written in this order
 KEY_TYPE = "t"
@@ -58,16 +50,11 @@ def unescape(value: str) -> str:
 
 
 def strip_frame(data: str) -> str:
-    """The tag data without what the tag reader adds, "FLMNT/" and the CRC, and "/END/" of the old
-    format. Data without "FLMNT/" is returned as it is."""
+    """The tag data without what the tag reader adds, "FLMNT/" and the CRC. Data without "FLMNT/"
+    is returned as it is."""
     if not data.startswith(TAG_START):
         return data
-    body = data[len(TAG_START):]
-    for end in ("/END/", "/END"):
-        if body.endswith(end):
-            body = body[:-len(end)]
-            break
-    return body.rsplit("/", 1)[0]
+    return data[len(TAG_START):].rsplit("/", 1)[0]
 
 
 def format_number(value: float) -> str:
@@ -96,20 +83,10 @@ def format_k_factors(factors: dict[float, float]) -> str:
     return ",".join(entries)
 
 
-def _positive_int(text: str) -> int|None:
-    """A temperature, None if empty or 0 (unknown in old tags)"""
-    try:
-        value = int(text)
-    except ValueError:
-        return None
-    return value if value > 0 else None
-
-
 class Tag:
     def __init__(self, uid: str, data: str|None = None):
         self._data: str|None = None  # The data from the tag or None if the tag is invalid
         self._uid: str = uid  # UID of the tag, as read from the RFID chip. Always present.
-        self._old_format: bool = False
         self._filament_description: str = ""
         self._color_name: str = ""
         self._color_code: str = ""
@@ -133,23 +110,8 @@ class Tag:
         fields = self._data.split("/")
         if fields[0] != TAG_VERSION:
             logger.warning(f"Tag {self._uid} has version {fields[0]}, reading it as {TAG_VERSION}")
-        fields = fields[1:]
-        if len(fields) == OLD_FIELD_COUNT and not all("=" in f for f in fields):
-            self._parse_old_format(fields)
-        else:
-            self._parse_fields(fields)
+        self._parse_fields(fields[1:])
         self._update_filament_description()
-
-    def _parse_old_format(self, fields: list[str]):
-        """The old format, the owner and roll id are dropped"""
-        self._old_format = True
-        self._maker = fields[2]
-        self._type_code = fields[3]
-        self._color_name = fields[4]
-        self._color_code = fields[5]
-        temp = _positive_int(fields[6])
-        self._nozzle_temp_min = self._nozzle_temp_max = temp
-        self._bed_temp = _positive_int(fields[7])
 
     def _parse_fields(self, fields: list[str]):
         for field in fields:
@@ -225,20 +187,14 @@ class Tag:
         return "/".join(fields)
 
     def _update(self):
-        """The data changed, written in the current format"""
+        """The data changed"""
         self._data = self.encode()
-        self._old_format = False
         # The maker or type code may have changed
         self._update_filament_description()
 
     @property
     def is_valid(self) -> bool:
         return self._data is not None
-
-    @property
-    def is_old_format(self) -> bool:
-        """The tag is in the old format, with the fields in fixed positions"""
-        return self._data is not None and self._old_format
 
     @property
     def data(self) -> str|None:

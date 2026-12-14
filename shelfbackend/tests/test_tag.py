@@ -5,46 +5,12 @@ import unittest
 
 from datatypes.tag import Tag, escape, format_k_factors, parse_k_factors, unescape
 
-OLD = "v1/Bart Simpson/0001/Polyterra/GFL99/Forest Green/00ff00ff/220/50"
 FULL = "v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/ct=45/k=0.02,0.032@0.6/d=2.85"
-
-
-class TestOldFormat(unittest.TestCase):
-    def test_read(self):
-        tag = Tag("04 AA", OLD)
-        self.assertTrue(tag.is_old_format)
-        self.assertEqual((tag.maker, tag.type_code, tag.color_name, tag.color_code),
-                         ("Polyterra", "GFL99", "Forest Green", "00ff00ff"))
-        self.assertEqual((tag.nozzle_temp_min, tag.nozzle_temp_max, tag.bed_temp), (220, 220, 50))
-        self.assertEqual(tag.data, OLD)
-
-    def test_encoded_without_owner_and_roll_id(self):
-        tag = Tag("04 AA", OLD)
-        self.assertEqual(tag.encode(), "v1/t=GFL99/c=00ff00ff/m=Polyterra/cn=Forest Green/nt=220/bt=50")
-
-    def test_unknown_temperatures_left_out(self):
-        # The web app wrote 0 for the temperatures
-        tag = Tag("04 AA", "v1/Me/0001/eSun/GFG99/Grey/949494ff/0/0")
-        self.assertIsNone(tag.nozzle_temp_min)
-        self.assertIsNone(tag.bed_temp)
-        self.assertEqual(tag.encode(), "v1/t=GFG99/c=949494ff/m=eSun/cn=Grey")
-
-    def test_as_reported_by_the_shelf(self):
-        tag = Tag("04 AA", f"FLMNT/{OLD}/354a/END/")
-        self.assertEqual(tag.data, OLD)
-        self.assertTrue(tag.is_old_format)
-
-    def test_edited_tag_is_new_format(self):
-        tag = Tag("04 AA", OLD)
-        tag.maker = "eSun"
-        self.assertFalse(tag.is_old_format)
-        self.assertEqual(tag.data, "v1/t=GFL99/c=00ff00ff/m=eSun/cn=Forest Green/nt=220/bt=50")
 
 
 class TestNamedFields(unittest.TestCase):
     def test_read(self):
         tag = Tag("04 AA", FULL)
-        self.assertFalse(tag.is_old_format)
         self.assertEqual((tag.type_code, tag.color_code, tag.maker, tag.color_name),
                          ("GFL99", "00FF00FF", "Polyterra", "Forest Green"))
         self.assertEqual((tag.nozzle_temp_min, tag.nozzle_temp_max, tag.bed_temp, tag.chamber_temp), (190, 230, 55, 45))
@@ -126,12 +92,11 @@ class TestPickle(unittest.TestCase):
         copy = pickle.loads(pickle.dumps(tag))
         self.assertEqual((copy.uid, copy.data, copy.k_factors), (tag.uid, tag.data, tag.k_factors))
 
-    def test_tag_of_the_previous_version(self):
-        # Sent by a service that still runs the previous code, it had other attributes
+    def test_tag_of_another_version(self):
+        # Sent by a service that runs other code, with other attributes
         tag = Tag.__new__(Tag)
-        tag.__setstate__({"_uid": "04 AA", "_data": OLD, "_owner": "Bart Simpson", "_print_temperature": "220"})
-        self.assertEqual((tag.uid, tag.maker, tag.nozzle_temp_max), ("04 AA", "Polyterra", 220))
-        self.assertTrue(tag.is_old_format)
+        tag.__setstate__({"_uid": "04 AA", "_data": FULL, "_old_format": False})
+        self.assertEqual((tag.uid, tag.maker, tag.nozzle_temp_max), ("04 AA", "Polyterra", 230))
 
     def test_unformatted_tag(self):
         copy = pickle.loads(pickle.dumps(Tag("04 AA")))

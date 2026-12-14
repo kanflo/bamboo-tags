@@ -464,11 +464,7 @@ static esp_err_t version_handler(httpd_req_t *req)
 
     (void) httpd_resp_send_str(req, "  \"version\": \"");
     (void) httpd_resp_send_str(req, BUILD_FULL_REV);
-    (void) httpd_resp_send_str(req, "\",\n");
-
-    // Tags are written with named fields, see tag.h. The backend does not write tags to a shelf
-    // without it, it would write them in a format the shelf cannot read back.
-    (void) httpd_resp_send_str(req, "  \"named_tags\": true\n");
+    (void) httpd_resp_send_str(req, "\"\n");
 
     (void) httpd_resp_send_str(req, "}\n");
     status = httpd_resp_send_chunk(req, NULL, 0);

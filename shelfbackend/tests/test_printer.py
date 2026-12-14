@@ -15,9 +15,6 @@ class TestNozzleTemperatures(unittest.TestCase):
     def test_none_on_the_tag(self):
         self.assertEqual(nozzle_temperatures(Tag("04 AA", "v1/t=GFL99/c=00FF00FF")), (0, 0))
 
-    def test_old_format(self):
-        self.assertEqual(nozzle_temperatures(Tag("04 AA", "v1/Me/0001/eSun/GFG99/Grey/949494ff/240/70")), (240, 240))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -44,13 +44,6 @@ FLMNT/v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/k=0.02/
 
 char *tag = "v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/k=0.02";
 uint16_t crc = crc16(tag, strlen(tag));
-
-The old format had the fields in fixed positions and an end marker:
-
-FLMNT/v1/<owner>/<roll id>/<maker>/<type code>/<color name>/<rgba color>/<temperature>/<bed temperature>/<crc16>/END/
-
-Tags in the old format are still read, and the backend has the shelf rewrite them in the new
-format. TODO: Remove the old format once all tags have been rewritten.
 */
 
 #define SUPPORTED_TAG_VERSION   (1)
