@@ -13,6 +13,7 @@ from typing import Any
 import pybambu_setup  # Must be imported before pybambu
 import pybambu
 from pybambu.commands import PAUSE
+from pybambu.const import Features
 from pybambu.models import (
     Device,
     AMSInstance,
@@ -71,6 +72,20 @@ def nozzle_temperatures(tag: Tag) -> tuple[int, int]:
     if tag.nozzle_temp_min is None or tag.nozzle_temp_max is None:
         return 0, 0
     return tag.nozzle_temp_min, tag.nozzle_temp_max
+
+
+# The pressure advance n coefficient Bambu Studio sends with a K factor
+K_FACTOR_N_COEF = 1.4
+
+
+def k_factor(tag: Tag, nozzle_diameter: float|None) -> float|None:
+    """The K factor of the tag for the nozzle diameter, None if the tag has none for it"""
+    if nozzle_diameter is None:
+        return None
+    for nozzle, k in tag.k_factors.items():
+        if abs(nozzle - nozzle_diameter) < 0.01:
+            return k
+    return None
 
 
 class ConnectAttemptFilter(logging.Filter):
@@ -217,6 +232,45 @@ class BambuPrinter:
             logger.error(f"🔴 Failed to send the setting of AMS slot {tray_id} to the printer")
         return sent
 
+    def nozzle_diameter(self) -> float|None:
+        """The diameter of the printer's active nozzle, None if not known"""
+        if self.bambu_client is None:
+            return None
+        try:
+            diameter = self.bambu_client.get_device().info.active_nozzle_diameter # pyright: ignore[reportUnknownMemberType]
+        except (AttributeError, IndexError, KeyError, TypeError):
+            return None
+        return float(diameter) if isinstance(diameter, (int, float)) and diameter > 0 else None
+
+    def set_k_factor(self, tray_id: int, tag: Tag) -> bool:
+        """Set the pressure advance K factor of an AMS slot to the tag's for the active nozzle, as
+        Bambu Studio does for printers that keep a K factor per slot (P1 and A1). Other printers
+        select a K factor from a calibration table, which is not done. Returns True if sent."""
+        if self.bambu_client is None or not self.bambu_client.connected:
+            return False
+        device: Device = self.bambu_client.get_device()
+        if not device.supports_feature(Features.K_VALUE): # pyright: ignore[reportUnknownMemberType]
+            logger.debug("The printer does not keep a K factor per AMS slot, not setting it")
+            return False
+        nozzle = self.nozzle_diameter()
+        k = k_factor(tag, nozzle)
+        if k is None:
+            logger.info(f"No K factor on the tag for the {nozzle} mm nozzle, AMS slot {tray_id} keeps its own")
+            return False
+        command: dict[str, Any] = {"print": {
+            "sequence_id": "0",
+            "command": "extrusion_cali_set",
+            "tray_id": tray_id,
+            "k_value": k,
+            "n_coef": K_FACTOR_N_COEF,
+        }}
+        logger.info(f"Setting the K factor of AMS slot {tray_id} to {k} for the {nozzle} mm nozzle")
+        logger.debug(f"{command}")
+        sent: bool = self.bambu_client.publish(command) # pyright: ignore[reportUnknownMemberType]
+        if not sent:
+            logger.error(f"🔴 Failed to send the K factor of AMS slot {tray_id} to the printer")
+        return sent
+
     def create_config(self, settings_message: messages.UpdatePrinterSettings|None = None) -> dict[str, str|int|bool]|None:
         """Create a Bambu printer connection configuration, if we have the settings for it.
 
@@ -318,8 +372,9 @@ class BambuPrinter:
         if isinstance(message, messages.TagFound):
             # Dropped if the printer is offline, the backend sends it again when it is online
             tag: Tag = message.tag
-            self.change_filament(message.slot_index, tag.type_code, filament_type(tag.type_code), tag.color_code,
-                                 *nozzle_temperatures(tag))
+            if self.change_filament(message.slot_index, tag.type_code, filament_type(tag.type_code), tag.color_code,
+                                    *nozzle_temperatures(tag)):
+                self.set_k_factor(message.slot_index, tag)
         elif isinstance(message, messages.UpdatePrinterSettings):
             if await self.connect(settings_message=message):
                 logger.info("Connected to printer")
