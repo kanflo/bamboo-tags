@@ -86,6 +86,8 @@ class Filament(peewee.Model):
     initial_weight = peewee.IntegerField(null=True)
     # When the spool was last weighed
     weighed_at = peewee.DateTimeField(null=True)
+    # The tag is in the old v1 format, as last read. TODO: Remove when all tags have been rewritten
+    old_tag_format = peewee.BooleanField(default=False)
     created_at = peewee.DateTimeField(default=utc_now)
     updated_at = peewee.DateTimeField(default=utc_now)
     class Meta:
@@ -187,6 +189,8 @@ def migrate_database():
         operations.append(migrator.add_column("filament", "weighed_at", Filament.weighed_at))
     if "initial_weight" not in columns:
         operations.append(migrator.add_column("filament", "initial_weight", Filament.initial_weight))
+    if "old_tag_format" not in columns:
+        operations.append(migrator.add_column("filament", "old_tag_format", Filament.old_tag_format))
     job_columns = [c.name for c in db.get_columns("printjob")]
     for name, field in [("state", PrintJob.state), ("progress", PrintJob.progress), ("ended_at", PrintJob.ended_at)]:
         if name not in job_columns:
@@ -203,6 +207,10 @@ def migrate_database():
         # Take the existing rolls as full rolls of DEFAULT_INITIAL_WEIGHT, or of what is left if that is more
         count = Filament.update(initial_weight=peewee.fn.MAX(Filament.weight, DEFAULT_INITIAL_WEIGHT)).execute() # pyright: ignore[reportUnknownMemberType]
         logging.info(f"Set the initial weight of {count} filament(s)")
+    if "old_tag_format" not in columns:
+        # The tags read before the new format are in the old one, until they are read again
+        count = Filament.update(old_tag_format=True).execute() # pyright: ignore[reportUnknownMemberType]
+        logging.info(f"Marked the tags of {count} filament(s) as in the old format")
 
 def lookup_empty_spool_weight(maker: str, type_code: str) -> int|None:
     """Look up the empty spool weight for maker and type, falling back to the maker default."""
@@ -714,8 +722,8 @@ class FilamentBackend:
 
     def rewrite_old_tag(self, slot_index: int, tag: Tag) -> threading.Thread|None:
         """Have the shelf rewrite a tag in the old format in the new one, in a thread, which is
-        returned. The shelf reports the rewritten tag as found. TODO: Remove once all tags are in
-        the new format."""
+        returned. The shelf reports the rewritten tag as found, the database is updated at once in
+        case that report is lost. TODO: Remove once all tags are in the new format."""
         reader: ReaderAPI|None = self.reader
         now = time.time()
         if reader is None or self.ota_in_progress:
@@ -733,6 +741,7 @@ class FilamentBackend:
             try:
                 # Only the same tag, the spool may have been swapped
                 if reader.write_tag(slot_index + 1, data, tag.uid):
+                    self.tag_rewritten(tag.uid)
                     return
                 logger.error(f"🔴 Could not rewrite the tag {tag.uid} in slot {slot_index}, trying again when it is read")
             except TagRejected as e:
@@ -740,6 +749,16 @@ class FilamentBackend:
         thread = threading.Thread(target=rewrite, name="tag-rewrite", daemon=True)
         thread.start()
         return thread
+
+    def tag_rewritten(self, uid: str):
+        """Note in the database that the tag is no longer in the old format. TODO: Remove with rewrite_old_tag."""
+        try:
+            count = Filament.update(old_tag_format=False).where(Filament.uid == uid).execute() # pyright: ignore[reportUnknownMemberType]
+        except peewee.PeeweeException as e:
+            logger.error(f"🔴 Could not note the rewritten tag {uid} in the database: {e}")
+            return
+        if count:
+            logger.info(f"The tag {uid} is in the new format in the database")
 
     def sync_printer(self):
         """Send the tags of the slots that are not in sync to the printer, again until the AMS
@@ -1140,6 +1159,9 @@ class FilamentBackend:
                 if getattr(filament, field) != value:
                     setattr(filament, field, value)
                     updated = True
+            if filament.old_tag_format != tag.is_old_format: # pyright: ignore[reportUnknownMemberType]
+                filament.old_tag_format = tag.is_old_format
+                updated = True
             if updated:
                 filament.updated_at = datetime.now().astimezone(timezone.utc)
                 filament.save() # pyright: ignore[reportUnknownMemberType]
@@ -1153,7 +1175,8 @@ class FilamentBackend:
                             type_code = tag.type_code,
                             maker = tag.maker,
                             weight = 0,
-                            empty_spool_weight = lookup_empty_spool_weight(tag.maker, tag.type_code))
+                            empty_spool_weight = lookup_empty_spool_weight(tag.maker, tag.type_code),
+                            old_tag_format = tag.is_old_format)
 
 
     def send_to(self, client_name: str, message: messages.Message) -> bool:
@@ -1489,6 +1512,7 @@ class FilamentBackend:
                     "empty_spool_weight": r.empty_spool_weight, # pyright: ignore[reportUnknownMemberType]
                     "initial_weight": r.initial_weight, # pyright: ignore[reportUnknownMemberType]
                     "weighed_at": r.weighed_at, # pyright: ignore[reportUnknownMemberType]
+                    "old_tag_format": r.old_tag_format, # pyright: ignore[reportUnknownMemberType]
                     "created_at": r.created_at, # pyright: ignore[reportUnknownMemberType]
                     "updated_at": r.updated_at, # pyright: ignore[reportUnknownMemberType]
                 }

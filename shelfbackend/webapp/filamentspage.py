@@ -29,6 +29,8 @@ COLUMNS: list[dict[str, Any]] = [
     {"name": "type", "label": "Type", "field": "type", "sortable": True, "align": "left"},
     # Sorted by the share left, the cell shows the weight from the row
     {"name": "weight", "label": "Weight", "field": "sort_percent", "sortable": True, "align": "right"},
+    # TODO: Remove when all tags have been rewritten in the new format
+    {"name": "tag", "label": "Tag", "field": "old_tag", "sortable": True, "align": "center", "style": "width: 3rem"},
 ]
 
 COLOR_CELL = r"""
@@ -37,6 +39,14 @@ COLOR_CELL = r"""
     <div :style="{background: props.row.css_color}" class="spool w-5 h-5 shrink-0"></div>
     <span>{{ props.value }}</span>
   </div>
+</q-td>
+"""
+
+# Old v1 tags are marked, the shelf rewrites them in the new format when it reads them
+TAG_CELL = r"""
+<q-td :props="props">
+  <q-badge v-if="props.row.old_tag" color="warning" text-color="black" label="old"
+           title="The tag is in the old v1 format, the shelf rewrites it when it is put in a slot" />
 </q-td>
 """
 
@@ -76,6 +86,7 @@ class FilamentsPage:
                 .props("flat bordered hide-pagination binary-state-sort").classes("w-full cursor-pointer")
             self.table.add_slot("body-cell-color", COLOR_CELL)
             self.table.add_slot("body-cell-weight", WEIGHT_CELL)
+            self.table.add_slot("body-cell-tag", TAG_CELL)
             self.table.on("rowClick", self._on_row_click)
             self.search.bind_value_to(self.table, "filter")
             ui.label("Click a filament to edit it.").classes("text-caption opacity-70")
@@ -149,11 +160,14 @@ class FilamentsPage:
                 "percent": percent,
                 "ring_color": remaining_color(percent) if percent is not None else "",
                 "sort_percent": percent if percent is not None else -1,
+                "old_tag": bool(f.get("old_tag_format")),
             })
         self.table.rows = rows
         self.table.update()
         total_kg = sum(row["weight"] or 0 for row in rows) / 1000
-        self.count.text = f"{len(rows)} filament{'s' if len(rows) != 1 else ''}, {total_kg:.1f} kg"
+        old_tags = sum(1 for row in rows if row["old_tag"])
+        self.count.text = f"{len(rows)} filament{'s' if len(rows) != 1 else ''}, {total_kg:.1f} kg" \
+            + (f", {old_tags} old tag{'s' if old_tags != 1 else ''}" if old_tags else "")
 
     async def _on_row_click(self, e: Any):
         row = e.args[1]
