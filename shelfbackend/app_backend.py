@@ -318,8 +318,12 @@ class FilamentBackend:
         self.start_cloud_check()
         # Messages for a client name from other threads, sent by the main loop
         self.pending_sends: queue.Queue[tuple[str, messages.Message]] = queue.Queue()
-        # Tag lists read from the tag reader by a thread, applied to the shelf by the main loop
-        self.shelf_tag_lists: queue.Queue[list[Any]] = queue.Queue()
+        # Tag lists read from the tag reader by a thread, with when they were asked for
+        # (time.monotonic()), applied to the shelf by the main loop
+        self.shelf_tag_lists: queue.Queue[tuple[float, list[Any]]] = queue.Queue()
+        # When the shelf last reported a tag found or removed in each slot (time.monotonic()). A
+        # tag list asked for before that is older than the report, and is not applied to the slot.
+        self.slot_reported_at: list[float] = [0.0] * SHELF_SLOT_COUNT
         # Filaments that would run out in a print job, (print generation, tray -> (type code, color)),
         # found by the print job thread and applied to the shelf by the main loop
         self.runout_checks: queue.Queue[tuple[int, dict[int, tuple[str, str]]]] = queue.Queue()
@@ -1043,6 +1047,7 @@ class FilamentBackend:
                     with self.shelf_sync_lock:
                         self.shelf_sync_running = False
                     return
+                requested_at = time.monotonic()
                 try:
                     status = reader.get_status()
                 except Exception as e:
@@ -1051,7 +1056,7 @@ class FilamentBackend:
                     status = None
                 tags = status.get("tags") if isinstance(status, dict) else None
                 if isinstance(tags, list):
-                    self.shelf_tag_lists.put(tags) # pyright: ignore[reportUnknownArgumentType]
+                    self.shelf_tag_lists.put((requested_at, tags)) # pyright: ignore[reportUnknownArgumentType]
                 else:
                     logger.warning("Could not get the tags from the tag reader")
                 with self.shelf_sync_lock:
@@ -1060,9 +1065,11 @@ class FilamentBackend:
                         return
         threading.Thread(target=query, name="shelf-sync", daemon=True).start()
 
-    def apply_shelf_tags(self, tags: list[Any]):
+    def apply_shelf_tags(self, tags: list[Any], requested_at: float|None = None):
         """Update the slots that differ from the tags reported by the tag reader. A changed slot
-        refreshes the shelf, which pushes a shelf update to the clients. Called by the main loop."""
+        refreshes the shelf, which pushes a shelf update to the clients. A slot the shelf has
+        reported a tag found or removed in since the tags were asked for, at requested_at
+        (time.monotonic()), is left as reported. Called by the main loop."""
         for t in tags: # pyright: ignore[reportUnknownVariableType]
             try:
                 slot_index = int(t["index"]) # pyright: ignore[reportUnknownArgumentType]
@@ -1074,6 +1081,10 @@ class FilamentBackend:
             reader = t.get("reader") # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             if isinstance(reader, str):
                 self.reader_state_changed(slot_index, reader, t.get("reader_by_user") is True) # pyright: ignore[reportUnknownMemberType]
+            if requested_at is not None and self.slot_reported_at[slot_index] > requested_at:
+                # Eg. a tag read just after a restart, while the shelf was answering
+                logger.info(f"Sync: the shelf reported slot {slot_index} after it was asked, keeping that")
+                continue
             current: Tag|None = self.shelf.slot(slot_index).tag
             if not t.get("present"): # pyright: ignore[reportUnknownMemberType]
                 if current is not None:
@@ -1237,6 +1248,7 @@ class FilamentBackend:
             self.send_message(sock, messages.BackendResponse("No such slot"))
         elif isinstance(msg, messages.TagFound):
             logger.info(f"Tag found in slot {msg.slot_index}: {msg.tag}")
+            self.slot_reported_at[msg.slot_index] = time.monotonic()
             self.tag_found(msg.slot_index, msg.tag)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagReaderRebooted):
@@ -1256,11 +1268,13 @@ class FilamentBackend:
             self.sync_shelf_tags()
         elif isinstance(msg, messages.UnformattedTagFound):
             logger.info(f"Unformatted tag found in slot {msg.slot_index}: (uid: {msg.tag.uid})")
+            self.slot_reported_at[msg.slot_index] = time.monotonic()
             self.shelf.set_slot_tag(msg.slot_index, Tag(msg.tag.uid))
             self.led_states[msg.slot_index] = None
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.TagRemoved):
             logger.info(f"Tag removed from slot {msg.slot_index}")
+            self.slot_reported_at[msg.slot_index] = time.monotonic()
             self.shelf.clear_slot_tag(msg.slot_index)
             # The tag reader turns the LED off, but a state of the removed tag that the LED thread
             # was sending may arrive after that. Turn it off again if the backend has set it.
@@ -1574,7 +1588,8 @@ class FilamentBackend:
 
             self.drop_dead_clients()
             while not self.shelf_tag_lists.empty():
-                self.apply_shelf_tags(self.shelf_tag_lists.get())
+                requested_at, tags = self.shelf_tag_lists.get()
+                self.apply_shelf_tags(tags, requested_at)
             while not self.discovered_shelves.empty():
                 address = self.discovered_shelves.get()
                 if not self.settings.get(SettingType.SHELF_ADDRESS):

@@ -63,6 +63,7 @@ def make_backend() -> FilamentBackend:
     backend.shelf_crash = None
     backend.shelf_counters_reset = None
     backend.reader_counters_reset = None
+    backend.slot_reported_at = [0.0] * 4
     backend.settings = BackendSettings()
     backend.ota_in_progress = False
     backend.forget_leds()
