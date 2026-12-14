@@ -14,8 +14,8 @@
 #include <esp_check.h>
 #include "esp_log.h"
 
-#include "protocol_examples_common.h"
-#include "protocol_examples_utils.h"
+#include "esp_netif.h"
+#include "urlcode.h"
 #include "esp_http_client.h"
 
 #include "backend.h"
@@ -484,9 +484,9 @@ static bool send_tag_found(uint16_t slot_number, const char *tag_data, const cha
             break;
         }
 
-        uint32_t tag_data_encoded_len = example_uri_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
+        uint32_t tag_data_encoded_len = url_encode(tag_data_encoded, (char*) tag_data, strlen((char*) tag_data));
         tag_data_encoded[tag_data_encoded_len] = 0;
-        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid));
+        uint32_t uid_encoded_len = url_encode(uid_encoded, (char*) uid, strlen((char*) uid));
         uid_encoded[uid_encoded_len] = 0;
 
         uint32_t query_len = 1 + strlen("slot=1&tag=&uid=") + strlen(tag_data_encoded) + strlen(uid_encoded);
@@ -536,7 +536,7 @@ static bool send_unformatted_tag_found(uint16_t slot_number, const char *uid)
             break;
         }
 
-        uint32_t uid_encoded_len = example_uri_encode(uid_encoded, (char*) uid, strlen((char*) uid));
+        uint32_t uid_encoded_len = url_encode(uid_encoded, (char*) uid, strlen((char*) uid));
         uid_encoded[uid_encoded_len] = 0;
 
         uint32_t query_len = 1 + strlen("slot=1&uid=") + strlen(uid_encoded);

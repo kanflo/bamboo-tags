@@ -15,7 +15,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "mqtt_client.h"
-#include "protocol_examples_common.h"
+#include "esp_netif.h"
 
 #include "shelfota.h"
 #include "restapi.h"

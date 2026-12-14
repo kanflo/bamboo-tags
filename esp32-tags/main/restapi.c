@@ -18,8 +18,8 @@
 static const char *TAG = "api";
 
 #include <esp_http_server.h>
-#include "protocol_examples_common.h"
-#include "protocol_examples_utils.h"
+#include "esp_netif.h"
+#include "urlcode.h"
 #include "esp_http_client.h"
 
 #include "backend.h"
@@ -236,9 +236,6 @@ void restapi_init(char *backend_address, uint32_t backend_port)
         assert(httpd_register_uri_handler(g_server, &loglevel_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &health_endpoint) == ESP_OK);
         assert(httpd_register_uri_handler(g_server, &reader_endpoint) == ESP_OK);
-#if CONFIG_EXAMPLE_BASIC_AUTH
-        httpd_register_basic_auth(g_server);
-#endif
     } else {
         ESP_LOGI(TAG, "Error starting REST API");
     }
@@ -512,7 +509,7 @@ static esp_err_t init_handler(httpd_req_t *req)
             }
             if (httpd_query_key_value(buf, "server", param, sizeof(param)) == ESP_OK) {
                 ESP_LOGD(TAG, "server=%s", param);
-                example_uri_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
+                url_decode(dec_param, param, strnlen(param, EXAMPLE_HTTP_QUERY_KEY_MAX_LEN));
                 ESP_LOGD(TAG, "Decoded server=%s", dec_param);
                 if (strlen(dec_param) == 0) {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Empty server parameter");
@@ -600,7 +597,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "tag", encoded_param_data, buf_len) == ESP_OK) {
                     ESP_LOGD(TAG, "tag=%s", encoded_param_data);
-                    example_uri_decode(tag_data, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    url_decode(tag_data, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGD(TAG, "Decoded tag=%s", tag_data);
                 } else {
                     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing tag parameter");
@@ -620,7 +617,7 @@ static esp_err_t writetag_handler(httpd_req_t *req)
                 if (httpd_query_key_value(buf, "uid", encoded_param_data, buf_len) == ESP_OK) {
                     // Room for an encoded UID, the decoder does not null terminate
                     char decoded[3 * RC522_PICC_UID_STR_BUFFER_SIZE_MAX] = {0};
-                    example_uri_decode(decoded, encoded_param_data, strnlen(encoded_param_data, sizeof(decoded) - 1));
+                    url_decode(decoded, encoded_param_data, strnlen(encoded_param_data, sizeof(decoded) - 1));
                     strlcpy(uid, decoded, sizeof(uid));
                 }
             } else {
@@ -797,7 +794,7 @@ static esp_err_t led_handler(httpd_req_t *req)
                 ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "state", encoded_param_data, buf_len) == ESP_OK) {
-                    example_uri_decode(state, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    url_decode(state, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGD(TAG, "state=%s", state);
                     if (strcmp(state, "off") == 0) {
                         led_state = led_state_off;
@@ -920,7 +917,7 @@ static esp_err_t rename_handler(httpd_req_t *req)
                 ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "name", encoded_param_data, buf_len) == ESP_OK) {
-                    example_uri_decode(name, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    url_decode(name, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGD(TAG, "name=%s", name);
                     if (!valid_hostname(name)) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal name, use up to 63 letters, digits and hyphens");
@@ -1067,7 +1064,7 @@ static esp_err_t ota_handler(httpd_req_t *req)
                 ESP_LOGD(TAG, "Found URL query => %s", buf);
                 /* Get value of expected key from query string */
                 if (httpd_query_key_value(buf, "firmware", encoded_param_data, buf_len) == ESP_OK) {
-                    example_uri_decode(firmware, encoded_param_data, strnlen(encoded_param_data, buf_len));
+                    url_decode(firmware, encoded_param_data, strnlen(encoded_param_data, buf_len));
                     ESP_LOGD(TAG, "firmware=%s", firmware);
                     if (!valid_firmware_name(firmware)) {
                         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Illegal firmware parameter");

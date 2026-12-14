@@ -1,9 +1,9 @@
 # Commented out for now as I added my rc522 git as a submodule in components/
 
+# Exact versions, so that every build host builds the same firmware and sdkconfig does not change
+# with the options of another version. dependencies.lock records what was resolved.
 dependencies:
-  protocol_examples_common:
-    path: ${IDF_PATH}/examples/common_components/protocol_examples_common
-  espressif/mdns: "^1.0.3"
+  espressif/mdns: "==1.15.1"
 
 ##  abobija/rc522:
 ##    version: '*'
