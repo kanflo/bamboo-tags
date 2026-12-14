@@ -3,7 +3,7 @@ import logging
 import pickle
 import unittest
 
-from datatypes.tag import Tag, escape, format_k_factors, parse_k_factors, unescape
+from datatypes.tag import Tag, escape, format_k_factors, format_temperature, parse_k_factors, parse_temperature, unescape
 
 FULL = "v1/t=GFL99/c=00FF00FF/m=Polyterra/cn=Forest Green/nt=190-230/bt=55/ct=45/k=0.02,0.032@0.6/d=2.85"
 
@@ -13,7 +13,8 @@ class TestNamedFields(unittest.TestCase):
         tag = Tag("04 AA", FULL)
         self.assertEqual((tag.type_code, tag.color_code, tag.maker, tag.color_name),
                          ("GFL99", "00FF00FF", "Polyterra", "Forest Green"))
-        self.assertEqual((tag.nozzle_temp_min, tag.nozzle_temp_max, tag.bed_temp, tag.chamber_temp), (190, 230, 55, 45))
+        self.assertEqual((tag.nozzle_temp, tag.bed_temp, tag.chamber_temp), ((190, 230), (55, 55), (45, 45)))
+        self.assertEqual((tag.nozzle_temp_min, tag.nozzle_temp_max), (190, 230))
         self.assertEqual(tag.k_factors, {0.4: 0.02, 0.6: 0.032})
         self.assertEqual(tag.diameter, 2.85)
 
@@ -48,7 +49,7 @@ class TestNamedFields(unittest.TestCase):
         finally:
             logging.disable(logging.NOTSET)
         self.assertIsNone(tag.bed_temp)
-        self.assertEqual(tag.chamber_temp, 45)
+        self.assertEqual(tag.chamber_temp, (45, 45))
 
     def test_slash_in_a_name(self):
         tag = Tag("04 AA")
@@ -65,14 +66,24 @@ class TestNamedFields(unittest.TestCase):
 
     def test_set_values(self):
         tag = Tag("04 AA", "v1/t=GFL99/c=00FF00FF")
-        tag.set_nozzle_temp(None, 230)
-        tag.bed_temp = 60
+        tag.nozzle_temp = (230, 230)
+        tag.bed_temp = (60, 70)
         tag.chamber_temp = None
         tag.k_factors = {0.6: 0.03, 0.4: 0.025, 0.2: 0.05}
-        self.assertEqual(tag.data, "v1/t=GFL99/c=00FF00FF/nt=230/bt=60/k=0.025,0.05@0.2,0.03@0.6")
+        self.assertEqual(tag.data, "v1/t=GFL99/c=00FF00FF/nt=230/bt=60-70/k=0.025,0.05@0.2,0.03@0.6")
 
 
 class TestValues(unittest.TestCase):
+    def test_temperatures(self):
+        self.assertEqual(parse_temperature("220"), (220, 220))
+        self.assertEqual(parse_temperature(" 190 - 230 "), (190, 230))
+        for text in ["", "hot", "190-", "-230", "190-230-250"]:
+            with self.assertRaises(ValueError, msg=text):
+                parse_temperature(text)
+        self.assertEqual(format_temperature((220, 220)), "220")
+        self.assertEqual(format_temperature((190, 230)), "190-230")
+        self.assertEqual(format_temperature(None), "")
+
     def test_escape(self):
         for text in ["plain", "a/b", "100%", "%2F", "%25/%", ""]:
             self.assertEqual(unescape(escape(text)), text)

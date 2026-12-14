@@ -8,7 +8,8 @@ from nicegui import run, ui
 
 from bambooconfig import cfg
 from safefile import write_atomically
-from datatypes.tag import Tag
+from datatypes.filamenttemps import bed_temperatures, nozzle_temperatures, temperature_warnings
+from datatypes.tag import Tag, TemperatureRange, format_temperature, parse_temperature
 import messages
 from webapp.backendlink import link
 from webapp.common import FRESH_ROLL_FILAMENT_WEIGHT, MAX_TAG_DATA_BYTES, get_spool_weights, lookup_spool_weight, tag_bytes, write_tag
@@ -61,6 +62,21 @@ def _float(value: Any) -> float|None:
         return None
 
 
+def _temperature(value: Any) -> TemperatureRange|None:
+    """The temperature or range of a temperature input, None if empty. Raises ValueError."""
+    if value is None or str(value).strip() == "":
+        return None
+    return parse_temperature(str(value))
+
+
+def _temperature_or_none(value: Any) -> TemperatureRange|None:
+    """The temperature or range of a temperature input, None if empty or not readable"""
+    try:
+        return _temperature(value)
+    except ValueError:
+        return None
+
+
 def _int(value: Any) -> int|None:
     """The value of a number input, None if empty"""
     if value is None or str(value).strip() == "":
@@ -96,7 +112,7 @@ class TagDialog:
             # Start from the previously written tag, the next spool is often the same filament
             self.tag.maker = old_tag.maker
             self.tag.type_code = old_tag.type_code
-            self.tag.set_nozzle_temp(old_tag.nozzle_temp_min, old_tag.nozzle_temp_max)
+            self.tag.nozzle_temp = old_tag.nozzle_temp
             self.tag.bed_temp = old_tag.bed_temp
             self.tag.chamber_temp = old_tag.chamber_temp
             self.tag.k_factors = old_tag.k_factors
@@ -121,11 +137,12 @@ class TagDialog:
                 self.color = ui.color_input("Color code", value=color_code, preview=True).classes("w-40")
 
             ui.label("Temperatures (°C)").classes("text-subtitle2 mt-2")
-            with ui.element("div").classes("grid grid-cols-2 sm:grid-cols-4 gap-x-3 w-full"):
-                self.nozzle_min = self._number("Nozzle min", self.tag.nozzle_temp_min, 0)
-                self.nozzle_max = self._number("Nozzle max", self.tag.nozzle_temp_max, 0)
-                self.bed = self._number("Bed", self.tag.bed_temp, 0)
-                self.chamber = self._number("Chamber", self.tag.chamber_temp, 0)
+            with ui.element("div").classes("grid grid-cols-3 gap-x-3 w-full"):
+                self.nozzle = self._temperature_input("Nozzle", self.tag.nozzle_temp)
+                self.bed = self._temperature_input("Bed", self.tag.bed_temp)
+                self.chamber = self._temperature_input("Chamber", self.tag.chamber_temp)
+            self.temperature_hint = ui.label("").classes("text-xs opacity-70")
+            self.temperature_warning = ui.label("").classes("text-xs text-warning whitespace-pre-line")
             ui.label("Pressure advance K factor, per nozzle diameter").classes("text-subtitle2 mt-2")
             k_factors = self.tag.k_factors
             with ui.element("div").classes("grid grid-cols-2 sm:grid-cols-4 gap-x-3 w-full"):
@@ -150,6 +167,10 @@ class TagDialog:
         self.save_button = self.d.add_button("Write tag", self.save, primary=True)
         self._update_size()
 
+    def _temperature_input(self, label: str, value: TemperatureRange|None) -> ui.input:
+        """A text input for a temperature or a range"""
+        return ui.input(label, value=format_temperature(value), on_change=self._update_size)
+
     def _number(self, label: str, value: float|None, decimals: int) -> ui.number:
         """A number input that updates the size of the tag data"""
         return ui.number(label, value=value, min=0, precision=decimals, on_change=self._update_size)
@@ -163,9 +184,9 @@ class TagDialog:
         tag.color_name = str(self.color_name.value)
         tag.maker = str(self.maker.value)
         tag.type_code = self._selected_type_code()
-        tag.set_nozzle_temp(_int(self.nozzle_min.value), _int(self.nozzle_max.value))
-        tag.bed_temp = _int(self.bed.value)
-        tag.chamber_temp = _int(self.chamber.value)
+        tag.nozzle_temp = _temperature_or_none(self.nozzle.value)
+        tag.bed_temp = _temperature_or_none(self.bed.value)
+        tag.chamber_temp = _temperature_or_none(self.chamber.value)
         # K factors of other nozzle diameters on the tag are kept
         k_factors = tag.k_factors
         for nozzle, element in self.k_inputs.items():
@@ -179,12 +200,18 @@ class TagDialog:
 
     def _validate(self) -> str|None:
         """An error message for values that cannot be written, or None"""
-        low, high = _int(self.nozzle_min.value), _int(self.nozzle_max.value)
-        for name, value in [("nozzle", low), ("nozzle", high), ("bed", _int(self.bed.value)), ("chamber", _int(self.chamber.value))]:
-            if value is not None and not 0 < value <= MAX_TEMPERATURE:
+        for name, element in [("nozzle", self.nozzle), ("bed", self.bed), ("chamber", self.chamber)]:
+            try:
+                temperature = _temperature(element.value)
+            except ValueError:
+                return f"The {name} temperature must be a temperature or a range, eg. 190-230"
+            if temperature is None:
+                continue
+            low, high = temperature
+            if not 0 < low <= MAX_TEMPERATURE or not 0 < high <= MAX_TEMPERATURE:
                 return f"The {name} temperature must be between 1 and {MAX_TEMPERATURE} °C"
-        if low is not None and high is not None and low > high:
-            return "The lowest nozzle temperature is above the highest"
+            if low > high:
+                return f"The {name} temperature range goes down, write the lowest first"
         for nozzle, element in self.k_inputs.items():
             k = _float(element.value)
             if k is not None and not 0 < k <= MAX_K:
@@ -196,9 +223,22 @@ class TagDialog:
         if not hasattr(self, "size_label"):
             # Called while the dialog is being built
             return
+        self._update_temperature_hints()
         size = tag_bytes(self._edited_tag())
         self.size_label.text = f"{size} of {MAX_TAG_DATA_BYTES} bytes on the tag"
         self.size_label.classes(replace="text-xs " + ("text-negative" if size > MAX_TAG_DATA_BYTES else "opacity-70"))
+
+    def _update_temperature_hints(self):
+        """Show the usual ranges of the filament, and warn about temperatures outside them"""
+        type_code = self._selected_type_code()
+        usual = [f"{name} {format_temperature(known)}" for name, known in
+                 [("nozzle", nozzle_temperatures(type_code)), ("bed", bed_temperatures(type_code))] if known is not None]
+        self.temperature_hint.text = "A temperature or a range, eg. 190-230." + \
+            (f" Usual for {self.type.value}: {', '.join(usual)} °C." if usual else "")
+        warnings = temperature_warnings(type_code, _temperature_or_none(self.nozzle.value),
+                                        _temperature_or_none(self.bed.value), _temperature_or_none(self.chamber.value))
+        self.temperature_warning.text = "\n".join(warnings)
+        self.temperature_warning.set_visibility(bool(warnings))
 
     async def open(self):
         self.d.open()

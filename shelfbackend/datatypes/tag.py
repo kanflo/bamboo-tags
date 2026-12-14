@@ -83,6 +83,25 @@ def format_k_factors(factors: dict[float, float]) -> str:
     return ",".join(entries)
 
 
+# A temperature range in °C, (low, high), low == high for a single temperature
+TemperatureRange = tuple[int, int]
+
+
+def parse_temperature(text: str) -> TemperatureRange:
+    """A temperature or a range from eg. "220" or "190-230". Raises ValueError."""
+    low, dash, high = text.strip().partition("-")
+    low_value = int(low.strip())
+    return (low_value, int(high.strip()) if dash else low_value)
+
+
+def format_temperature(temperature: TemperatureRange|None) -> str:
+    """A temperature range as written on the tag, a single value if low and high are the same"""
+    if temperature is None:
+        return ""
+    low, high = temperature
+    return str(low) if low == high else f"{low}-{high}"
+
+
 class Tag:
     def __init__(self, uid: str, data: str|None = None):
         self._data: str|None = None  # The data from the tag or None if the tag is invalid
@@ -92,10 +111,9 @@ class Tag:
         self._color_code: str = ""
         self._type_code: str = ""
         self._maker: str = ""
-        self._nozzle_temp_min: int|None = None
-        self._nozzle_temp_max: int|None = None
-        self._bed_temp: int|None = None
-        self._chamber_temp: int|None = None
+        self._nozzle_temp: TemperatureRange|None = None
+        self._bed_temp: TemperatureRange|None = None
+        self._chamber_temp: TemperatureRange|None = None
         self._k_factors: dict[float, float] = {}
         self._diameter: float|None = None
         # Fields with keys this version does not know, (key, value as on the tag), written back as they are
@@ -129,13 +147,11 @@ class Tag:
                 elif key == KEY_COLOR_NAME:
                     self._color_name = value
                 elif key == KEY_NOZZLE_TEMP:
-                    low, _, high = value.partition("-")
-                    self._nozzle_temp_min = int(low)
-                    self._nozzle_temp_max = int(high) if high else self._nozzle_temp_min
+                    self._nozzle_temp = parse_temperature(value)
                 elif key == KEY_BED_TEMP:
-                    self._bed_temp = int(value)
+                    self._bed_temp = parse_temperature(value)
                 elif key == KEY_CHAMBER_TEMP:
-                    self._chamber_temp = int(value)
+                    self._chamber_temp = parse_temperature(value)
                 elif key == KEY_K:
                     self._k_factors = parse_k_factors(value)
                 elif key == KEY_DIAMETER:
@@ -163,11 +179,6 @@ class Tag:
     def encode(self) -> str:
         """The tag data in the current format, see esp32-tags/main/tag.h. The tag reader adds the
         start marker and the CRC."""
-        nozzle_temp: str = ""
-        if self._nozzle_temp_min is not None or self._nozzle_temp_max is not None:
-            low = self._nozzle_temp_min if self._nozzle_temp_min is not None else self._nozzle_temp_max
-            high = self._nozzle_temp_max if self._nozzle_temp_max is not None else self._nozzle_temp_min
-            nozzle_temp = str(low) if low == high else f"{low}-{high}"
         diameter = ""
         if self._diameter is not None and self._diameter != DEFAULT_FILAMENT_DIAMETER:
             diameter = format_number(self._diameter)
@@ -176,9 +187,9 @@ class Tag:
             (KEY_COLOR, self._color_code),
             (KEY_MAKER, self._maker),
             (KEY_COLOR_NAME, self._color_name),
-            (KEY_NOZZLE_TEMP, nozzle_temp),
-            (KEY_BED_TEMP, "" if self._bed_temp is None else str(self._bed_temp)),
-            (KEY_CHAMBER_TEMP, "" if self._chamber_temp is None else str(self._chamber_temp)),
+            (KEY_NOZZLE_TEMP, format_temperature(self._nozzle_temp)),
+            (KEY_BED_TEMP, format_temperature(self._bed_temp)),
+            (KEY_CHAMBER_TEMP, format_temperature(self._chamber_temp)),
             (KEY_K, format_k_factors(self._k_factors)),
             (KEY_DIAMETER, diameter),
         ]
@@ -256,37 +267,43 @@ class Tag:
         self._update()
 
     @property
+    def nozzle_temp(self) -> TemperatureRange|None:
+        """Nozzle temperature range in °C, None if not on the tag"""
+        return self._nozzle_temp
+
+    @nozzle_temp.setter
+    def nozzle_temp(self, temperature: TemperatureRange|None):
+        self._nozzle_temp = temperature
+        self._update()
+
+    @property
     def nozzle_temp_min(self) -> int|None:
         """Lowest nozzle temperature in °C, None if not on the tag"""
-        return self._nozzle_temp_min
+        return self._nozzle_temp[0] if self._nozzle_temp is not None else None
 
     @property
     def nozzle_temp_max(self) -> int|None:
         """Highest nozzle temperature in °C, None if not on the tag"""
-        return self._nozzle_temp_max
-
-    def set_nozzle_temp(self, low: int|None, high: int|None):
-        """Set the nozzle temperature range, a single temperature if one is None"""
-        self._nozzle_temp_min = low if low is not None else high
-        self._nozzle_temp_max = high if high is not None else low
-        self._update()
+        return self._nozzle_temp[1] if self._nozzle_temp is not None else None
 
     @property
-    def bed_temp(self) -> int|None:
+    def bed_temp(self) -> TemperatureRange|None:
+        """Bed temperature range in °C, None if not on the tag"""
         return self._bed_temp
 
     @bed_temp.setter
-    def bed_temp(self, bed_temp: int|None):
-        self._bed_temp = bed_temp
+    def bed_temp(self, temperature: TemperatureRange|None):
+        self._bed_temp = temperature
         self._update()
 
     @property
-    def chamber_temp(self) -> int|None:
+    def chamber_temp(self) -> TemperatureRange|None:
+        """Chamber temperature range in °C, None if not on the tag"""
         return self._chamber_temp
 
     @chamber_temp.setter
-    def chamber_temp(self, chamber_temp: int|None):
-        self._chamber_temp = chamber_temp
+    def chamber_temp(self, temperature: TemperatureRange|None):
+        self._chamber_temp = temperature
         self._update()
 
     @property
