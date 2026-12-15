@@ -40,7 +40,7 @@ class FakeBambuClient:
         self.connected = True
         self.published: list[dict] = []
         self.device = SimpleNamespace(supports_feature=lambda feature: per_slot_k,
-                                      info=SimpleNamespace(active_nozzle_diameter=nozzle))
+                                      info=SimpleNamespace(active_nozzle_diameter=nozzle, online=True))
 
     def get_device(self):
         return self.device
@@ -73,6 +73,27 @@ class TestSetKFactor(unittest.TestCase):
         printer = self.printer(per_slot_k=False)
         self.assertFalse(printer.set_k_factor(2, self.TAG))
         self.assertEqual(printer.bambu_client.published, [])
+
+
+class FakeBackendClient:
+    """Stands in for the printer app's client to the backend, records the messages"""
+    def __init__(self):
+        self.messages: list = []
+
+    def exchange_message(self, message) -> bool:
+        self.messages.append(message)
+        return True
+
+
+class TestEventWhileOffline(unittest.TestCase):
+    def test_event_when_set_offline_is_not_sent(self):
+        # pybambu sends an event when it sets the printer offline, with the AMS data from before
+        printer = BambuPrinter.__new__(BambuPrinter)
+        printer.bambu_client = FakeBambuClient()
+        printer.bambu_client.device.info.online = False
+        printer._client = FakeBackendClient()
+        printer._event_handler("event_printer_data_update")
+        self.assertEqual(printer._client.messages, [])
 
 
 if __name__ == "__main__":

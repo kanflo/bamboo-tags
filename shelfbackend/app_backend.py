@@ -1225,7 +1225,8 @@ class FilamentBackend:
             self.send_message(sock, messages.ShelfState(self.shelf))
         elif isinstance(msg, messages.AMSUpdate):
             logger.debug(f"Received AMS update: {msg.ams_data}")
-            self.shelf.printer_is_connected = True
+            # The printer is online from PrinterConnected or PrintJobStatus, an AMS update may be
+            # the last one before the printer went offline
             self.shelf.ams_update(msg.ams_data)
             self.send_message(sock, messages.BackendResponse())
         elif isinstance(msg, messages.PrinterConnected):

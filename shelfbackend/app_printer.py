@@ -155,6 +155,11 @@ class BambuPrinter:
             return
         logger.debug(f"Got event {event} (connected: {self.bambu_client.connected})")
         d: Device = self.bambu_client.get_device()
+        if not (self.bambu_client.connected and d.info.online):
+            # pybambu sends an event when it sets the printer offline, with the AMS data from before.
+            # Sent to the backend, it would look like the printer is still there.
+            logger.debug(f"Ignoring event {event}, the printer is offline")
+            return
         ams: AMSList = d.ams
         l: list[AMSInstance]|None = ams.data # pyright: ignore[reportAssignmentType]
         if l is not None and len(l) > 0:  # and l[0] is not None:

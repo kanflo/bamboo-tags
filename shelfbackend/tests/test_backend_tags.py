@@ -4,6 +4,7 @@ import time
 import unittest
 
 import messages
+from datatypes.amsslot import AMSSlot
 from datatypes.shelf import FilamentShelf
 from datatypes.tag import Tag
 from printersync import PrinterSync
@@ -94,6 +95,17 @@ class TestSyncAfterReport(unittest.TestCase):
         self.backend.handle_message(None, messages.TagFound(2, Tag("04 AA", GREY)), False)
         self.backend.apply_shelf_tags([self.empty(i) for i in range(4)], time.monotonic())
         self.assertIsNone(self.backend.shelf.slot(2).tag)
+
+
+class TestAMSUpdateWhileOffline(unittest.TestCase):
+    def test_ams_update_does_not_set_the_printer_online(self):
+        logging.disable(logging.INFO)
+        self.addCleanup(logging.disable, logging.NOTSET)
+        backend = make_backend()
+        backend.shelf = FilamentShelf(4)
+        backend.handle_message(None, messages.PrinterDisconnected(), False)
+        backend.handle_message(None, messages.AMSUpdate(AMSSlot(0, True, "GFL99", "PLA", "Generic PLA", "000000FF")), False)
+        self.assertFalse(backend.shelf.printer_is_connected)
 
 
 if __name__ == "__main__":
