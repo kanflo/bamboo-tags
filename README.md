@@ -30,7 +30,7 @@ The shelf has one arm per AMS slot, each with a green and a red LED at its tip. 
 - 4x [MFRC522 NFC tag readers](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) and a bunch of [NTAG213 NFC tags](https://www.amazon.se/s?k=NTAG213) (Amazon links, no affiliation).
 - The parts for the shelf PCB, see its [BOM](hw/filament-shelf/bom.md).
 - The two PCBs, ready to order from a PCB maker: the [shelf PCB gerbers](hw/filament-shelf/gerbers/filament-shelf-gerbers-v1.zip) and the [ESP32 adapter gerbers](hw/filament-shelf-yd-esp32-s3/gerbers/filament-shelf-yd-esp32-s3-gerbers-v1.zip).
-- A computer on the same network as the printer to run the backend, such as a Raspberry Pi.
+- A computer on the same network as the printer to run the backend: a Raspberry Pi or an Ubuntu PC, where it runs as systemd services (see [system/](system/README.md)), or a Windows computer or Mac, which run the portable version (see [Windows](portable/windows/README.md) and [macOS](portable/macos/README.md)). The AMS slots are only synced while it runs.
 
 ## Theory of operation
 
