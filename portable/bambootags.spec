@@ -15,6 +15,8 @@ if not (BAMBU_LAB / "pybambu").is_dir():
     raise SystemExit("The ha-bambulab submodule is missing, run: git submodule update --init shelfbackend/ha-bambulab")
 
 MAC = sys.platform == "darwin"
+# Made by icons/make_icons.py
+ICONS = ROOT / "portable" / "icons"
 VERSION = os.environ.get("BAMBOOTAGS_VERSION", "development build")
 
 # The source is copied with a real pybambu folder: Git for Windows may check out the symlink as a
@@ -62,6 +64,7 @@ exe = EXE(
     # The window shows the addresses and stops the services when it is closed. The macOS app has a
     # menu bar item instead, see portable_mac.py.
     console=not MAC,
+    icon=None if MAC else str(ICONS / "BambooTags.ico"),
     upx=False,
 )
 folder = COLLECT(exe, a.binaries, a.datas, name="BambooTags", upx=False)
@@ -70,6 +73,7 @@ if MAC:
     BUNDLE(
         folder,
         name="BambooTags.app",
+        icon=str(ICONS / "BambooTags.icns"),
         bundle_identifier="se.kanflo.bambootags",
         info_plist={
             "CFBundleDisplayName": "Bamboo Tags",

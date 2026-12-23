@@ -5,6 +5,7 @@ import time
 from enum import Enum
 import os
 import socket
+import sys
 
 from flask import Flask, request, send_from_directory
 
@@ -29,6 +30,10 @@ shelf_client = ShelfClient(client_name="RestAPI")
 # This is needed because the ESP32 tag reader sometimes loses connection to the backend
 # and does not recover until /init endpoint is called again
 last_heartbeat: float = 0
+# After the start, the shelf is told where the REST API runs this often until it answers, for
+# STARTUP_RETRY_S. Eg. on macOS, the first attempt fails until local network access is allowed.
+STARTUP_RETRY_INTERVAL_S = 5
+STARTUP_RETRY_S = 120
 TAG_READER_HEARTBEAT_INTERVAL_S = 35  # The tag reader has a 30s heartbeat interval. See esp32-tags/main/backend.c
 
 
@@ -60,7 +65,11 @@ def send_shelf_init(quiet: bool = False) -> InitResult:
 
     api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address, rest_api_address)
     if not api.init_reader():
-        log_attempt(f"The shelf {shelf_address} did not answer, retrying every {TAG_READER_HEARTBEAT_INTERVAL_S} s")
+        log_attempt(f"The shelf {shelf_address} did not answer, retrying")
+        if sys.platform == "darwin" and "No route to host" in (api.init_error or ""):
+            # What macOS answers while it blocks the app from the local network
+            logger.warning("macOS may be blocking the shelf. Allow Bamboo Tags in System Settings > "
+                           "Privacy & Security > Local Network")
         return InitResult.FAILED
     log_attempt(f"The shelf {shelf_address} now uses the REST API at {rest_api_address}")
     # Let the backend pick up the tags already in the shelf
@@ -102,6 +111,13 @@ def heartbeat_check_thread():
         last_result = result
 
     init(quiet=False)
+    started = time.time()
+    while last_result != InitResult.DONE and last_heartbeat == 0 and time.time() - started < STARTUP_RETRY_S:
+        # Until the shelf has answered once, eg. while macOS asks for local network access
+        time.sleep(STARTUP_RETRY_INTERVAL_S)
+        init(quiet=True)
+        if last_result == InitResult.DONE:
+            logger.info("The shelf answered")
     while True:
         time.sleep(TAG_READER_HEARTBEAT_INTERVAL_S)
         logger.debug(f"Time since last heartbeat: {int(time.time() - last_heartbeat)}s")
@@ -157,7 +173,9 @@ class ShelfFilter:
             return
         host = address.rsplit(":", 1)[0] if address.count(":") == 1 else address
         try:
-            self._ips = {str(info[4][0]) for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)}
+            # IPv4 only, the shelf has no IPv6 address and macOS waits 5 s for one, longer than
+            # the shelf waits for the answer to its request
+            self._ips = {str(info[4][0]) for info in socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)}
         except OSError as e:
             logger.debug(f"Could not resolve the shelf address {host}: {e}")
             self._ips = None

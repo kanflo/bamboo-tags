@@ -3,6 +3,7 @@ This is used to read tags from the ESP32 tag reader and to write tags to it."""
 
 
 import logging
+import socket
 import time
 from urllib.parse import quote
 
@@ -11,6 +12,15 @@ import requests
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 8000
+
+
+def ipv4_address(host: str) -> str:
+    """The IPv4 address of a host name, or the name if it cannot be resolved (the request then
+    fails as it would have)"""
+    try:
+        return str(socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)[0][4][0])
+    except (OSError, IndexError):
+        return host
 
 
 class TagRejected(Exception):
@@ -34,11 +44,21 @@ class ReaderAPI:
         self.reader_address = reader_address
         self.rest_api_address = rest_api_address
         self.session = requests.Session()
+        # The error of the last failed init_reader, None if it succeeded
+        self.init_error: str|None = None
+
+    def base_url(self) -> str:
+        """The URL of the tag reader, with its host name resolved to an IPv4 address. The shelf has
+        no IPv6 address, and macOS waits 5 s for one when a .local name is resolved for any
+        family, longer than the shelf waits for an answer. The name is resolved for each request,
+        mDNS answers from its cache, so that a new address of the shelf is used."""
+        host, _, port = self.reader_address.rpartition(":")
+        return f"http://{ipv4_address(host)}:{port}"
 
     def ping(self) -> bool:
         """Pings the ESP32 tag reader to check if it is online. Returns True if the reader is online, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/ping", timeout=5)
+            response = self.session.get(f"{self.base_url()}/ping", timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
@@ -48,7 +68,7 @@ class ReaderAPI:
     def identify(self) -> bool:
         """Identifies the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/identify", timeout=5)
+            response = self.session.get(f"{self.base_url()}/identify", timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
@@ -58,7 +78,7 @@ class ReaderAPI:
     def start_ota(self, firmware_name: str) -> bool:
         """Starts the OTA process for the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/ota?firmware={firmware_name}", timeout=5)
+            response = self.session.get(f"{self.base_url()}/ota?firmware={firmware_name}", timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
@@ -73,18 +93,20 @@ class ReaderAPI:
         try:
             server_address: str = self.rest_api_address if ":" not in self.rest_api_address else self.rest_api_address.split(":")[0]
             server_port = self.rest_api_address.split(":")[1] if ":" in self.rest_api_address else "8000"
-            response = self.session.get(f"http://{self.reader_address}/init?server={server_address}&port={server_port}", timeout=5)
+            response = self.session.get(f"{self.base_url()}/init?server={server_address}&port={server_port}", timeout=5)
             response.raise_for_status()
+            self.init_error = None
             return True
         except requests.RequestException as e:
-            # Retried every 35 s while the shelf is away, the caller logs the outcome
+            # Retried while the shelf is away, the caller logs the outcome
             logging.debug(f"Error initializing tag reader: {e}")
+            self.init_error = str(e)
             return False
 
     def rename_reader(self, name: str) -> bool:
         """Renames the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/rename", params={"name": name}, timeout=5)
+            response = self.session.get(f"{self.base_url()}/rename", params={"name": name}, timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
@@ -98,7 +120,7 @@ class ReaderAPI:
             state (str): The state to set the LED to. One of "off", "ams_updating", "ams_synced", "ams_error"
         """
         try:
-            response = self.session.get(f"http://{self.reader_address}/led?slot={slot_number}&state={state}", timeout=5)
+            response = self.session.get(f"{self.base_url()}/led?slot={slot_number}&state={state}", timeout=5)
             response.raise_for_status()
             return response.text.strip() == "OK"
         except requests.RequestException as e:
@@ -108,7 +130,7 @@ class ReaderAPI:
     def get_status(self) -> dict[str, str]:
         """Gets the status of the ESP32 tag reader, including present tags. Returns a dictionary with the status information."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/status", timeout=5)
+            response = self.session.get(f"{self.base_url()}/status", timeout=5)
             response.raise_for_status()
             return response.json()
         except (requests.RequestException, ValueError) as e:
@@ -118,7 +140,7 @@ class ReaderAPI:
     def get_version(self) -> dict[str, str|None]:
         """Gets the version of the ESP32 tag reader. Returns a dictionary with the version information."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/version", timeout=5)
+            response = self.session.get(f"{self.base_url()}/version", timeout=5)
             response.raise_for_status()
             return response.json()
         except (requests.RequestException, ValueError) as e:
@@ -129,7 +151,7 @@ class ReaderAPI:
         """Makes the shelf forget the backend address and restart, as after WiFi setup. Returns
         True if successful, False otherwise, eg. with firmware older than the endpoint."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/forgetbackend", timeout=5)
+            response = self.session.get(f"{self.base_url()}/forgetbackend", timeout=5)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
@@ -140,7 +162,7 @@ class ReaderAPI:
         """Reboots the ESP32 tag reader. Returns True if successful, False otherwise."""
         try:
             logger.warning("Rebooting tag reader, it will be offline for a few seconds...")
-            response = self.session.get(f"http://{self.reader_address}/restart", timeout=5)
+            response = self.session.get(f"{self.base_url()}/restart", timeout=5)
             response.raise_for_status()
             return self._wait_for_restart()
         except requests.RequestException as e:
@@ -151,7 +173,7 @@ class ReaderAPI:
         """Crash the shelf on purpose, to test its core dump. Returns True once it answers again."""
         try:
             logger.warning("Crashing the shelf on purpose, it will be offline for a few seconds...")
-            response = self.session.get(f"http://{self.reader_address}/crash", params={"sure": "yes"}, timeout=5)
+            response = self.session.get(f"{self.base_url()}/crash", params={"sure": "yes"}, timeout=5)
             response.raise_for_status()
             return self._wait_for_restart()
         except requests.RequestException as e:
@@ -197,7 +219,7 @@ class ReaderAPI:
         try:
             # Encoded by hand: requests leaves "&", "#" and "+" in a URL as they are, which would cut
             # the tag data short or change it. "/" separates the fields, it is safe in a query.
-            url = f"http://{self.reader_address}/writetag?slot={slot_number}&tag={quote(tag_data, safe='/')}"
+            url = f"{self.base_url()}/writetag?slot={slot_number}&tag={quote(tag_data, safe='/')}"
             if uid is not None:
                 url += f"&uid={quote(uid, safe='')}"
             response = self.session.get(url, timeout=10)
@@ -215,7 +237,7 @@ class ReaderAPI:
         """Sets the least severe level of the log lines the tag reader sends to the shelf log listener
         (app_shelflog.py), one of "error", "warn", "info" or "debug". Returns True if successful."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/loglevel?level={level}", timeout=5)
+            response = self.session.get(f"{self.base_url()}/loglevel?level={level}", timeout=5)
             response.raise_for_status()
             return response.text.strip() == level
         except requests.RequestException as e:
@@ -225,7 +247,7 @@ class ReaderAPI:
     def erase_tag(self, slot_number: int) -> bool:
         """Erases the tag in a slot (1-4) so that it reads as unformatted. Returns True if successful, False otherwise."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/erasetag?slot={slot_number}", timeout=10)
+            response = self.session.get(f"{self.base_url()}/erasetag?slot={slot_number}", timeout=10)
             response.raise_for_status()
             return True
         except requests.RequestException as e:
@@ -237,7 +259,7 @@ class ReaderAPI:
         starts over, one disabled by the user stays disabled until enabled or the shelf restarts.
         Returns True if successful, False otherwise, eg. with firmware older than the endpoint."""
         try:
-            response = self.session.get(f"http://{self.reader_address}/reader?slot={slot_number}&enable={1 if enabled else 0}", timeout=5)
+            response = self.session.get(f"{self.base_url()}/reader?slot={slot_number}&enable={1 if enabled else 0}", timeout=5)
             response.raise_for_status()
             return response.text.strip() == "OK"
         except requests.RequestException as e:

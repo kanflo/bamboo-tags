@@ -63,7 +63,13 @@ def main():
     app.add_static_files(STATIC_URL, STATIC_DIR)
     app.on_startup(link.start)
     logger.info(f"Listening on {cfg.web_address}:{cfg.web_port}, open {app_url()}")
-    ui.run(host=cfg.web_address, port=cfg.web_port, title="BambooTags", favicon="🎋",
+    # The icon of a shortcut on a phone's home screen. iOS reads apple-touch-icon, Android the manifest.
+    ui.add_head_html(f'''
+<link rel="apple-touch-icon" href="{STATIC_URL}/apple-touch-icon.png">
+<link rel="manifest" href="{STATIC_URL}/manifest.json">
+<meta name="apple-mobile-web-app-title" content="Bamboo Tags">
+''', shared=True)
+    ui.run(host=cfg.web_address, port=cfg.web_port, title="BambooTags", favicon=STATIC_DIR / "favicon.png",
            show=args.browser, reload=args.reload, show_welcome_message=False)
 
 

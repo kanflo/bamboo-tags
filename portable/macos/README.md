@@ -35,9 +35,13 @@ folder. To move from a Raspberry Pi, copy the contents of its data folder to `da
 ## Building it
 
 ```
-portable/macos/build.sh
+make -C portable/macos
 ```
 
-It needs Python 3.12, from python.org, Homebrew or uv. The zip ends up in `dist/`. The app is for the
+It needs Python 3.12, from python.org, Homebrew or uv. To use another Python, add
+`PYTHON=/path/to/python3`. `make -C portable/macos help` lists the other targets.
+
+The icons of the app, the Windows exe and the web app are made from the logo by
+`make -C portable/macos icons` (`portable/icons/make_icons.py`), they are committed. The zip ends up in `dist/`. The app is for the
 processor type of that Python: an Intel build runs on Apple silicon only with Rosetta, an Apple
 silicon build does not run on Intel.
