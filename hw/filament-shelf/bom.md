@@ -35,5 +35,6 @@ Generated from `filament-shelf.kicad_sch`, `filament-shelf-yd-esp32-s3.kicad_sch
 | Part | TME | Manufacturer part | Note |
 | --- | --- | --- | --- |
 | 5V power supply | [POS05100A-H](https://www.tme.eu/en/details/pos05100a-h/plug-in-power-supplies/pos/) | POS POS05100A-H | 5 V 1 A plug-in supply with a 5.5/2.1 mm plug, for J1. |
+| Acrylic rods |  | Acrylic rod, 3 mm x 30 cm | 4 needed, light guides for the LEDs of the shelf PCB. From [Amazon](https://www.amazon.se/dp/B0DL59BF82) for example, no affiliation. |
 | RC522 reader |  | MFRC522 module | 4 needed, plug into J2–J5. From [Amazon](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) for example, no affiliation. |
 | NTAG 213 stickers (lots of them :) |  | NTAG213 NFC tag | One per filament box. From [Amazon](https://www.amazon.se/s?k=NTAG213) for example, no affiliation. |

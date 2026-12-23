@@ -29,6 +29,7 @@ The shelf has one arm per AMS slot, each with a green and a red LED at its tip. 
 - A YD-ESP32-S3 board, which plugs into the shelf PCB through the adapter in `hw/filament-shelf-yd-esp32-s3/`. It is also sold as [ESP32-S3-WROOM-1-N16R8](https://www.amazon.se/s?k=ESP32-S3-WROOM-1-N16R8), the name of its module: get the variant with 2x22 pins and two USB-C connectors, see [the ESP32-S3 board](docs/esp32/README.md).
 - 4x [MFRC522 NFC tag readers](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) and a bunch of [NTAG213 NFC tags](https://www.amazon.se/s?k=NTAG213) (Amazon links, no affiliation).
 - The parts for the shelf PCB and the ESP32 adapter board, see the [BOM](hw/filament-shelf/bom.md).
+- 4x [acrylic rods](https://www.amazon.se/dp/B0DL59BF82), 3 mm x 30 cm, the light guides of the LEDs (Amazon link, no affiliation).
 - The two PCBs, ready to order from a PCB maker: the [shelf PCB gerbers](hw/filament-shelf/gerbers/filament-shelf-gerbers-v1.zip) and the [ESP32 adapter gerbers](hw/filament-shelf-yd-esp32-s3/gerbers/filament-shelf-yd-esp32-s3-gerbers-v1.zip).
 - A computer on the same network as the printer to run the backend: a Raspberry Pi or an Ubuntu PC, where it runs as systemd services (see [system/](system/README.md)), or a Windows computer or Mac, which run the portable version (see [Windows](portable/windows/README.md) and [macOS](portable/macos/README.md)). The AMS slots are only synced while it runs.
 
