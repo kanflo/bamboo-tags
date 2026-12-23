@@ -83,8 +83,8 @@ The `[remi]` section of an existing config is still read as `[web]`, rename it a
 **To data_dir:** the data files used to be set one by one (`database` and
 `settings_file` in `[backend]`, `firmware_dir` in `[rest]`, `last_tag_file` in `[web]`). The
 services refuse to start while the config has any of them, and say where each file
-goes. Stop the services, move the files into `data_dir` as `settings.json`, `filaments.sql`,
-`last_tag.yaml` and `firmware/`, remove the options and add `data_dir` to `[general]`, then
+goes. Stop the services, move the files into `data_dir` as `settings.json`, `filaments.sql`
+and `firmware/` (the last tag is not moved, it is now `last_tag.json`), remove the options and add `data_dir` to `[general]`, then
 `make start`.
 
 ## Running

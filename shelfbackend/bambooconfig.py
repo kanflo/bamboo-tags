@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # The files in the data folder
 SETTINGS_FILE = "settings.json"
 DATABASE_FILE = "filaments.sql"
-LAST_TAG_FILE = "last_tag.yaml"
+LAST_TAG_FILE = "last_tag.json"
 SHELF_CRASH_FILE = "shelf_crash.json"
 SHELF_COUNTERS_FILE = "shelf_counters.json"
 READER_COUNTERS_FILE = "reader_counters.json"
@@ -166,7 +166,11 @@ def load(path: str | None) -> BambooConfig:
     lines: list[str] = []
     for section, option, value in moved:
         new_path = os.path.join(cfg.data_dir, _MOVED[(_OLD_SECTIONS.get(section, section), option)])
-        if _same_path(value, new_path):
+        if option == "last_tag_file":
+            # The last tag was YAML, it is not moved and nothing is lost without it, only the next
+            # new tag starts empty. No reason to refuse to start.
+            logger.warning(f"[{section}] {option} in {path} is no longer used, remove the option and delete {value}")
+        elif _same_path(value, new_path):
             logger.warning(f"[{section}] {option} in {path} is no longer used, the file is in data_dir already. Remove the option")
         else:
             lines.append(f"  [{section}] {option}: move {value} to {new_path}")

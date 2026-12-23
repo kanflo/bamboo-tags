@@ -22,7 +22,6 @@ peewee==3.18.2
 pillow==11.3.0
 py-mon==2.1.0
 python-dateutil==2.9.0.post0
-PyYAML==6.0.3
 requests==2.32.4
 six==1.17.0
 soupsieve==2.7

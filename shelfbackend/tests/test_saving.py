@@ -117,8 +117,24 @@ class TestLastTagFile(DataDirTest):
     def test_corrupted_file_is_ignored(self):
         from webapp import tagdialog
         with open(cfg.last_tag_file, "w") as f:
-            f.write("uid: [04 AA\n")
+            f.write('{"uid": "04 AA", ')
         self.assertIsNone(tagdialog._load_last_tag())
+
+
+class TestOldLastTagOption(DataDirTest):
+    def test_warned_about_and_started(self):
+        # The last tag was YAML in a file of its own, it is not moved to data_dir
+        import bambooconfig
+        saved = dict(vars(cfg))
+        self.addCleanup(vars(cfg).update, saved)
+        config = os.path.join(self.data_dir.name, "bambootags.conf")
+        with open(config, "w") as f:
+            f.write(f"[general]\ndata_dir = {self.data_dir.name}\n[web]\nlast_tag_file = /old/last_tag.yaml\n")
+        logging.disable(logging.NOTSET)
+        with self.assertLogs("bambooconfig", level=logging.WARNING) as logs:
+            bambooconfig.load(config)
+        self.assertIn("last_tag_file", logs.output[0])
+        self.assertTrue(cfg.last_tag_file.endswith("last_tag.json"))
 
 
 if __name__ == "__main__":

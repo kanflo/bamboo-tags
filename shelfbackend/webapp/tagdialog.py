@@ -1,9 +1,9 @@
 """The dialog for writing a tag in a slot"""
 
+import json
 import logging
 from typing import Any
 
-import yaml
 from nicegui import run, ui
 
 from bambooconfig import cfg
@@ -21,10 +21,10 @@ logger = logging.getLogger(__name__)
 def _load_last_tag_file() -> dict[str, Any]:
     try:
         with open(cfg.last_tag_file, "r") as f:
-            data = yaml.safe_load(f)
+            data = json.load(f)
     except FileNotFoundError:
         return {}
-    except (yaml.YAMLError, UnicodeDecodeError) as e:
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
         logger.warning(f"{cfg.last_tag_file} is corrupted, starting without the last tag: {e}")
         return {}
     return data if isinstance(data, dict) else {}
@@ -42,7 +42,7 @@ def _load_last_tag() -> Tag|None:
 
 def _save_last_tag(tag: Tag):
     """Save the written tag, the next new tag starts from it"""
-    write_atomically(cfg.last_tag_file, yaml.dump({"uid": tag.uid, "data": tag.data}))
+    write_atomically(cfg.last_tag_file, json.dumps({"uid": tag.uid, "data": tag.data}, indent=2) + "\n")
 
 
 # The nozzle diameters with a K factor input, the common Bambu nozzles
