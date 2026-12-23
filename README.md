@@ -93,4 +93,3 @@ To run the backend on a Windows computer or a Mac instead, see [portable/windows
 | `hw/` | KiCad designs of the shelf PCB, the ESP32-S3 adapter and the first Pico W based shelf |
 | `mech/` | The 3D printable parts and a drill guide for the shelf |
 | `docs/` | Design notes and datasheets |
-| `utils/` | Older tools |
