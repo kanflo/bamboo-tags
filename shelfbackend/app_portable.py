@@ -285,6 +285,8 @@ def open_browser_when_ready():
 
 
 def launch(folder: Path, browser: bool):
+    # The first start in this folder, the config file is made from the sample
+    first_start = not (folder / CONFIG_FILE).exists()
     config = prepare_folder(folder)
     lock_file = lock(Path(cfg.log_dir) / LOCK_FILE)
     if lock_file is None:
@@ -317,7 +319,7 @@ def launch(folder: Path, browser: bool):
         if WIN_APP:
             import portable_win
             # Returns after Quit, having stopped the services
-            portable_win.run(launcher.poll, launcher.stop, web_url(), folder)
+            portable_win.run(launcher.poll, launcher.stop, web_url(), folder, first_start)
             return
         try:
             while True:

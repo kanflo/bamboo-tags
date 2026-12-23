@@ -14,6 +14,10 @@ from PIL import Image
 
 # Seconds between checks of the services
 POLL_INTERVAL = 0.5
+# Shown at the first start, the program has no window and Windows may hide the icon
+FIRST_START_TITLE = "Bamboo Tags runs in the tray"
+FIRST_START_TEXT = ("Click the bamboo icon to open the web app, quit Bamboo Tags in its menu. If the icon is "
+                    "hidden under the ^ arrow, drag it to the taskbar to keep it in sight.")
 ICON_FILE = "BambooTags.ico"
 
 
@@ -26,8 +30,9 @@ def icon_image() -> Image.Image:
     return Image.open(bundled if bundled.exists() else source)
 
 
-def run(poll: Callable[[], None], stop: Callable[[], None], url: str, folder: Path):
-    """Show the tray icon and call poll now and then, until Quit. Calls stop before returning."""
+def run(poll: Callable[[], None], stop: Callable[[], None], url: str, folder: Path, first_start: bool = False):
+    """Show the tray icon and call poll now and then, until Quit. Calls stop before returning.
+    first_start tells where the program is, in a notification."""
     quitting = threading.Event()
     polled = threading.Event()  # Set when poll is no longer called
 
@@ -44,6 +49,12 @@ def run(poll: Callable[[], None], stop: Callable[[], None], url: str, folder: Pa
     def poll_services(icon: pystray.Icon):
         try:
             icon.visible = True
+            if first_start:
+                try:
+                    icon.notify(FIRST_START_TEXT, FIRST_START_TITLE)
+                except Exception:
+                    # Eg. notifications turned off, the tray icon works without
+                    pass
             while not quitting.wait(POLL_INTERVAL):
                 poll()
         finally:

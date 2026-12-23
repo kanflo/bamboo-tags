@@ -16,7 +16,11 @@ class FakeIcon:
         self.name, self.image, self.title, self.menu = name, image, title, menu
         self.visible = False
         self._stopped = threading.Event()
+        self.notifications: list[tuple[str, str]] = []
         FakeIcon.instance = self
+
+    def notify(self, message, title=None):
+        self.notifications.append((title, message))
 
     def run(self, setup):
         threading.Thread(target=setup, args=(self,), daemon=True).start()
@@ -70,6 +74,16 @@ class TestTray(unittest.TestCase):
         self.assertTrue(self.item("Open Bamboo Tags").default)
         self.assertIn("http://localhost:8080", FakeIcon.instance.title)
         self.assertEqual(FakeIcon.instance.image.size, (256, 256))
+
+
+    def test_hint_at_the_first_start_only(self):
+        for first_start, expected in ((True, 1), (False, 0)):
+            threading.Timer(0.05, lambda: FakeIcon.instance.stop()).start()
+            self.portable_win.run(lambda: None, lambda: None, "http://localhost:8080", Path("."), first_start)
+            time.sleep(0.02)
+            self.assertEqual(len(FakeIcon.instance.notifications), expected)
+            if expected:
+                self.assertEqual(FakeIcon.instance.notifications[0][0], "Bamboo Tags runs in the tray")
 
 
 if __name__ == "__main__":
