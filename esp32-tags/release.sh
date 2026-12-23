@@ -81,7 +81,12 @@ if [[ -n "$tag" ]]; then
     # The draft may already be there, made by the release workflow with the Windows and macOS
     # builds. Its description is the message of the tag: git tag -a v1.0.0 -m "What is new"
     if ! gh release view "$tag" >/dev/null 2>&1; then
-        gh release create "$tag" --draft --verify-tag --title "$tag" --notes-from-tag
+        if [[ -z "$(git tag -l "$tag")" ]]; then
+            echo "Error: there is no tag $tag here, make it first, see ../RELEASING.md" >&2
+            exit 1
+        fi
+        gh release create "$tag" --draft --verify-tag --title "$tag" \
+            --notes "$(git tag -l "$tag" --format='%(contents:subject)%0a%0a%(contents:body)')"
     fi
     gh release upload "$tag" "$release_dir/bambootags-${version}.bin" "$usb_image" "$elf" --clobber
     echo "Attached the firmware to the draft release $tag of $GH_REPO, publish it on GitHub"

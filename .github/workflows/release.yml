@@ -60,6 +60,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For the tag's message. The checkout only has the commit the tag points to, so the tag itself
+      # is fetched after it.
+      - uses: actions/checkout@v4
+      - name: Fetch the tag with its message
+        env:
+          TAG: ${{ github.ref_name }}
+        run: git fetch --force --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
       - uses: actions/download-artifact@v4
         with:
           path: zips
@@ -73,5 +80,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-from-tag
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+              --notes "$(git tag -l "$TAG" --format='%(contents:subject)%0a%0a%(contents:body)')"
           gh release upload "$TAG" zips/*.zip --clobber
