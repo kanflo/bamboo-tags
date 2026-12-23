@@ -17,8 +17,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: python
         with:
           python-version: "3.12"
@@ -26,7 +26,7 @@ jobs:
         env:
           BAMBOOTAGS_PYTHON: ${{ steps.python.outputs.python-path }}
         run: powershell -ExecutionPolicy Bypass -File portable\windows\build.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*.zip
@@ -39,15 +39,15 @@ jobs:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         id: python
         with:
           python-version: "3.12"
       # Signed ad hoc, the certificate of 'make certificate' is only on the maintainer's Mac
       - name: Build
         run: make -C portable/macos PYTHON="${{ steps.python.outputs.python-path }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.runner }}
           path: dist/*.zip
@@ -62,12 +62,12 @@ jobs:
     steps:
       # For the tag's message. The checkout only has the commit the tag points to, so the tag itself
       # is fetched after it.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch the tag with its message
         env:
           TAG: ${{ github.ref_name }}
         run: git fetch --force --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: zips
           merge-multiple: true
