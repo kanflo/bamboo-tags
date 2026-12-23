@@ -65,6 +65,8 @@ exe = EXE(
     # menu bar item instead, see portable_mac.py.
     console=not MAC,
     icon=None if MAC else str(ICONS / "BambooTags.ico"),
+    # The identity of a certificate in the keychain, see macos/Makefile. Else signed ad hoc.
+    codesign_identity=os.environ.get("BAMBOOTAGS_CODESIGN_IDENTITY") or None,
     upx=False,
 )
 folder = COLLECT(exe, a.binaries, a.datas, name="BambooTags", upx=False)

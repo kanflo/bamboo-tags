@@ -5,7 +5,6 @@ import time
 from enum import Enum
 import os
 import socket
-import sys
 
 from flask import Flask, request, send_from_directory
 
@@ -66,10 +65,6 @@ def send_shelf_init(quiet: bool = False) -> InitResult:
     api: readerapi.ReaderAPI = readerapi.ReaderAPI(shelf_address, rest_api_address)
     if not api.init_reader():
         log_attempt(f"The shelf {shelf_address} did not answer, retrying")
-        if sys.platform == "darwin" and "No route to host" in (api.init_error or ""):
-            # What macOS answers while it blocks the app from the local network
-            logger.warning("macOS may be blocking the shelf. Allow Bamboo Tags in System Settings > "
-                           "Privacy & Security > Local Network")
         return InitResult.FAILED
     log_attempt(f"The shelf {shelf_address} now uses the REST API at {rest_api_address}")
     # Let the backend pick up the tags already in the shelf

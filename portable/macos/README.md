@@ -42,6 +42,11 @@ It needs Python 3.12, from python.org, Homebrew or uv. To use another Python, ad
 `PYTHON=/path/to/python3`. `make -C portable/macos help` lists the other targets.
 
 The icons of the app, the Windows exe and the web app are made from the logo by
-`make -C portable/macos icons` (`portable/icons/make_icons.py`), they are committed. The zip ends up in `dist/`. The app is for the
+`make -C portable/macos icons` (`portable/icons/make_icons.py`), they are committed.
+
+Each build signed ad hoc is another app to macOS, which then asks for local network access again.
+`make -C portable/macos certificate` makes a self-signed code signing certificate in the login
+keychain once, the builds after that are signed with it and keep their permissions. Other Macs do
+not trust it, the app is opened with Open Anyway there as before. The zip ends up in `dist/`. The app is for the
 processor type of that Python: an Intel build runs on Apple silicon only with Rosetta, an Apple
 silicon build does not run on Intel.

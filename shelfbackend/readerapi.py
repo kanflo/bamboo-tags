@@ -4,6 +4,7 @@ This is used to read tags from the ESP32 tag reader and to write tags to it."""
 
 import logging
 import socket
+import sys
 import time
 from urllib.parse import quote
 
@@ -21,6 +22,30 @@ def ipv4_address(host: str) -> str:
         return str(socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)[0][4][0])
     except (OSError, IndexError):
         return host
+
+
+# Whether the hint about macOS blocking the local network has been logged since the shelf last
+# answered, so that it is logged once and not for every request
+_blocked_logged = False
+
+
+class ShelfSession(requests.Session):
+    """A session that logs where to allow Bamboo Tags when macOS blocks it from the local network"""
+
+    def request(self, *args, **kwargs):  # pyright: ignore[reportIncompatibleMethodOverride]
+        global _blocked_logged
+        try:
+            response = super().request(*args, **kwargs)
+        except requests.ConnectionError as e:
+            # What macOS answers while it blocks a program from the local network. An app built
+            # again needs to be allowed again, it is not signed with a lasting identity.
+            if sys.platform == "darwin" and "No route to host" in str(e) and not _blocked_logged:
+                _blocked_logged = True
+                logger.warning("macOS may be blocking Bamboo Tags from the shelf, allow it in System Settings > "
+                               "Privacy & Security > Local Network")
+            raise
+        _blocked_logged = False
+        return response
 
 
 class TagRejected(Exception):
@@ -43,9 +68,7 @@ class ReaderAPI:
             reader_address = f"{reader_address}:{DEFAULT_PORT}"
         self.reader_address = reader_address
         self.rest_api_address = rest_api_address
-        self.session = requests.Session()
-        # The error of the last failed init_reader, None if it succeeded
-        self.init_error: str|None = None
+        self.session = ShelfSession()
 
     def base_url(self) -> str:
         """The URL of the tag reader, with its host name resolved to an IPv4 address. The shelf has
@@ -95,12 +118,10 @@ class ReaderAPI:
             server_port = self.rest_api_address.split(":")[1] if ":" in self.rest_api_address else "8000"
             response = self.session.get(f"{self.base_url()}/init?server={server_address}&port={server_port}", timeout=5)
             response.raise_for_status()
-            self.init_error = None
             return True
         except requests.RequestException as e:
             # Retried while the shelf is away, the caller logs the outcome
             logging.debug(f"Error initializing tag reader: {e}")
-            self.init_error = str(e)
             return False
 
     def rename_reader(self, name: str) -> bool:
