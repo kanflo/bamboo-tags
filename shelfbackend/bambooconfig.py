@@ -36,6 +36,8 @@ FIRMWARE_DIR = "firmware"
 class BambooConfig:
     # [general] The folder of all data files, see the properties below
     data_dir: str = "data"
+    # The folder of the log files, only used by the portable version (app_portable.py)
+    log_dir: str = "logs"
 
     # [backend] The backend pickle server, all other services connect to it
     backend_host: str = "127.0.0.1"
@@ -101,6 +103,7 @@ cfg = BambooConfig()
 # Maps (section, option) in the config file to the BambooConfig attribute
 _OPTIONS: dict[tuple[str, str], str] = {
     ("general", "data_dir"): "data_dir",
+    ("general", "log_dir"): "log_dir",
     ("backend", "host"): "backend_host",
     ("backend", "port"): "backend_port",
     ("rest", "address"): "rest_address",
@@ -188,7 +191,7 @@ def _make_data_dir():
 # NiceGUI app, the config file in /etc is never overwritten by 'make install' so it may still have it.
 _OLD_SECTIONS: dict[str, str] = {"remi": "web"}
 
-_PATHS = {"data_dir"}
+_PATHS = {"data_dir", "log_dir"}
 
 # Options for the data files before they were all put in data_dir, and the file name there now
 _MOVED: dict[tuple[str, str], str] = {

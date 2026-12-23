@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 from nicegui import run, ui
 
 import messages
+import portable
 from webapp.backendlink import link
 from webapp.common import SERVICES, SERVICE_VERBS, git_pull, git_version, crash_shelf, reboot_shelf, reset_shelf_setup, service_status, set_reader_enabled, systemctl, unit_name, update_setting
 from settings import SettingType
@@ -254,7 +255,9 @@ class DeveloperDialog:
                 logging_tab = ui.tab("Logging", icon="tune")
                 shelf_tab = ui.tab("Shelf", icon="monitor_heart")
                 services_tab = ui.tab("Services", icon="dns")
-                git_tab = ui.tab("Git", icon="commit")
+                git_tab = ui.tab("Version" if portable.PORTABLE else "Git", icon="commit")
+                # No systemd in the portable version
+                services_tab.visible = not portable.PORTABLE
             # The same height for all tabs, so that the dialog does not jump when switching
             with ui.tab_panels(tabs, value=logging_tab).props("keep-alive").classes("w-full min-h-[24rem]"):
                 with ui.tab_panel(logging_tab).classes("px-0 py-2 gap-1"):
@@ -304,9 +307,13 @@ class DeveloperDialog:
                     self.git_output = ui.label("").classes("w-full whitespace-pre-wrap font-mono text-xs max-h-60 overflow-auto")
                     self.restart_all_button = ui.button("Restart all services", icon="restart_alt", on_click=self.restart_all).props("no-caps outline")
                     self.restart_all_button.visible = False
+        if portable.PORTABLE:
+            # There is no checkout to pull, and the reset restarts the backend with systemctl
+            self.pull_button.visible = False
+            self.reset_button.visible = False
         self.d.add_close_button("Close")
         with self.d.body:
-            self.timer = ui.timer(STATUS_INTERVAL, self.update_status)
+            self.timer = ui.timer(STATUS_INTERVAL, self.update_status, active=not portable.PORTABLE)
         self.d.on_closed.append(self.timer.cancel)
 
     def _service_row(self, service: str):

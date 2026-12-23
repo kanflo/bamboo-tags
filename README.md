@@ -76,6 +76,8 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 
 4. Open `http://<host>:8080`. In Settings, set the printer and log in to Bambu Cloud. The backend finds the shelf by itself if it is the only one on your network. Otherwise set the shelf address, `bambootags-xxxxxx.local` with the name of its setup hotspot (see [WiFi setup](esp32-tags/README.md#wifi-setup)).
 
+To run the backend on a Windows computer or a Mac instead, see [portable/windows/README.md](portable/windows/README.md) or [portable/macos/README.md](portable/macos/README.md).
+
 `make venv` also fetches pybambu, the ha-bambulab submodule. [system/README.md](system/README.md) has the details. `make help` lists all the targets, including `make viewlog`, `make shelflog` and `make alllog` for the logs.
 
 `make test` runs the backend tests in `shelfbackend/tests/` with pytest. It makes a venv of its own, `shelfbackend/venvtest`, on first use, so the services don't get pytest. It needs Python 3.10 or later; on a system whose `python3` is older, give another with `make test PYTHON=python3.12`. [shelfbackend/tests/README.md](shelfbackend/tests/README.md) has more, including how to run single tests.
@@ -87,6 +89,7 @@ The services talk to the backend over TCP. The web app gets pushed updates, so i
 | `esp32-tags/` | Shelf firmware (ESP-IDF, ESP32-S3) |
 | `shelfbackend/` | The backend services and the web app (`webapp/`). The printer library pybambu comes from [ha-bambulab](https://github.com/greghesp/ha-bambulab), a submodule in `shelfbackend/ha-bambulab/` |
 | `system/` | systemd units, polkit rule and the sample config |
+| `portable/` | Build files of the portable version of the backend, for Windows and macOS |
 | `hw/` | KiCad designs of the shelf PCB, the ESP32-S3 adapter and the first Pico W based shelf |
 | `mech/` | The 3D printable parts and a drill guide for the shelf |
 | `docs/` | Design notes and datasheets |

@@ -377,7 +377,7 @@ def rest_ota_finish():
     return "OK"
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="This is the BambooTag REST API")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-d", "--debug", help="Run in debug mode, Flask will make the app restart if changed", action="store_true")
@@ -399,3 +399,7 @@ if __name__ == "__main__":
     heartbeat_thread.start()
 
     app.run(host = cfg.rest_address, port = cfg.rest_port, debug = args.debug)
+
+
+if __name__ == "__main__":
+    main()

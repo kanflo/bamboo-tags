@@ -9,17 +9,34 @@ When not running as a systemd service (from a terminal, or on a machine without 
 systemd Python module) records are also, or only, written to stderr with the given format.
 Under systemd stderr already goes to the journal, so it is not used there to avoid
 duplicate entries.
+
+In the portable version (see portable.py) records go to a file per service instead.
 """
 
 import logging
+import logging.handlers
 import os
 import sys
+
+import portable
 
 # Journal field shared by all services
 APP = "bambootags"
 
 LONG_FORMAT = "%(asctime)s %(name)s %(filename)s:%(lineno)d %(levelname)s %(message)s"
 SHORT_FORMAT = "%(asctime)s %(levelname)s %(message)s"
+
+# The log files of the portable version: a full file is renamed to .1, .1 to .2 and so on
+LOG_FILE_SIZE = 5 * 1024 * 1024
+LOG_FILE_BACKUPS = 3
+
+
+def add_log_file(folder: str, name: str, fmt: str):
+    """Log to <folder>/<name>.log"""
+    handler = logging.handlers.RotatingFileHandler(
+        os.path.join(folder, f"{name}.log"), maxBytes=LOG_FILE_SIZE, backupCount=LOG_FILE_BACKUPS, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(fmt))
+    logging.getLogger().addHandler(handler)
 
 
 def setup(identifier: str, level: int = logging.INFO, fmt: str = LONG_FORMAT, app: str = APP):
@@ -33,6 +50,11 @@ def setup(identifier: str, level: int = logging.INFO, fmt: str = LONG_FORMAT, ap
     """
     root = logging.getLogger()
     root.setLevel(level)
+
+    log_dir = portable.log_dir()
+    if log_dir is not None:
+        add_log_file(log_dir, identifier.removeprefix("bambootags-"), fmt)
+        return
 
     journal_handler: logging.Handler | None = None
     try:

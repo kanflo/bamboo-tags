@@ -267,7 +267,11 @@ class FilamentBackend:
     """The filament backend, keeper of states"""
     def __init__(self, reduce_chatter: bool = False):
         self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if sys.platform == "win32":
+            # There SO_REUSEADDR lets two backends listen on the same port
+            self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         #self.shelf_address: str = "bambootags.local:8000"  # TODO: Save in database or config file
         self.ota_in_progress: bool = False
         self.ota_progress: int|None = None
@@ -1623,7 +1627,8 @@ class FilamentBackend:
 
 # 2025-09-28 11:24:16,474 __main__ app_printer.py:80 INFO HMS: HMSList(_count=1, _errors={'Count': 1, '1-Code': 'HMS_0300_0D00_0001_0008', '1-Error': 'unknown', '1-Wiki': 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/0300_0D00_0001_0008', '1-Severity': 'fatal'})
 
-if __name__ == "__main__":
+
+def main():
     parser = argparse.ArgumentParser(description="This is the BambooTag Backend")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-t", "--test", help="Enable test mode", action="store_true")
@@ -1647,3 +1652,7 @@ if __name__ == "__main__":
     backend.sync_shelf_tags()
     backend.run(args.test)
     db.close()
+
+
+if __name__ == "__main__":
+    main()

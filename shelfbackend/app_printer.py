@@ -481,7 +481,7 @@ class BambuPrinter:
 # app_printer.py:80 INFO Stage: StageAction(_id=255, _print_type='idle', description='idle')
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description="This is the BambooTag printer app")
     parser.add_argument("-v", "--verbose", help="Increase output verbosity", action="store_true")
     parser.add_argument("-t", "--test", help="Accepted for compatibility, has no effect", action="store_true")
@@ -497,3 +497,7 @@ if __name__ == "__main__":
     printer.start()
 
     logger.info("Client finished")
+
+
+if __name__ == "__main__":
+    main()

@@ -14,6 +14,7 @@ from client import ShelfClient
 from datatypes.tag import Tag
 from bambooconfig import cfg
 import messages
+import portable
 import readerapi
 from settings import SettingType
 
@@ -314,7 +315,9 @@ def run_git(*args: str, timeout: float = 10) -> subprocess.CompletedProcess[str]
 
 def git_version() -> str:
     """The branch, commit and commit date of the checkout, eg. "master 54bf674 2026-11-17 14:32",
-    with "(modified)" if there are uncommitted changes"""
+    with "(modified)" if there are uncommitted changes. The build in the portable version."""
+    if portable.PORTABLE:
+        return portable.build_version()
     try:
         branch = run_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
         commit = run_git("log", "-1", "--format=%h %cd", "--date=format:%Y-%m-%d %H:%M").stdout.strip()
