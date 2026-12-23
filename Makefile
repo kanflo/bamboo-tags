@@ -18,6 +18,9 @@ PYTHON ?= python3
 UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
 # Python 3.11 for venv311: the system python3.11 if there is one, else the one installed by uv
 PYTHON311 ?= $(shell command -v python3.11 2>/dev/null || $(UV) python find 3.11 2>/dev/null)
+# Python 3.12 for venvtest, as the services' python3 on the Pi. Eg. macOS has an older python3.
+# The system python3.12 if there is one, else one installed by uv.
+PYTHON312 ?= $(shell command -v python3.12 2>/dev/null || $(UV) python find 3.12 2>/dev/null)
 SUDO ?= sudo
 
 # Filled into the unit files on install; the services run as the owner of this directory
@@ -118,7 +121,8 @@ cli: ## Run the interactive CLI against the running backend (extra arguments: CL
 # The test venv, rebuilt when the requirements change. Apart from venv, so that the services do not
 # get pytest.
 $(APP_DIR)/venvtest/bin/pytest: $(APP_DIR)/requirements.txt $(APP_DIR)/requirements-test.txt
-	cd $(APP_DIR) && rm -rf venvtest && $(PYTHON) -m venv venvtest && venvtest/bin/pip install -r requirements-test.txt
+	@test -n "$(PYTHON312)" || { echo "Python 3.12 not found, install it or run: $(UV) python install 3.12"; exit 1; }
+	cd $(APP_DIR) && rm -rf venvtest && $(PYTHON312) -m venv venvtest && venvtest/bin/pip install -r requirements-test.txt
 
 test: pybambu $(APP_DIR)/venvtest/bin/pytest ## Run the backend tests in a venv of their own, made on first use (extra arguments: TEST_ARGS=-v)
 	cd $(APP_DIR) && venvtest/bin/pytest tests $(TEST_ARGS)
