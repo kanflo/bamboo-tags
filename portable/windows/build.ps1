@@ -26,12 +26,26 @@ $commit = (Invoke-Checked git log -1 --format=%h).Trim()
 $date = (Invoke-Checked git log -1 --format=%cd --date=format:%Y-%m-%d).Trim()
 $env:BAMBOOTAGS_VERSION = "$date $commit"
 
-# --noconfirm replaces dist\BambooTags, do not run the program from there: its data would be lost
-if ((Test-Path "$dist\BambooTags\data") -or (Test-Path "$dist\BambooTags\bambootags.conf")) {
-    throw "$dist\BambooTags has been used, it has a data folder or config file. Move it away first."
-}
-Invoke-Checked $python -m PyInstaller portable\bambootags.spec --noconfirm --distpath $dist --workpath $build\work
+# Built in a folder of its own, PyInstaller replaces the whole folder. dist\BambooTags then gets the
+# new program, its config, data and logs are kept, so that it can be run from there.
+$fresh = Join-Path $build "dist"
+Invoke-Checked $python -m PyInstaller portable\bambootags.spec --noconfirm --distpath $fresh --workpath $build\work
 
+# The zip has the program only
 $zip = "$dist\BambooTags-$date-$commit-windows.zip"
-Compress-Archive -Path "$dist\BambooTags" -DestinationPath $zip -Force
-Write-Host "Built $zip"
+New-Item -ItemType Directory -Force $dist | Out-Null
+Compress-Archive -Path "$fresh\BambooTags" -DestinationPath $zip -Force
+
+$target = Join-Path $dist "BambooTags"
+$running = Get-Process -Name BambooTags -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($target, [StringComparison]::OrdinalIgnoreCase) }
+if ($running) {
+    Write-Host "Built $zip"
+    throw "Bamboo Tags is running from $target, quit it in the tray and build again to update it there."
+}
+# The program is BambooTags.exe and _internal\ (PyInstaller's folder for the rest), the other files
+# are the user's: bambootags.conf, data\ and logs\
+New-Item -ItemType Directory -Force $target | Out-Null
+if (Test-Path "$target\_internal") { Remove-Item -Recurse -Force "$target\_internal" }
+Copy-Item -Recurse -Force "$fresh\BambooTags\*" $target
+Write-Host "Built $zip and updated $target, its config, data and logs are kept"

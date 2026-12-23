@@ -40,8 +40,9 @@ PyInstaller only builds for the system it runs on, so this needs Windows, with G
 powershell -ExecutionPolicy Bypass -File portable\windows\build.ps1
 ```
 
-The zip ends up in `dist\`. The spec, `portable/bambootags.spec`, also builds on
-macOS and Linux.
+The zip ends up in `dist\`. The program in `dist\BambooTags\` is updated too, and can be run from
+there: its config, data and logs are kept. Quit it in the tray before building, or only the zip is
+made. The spec, `portable/bambootags.spec`, also builds on macOS and Linux.
 
 To run the launcher from the source, with the config, data and logs in a folder of its own:
 
