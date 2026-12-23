@@ -1,0 +1,77 @@
+# Builds the portable backend for Windows and macOS when a version tag is pushed, eg. v1.0.0, and
+# attaches the zips to a draft release of that tag. The firmware is built and signed on the
+# maintainer's computer and attached by esp32-tags/release.sh, its signing key is never here.
+# Nothing is public until the draft is published on GitHub. See RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # A test run from the Actions tab: builds the zips without a release, they are kept as artifacts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.12"
+      - name: Build
+        env:
+          BAMBOOTAGS_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: powershell -ExecutionPolicy Bypass -File portable\windows\build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    strategy:
+      matrix:
+        # Apple silicon and Intel, the app is built for the processor of the runner
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.12"
+      # Signed ad hoc, the certificate of 'make certificate' is only on the maintainer's Mac
+      - name: Build
+        run: make -C portable/macos PYTHON="${{ steps.python.outputs.python-path }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.runner }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: zips
+          merge-multiple: true
+      # The draft may already be there, made by esp32-tags/release.sh with the firmware. Its
+      # description is the message of the tag: git tag -a v1.0.0 -m "What is new"
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-from-tag
+          gh release upload "$TAG" zips/*.zip --clobber

@@ -18,7 +18,12 @@ Set-Location $root
 Invoke-Checked git submodule update --init shelfbackend/ha-bambulab
 
 if (-not (Test-Path $python)) {
-    Invoke-Checked py -3.12 -m venv $venv
+    # Python 3.12 from the py launcher, or the one named by BAMBOOTAGS_PYTHON (eg. in the release workflow)
+    if ($env:BAMBOOTAGS_PYTHON) {
+        Invoke-Checked $env:BAMBOOTAGS_PYTHON -m venv $venv
+    } else {
+        Invoke-Checked py -3.12 -m venv $venv
+    }
 }
 Invoke-Checked $python -m pip install --disable-pip-version-check -r shelfbackend\requirements.txt pyinstaller==6.22.3 pystray==0.19.5
 

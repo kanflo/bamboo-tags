@@ -2,7 +2,30 @@
 #
 # Copy firmware to backend firmware directory, and make the image for flashing a shelf over USB
 #
+#   ./release.sh                Only the local copies, in ../shelfbackend/data/firmware and release/
+#   ./release.sh --upload TAG   Also attach the firmware to the draft GitHub release of TAG, eg. v1.0.0
+#
+# --upload needs the GitHub CLI, gh, logged in (gh auth login), and the GitHub repository in
+# GH_REPO, eg. GH_REPO=owner/bamboo-tags. See ../RELEASING.md.
+#
 set -euo pipefail
+
+tag=""
+if [[ $# -gt 0 ]]; then
+    if [[ "$1" != "--upload" || $# -ne 2 ]]; then
+        echo "Usage: $0 [--upload TAG]" >&2
+        exit 1
+    fi
+    tag="$2"
+    if ! command -v gh >/dev/null; then
+        echo "Error: --upload needs the GitHub CLI, gh" >&2
+        exit 1
+    fi
+    if [[ -z "${GH_REPO:-}" ]]; then
+        echo "Error: set GH_REPO to the GitHub repository, eg. GH_REPO=owner/bamboo-tags" >&2
+        exit 1
+    fi
+fi
 
 src="build/bambootags.bin"
 dest_dir="../shelfbackend/data/firmware"
@@ -48,3 +71,18 @@ echo "Made $usb_image"
 elf="$release_dir/bambootags-${version}.elf"
 cp build/bambootags.elf "$elf"
 echo "Kept $elf"
+
+if [[ -n "$tag" ]]; then
+    # A release is built from a commit, not from changes that were never committed
+    if [[ "$version" == *-dirty ]]; then
+        echo "Error: $version was built with uncommitted changes, not uploading it" >&2
+        exit 1
+    fi
+    # The draft may already be there, made by the release workflow with the Windows and macOS
+    # builds. Its description is the message of the tag: git tag -a v1.0.0 -m "What is new"
+    if ! gh release view "$tag" >/dev/null 2>&1; then
+        gh release create "$tag" --draft --verify-tag --title "$tag" --notes-from-tag
+    fi
+    gh release upload "$tag" "$release_dir/bambootags-${version}.bin" "$usb_image" "$elf" --clobber
+    echo "Attached the firmware to the draft release $tag of $GH_REPO, publish it on GitHub"
+fi
