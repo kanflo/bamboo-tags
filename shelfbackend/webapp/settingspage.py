@@ -10,6 +10,7 @@ from nicegui import background_tasks, run, ui
 from client import set_debug_mode
 from settings import BackendSettings, SettingType
 from bambooconfig import cfg
+import firmwarereleases
 import messages
 import readerapi
 import shelfdiscovery
@@ -326,13 +327,22 @@ class SettingsPage:
     async def shelf_ota(self):
         if self.shelf_address is None:
             return
+        # New releases, if the last look at GitHub was a while ago
+        github_error = await run.io_bound(firmwarereleases.fetch, firmwarereleases.PAGE_FETCH_INTERVAL_S)
         result = await run.io_bound(list_firmware)
         if result is None:
             # Cancelled, the page was closed
             return
         firmware, error = result
         names = [firmware_version(fw) for fw in firmware]
-        options = {n: f"{n} (current)" if n == self.firmware_version else n for n in names}
+        # Where each version came from: a GitHub release, or put in the firmware folder
+        from_github = await run.io_bound(firmwarereleases.releases)
+
+        def label(name: str) -> str:
+            release = from_github.get(firmware_file(name))
+            text = f"{name}, release {release.name}" if release else f"{name}, local"
+            return f"{text} (current)" if name == self.firmware_version else text
+        options = {n: label(n) for n in names}
         # Preselect the newest firmware if it is newer than the running one, else the running one
         newer = await run.io_bound(newer_firmware, self.firmware_version)
         if newer in options:
@@ -345,6 +355,19 @@ class SettingsPage:
         d = FormDialog(self.dialog_host, "Shelf firmware upgrade")
         with d.body:
             select = ui.select(options, label="Firmware version", value=default).classes("w-full")
+            # What is new in the chosen release
+            notes = ui.link("", target="", new_tab=True).classes("text-sm")
+
+            def show_notes():
+                release = from_github.get(firmware_file(select.value)) if select.value else None
+                notes.text = f"Release notes of {release.name}" if release else ""
+                notes.props(f'href="{release.url}"' if release else "")
+                notes.set_visibility(release is not None)
+            select.on_value_change(lambda _: show_notes())
+            show_notes()
+            if github_error:
+                ui.label("Could not get the firmware releases from GitHub, only the firmware already here is offered.") \
+                    .classes("text-sm text-grey-7")
             progress = ui.linear_progress(value=0, show_value=False).props("rounded size=10px").classes("mt-2")
         d.add_close_button()
 

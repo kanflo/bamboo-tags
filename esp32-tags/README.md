@@ -211,9 +211,21 @@ animations; update it if you change a pattern in `main/leds.c`.
 
 ## Updating over the air
 
-Copy the firmware, `bambootags-<version>.bin` (not the `-usb.bin` image), to
-`firmware/` in the backend's data folder (`data_dir` in the config file) and
-press the upgrade button in the web app.
+The backend downloads the firmware of the published
+[GitHub releases](https://github.com/kanflo/bamboo-tags/releases) by itself,
+every 6 hours and when you open the upgrade dialog, and keeps the newest 5 in
+`firmware/` in its data folder (`data_dir` in the config file). Press the
+upgrade button in the web app and pick a version: each one says which release
+it comes from, with a link to its release notes.
+
+You can also copy firmware there yourself, `bambootags-<version>.bin` (not the
+`-usb.bin` image). It shows as local in the web app and is never deleted. To use
+only your own files, set this in the config file:
+
+```ini
+[firmware]
+source = local
+```
 
 The web app follows the upgrade for as long as the shelf keeps sending
 progress, which on a poor WiFi link can take many minutes. If the shelf gets no
@@ -323,7 +335,8 @@ esptool.py -p <serial port> write_flash 0x110000 bambootags-<version>.bin
 `release.sh` checks that `build/bambootags.bin` is signed with your key and
 names it after the firmware version. It copies it to `shelfbackend/data/firmware/`
 (the backend's data folder in the default config) and, with the USB image and
-the firmware's ELF file for decoding crashes, to `release/`.
+the firmware's ELF file for decoding crashes, to `release/`. With `--upload <tag>` it
+also attaches them to the draft GitHub release of the tag, see [RELEASING.md](../RELEASING.md).
 
 ### Signing a build by hand
 

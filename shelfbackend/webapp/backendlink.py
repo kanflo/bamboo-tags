@@ -10,6 +10,7 @@ from settings import SettingType
 from bambooconfig import cfg
 import messages
 from webapp.common import cloud_state, get_shelf_info, newer_firmware
+import firmwarereleases
 
 logger = logging.getLogger(__name__)
 
@@ -150,8 +151,13 @@ class BackendLink:
 
     def _firmware_run(self):
         """Keeps firmware_update up to date: asks the shelf for its version and looks for newer
-        firmware in the firmware directory every FIRMWARE_CHECK_INTERVAL"""
+        firmware in the firmware directory every FIRMWARE_CHECK_INTERVAL. Downloads new firmware
+        from the GitHub releases now and then, see firmwarereleases.py."""
         while True:
+            try:
+                firmwarereleases.fetch(firmwarereleases.FETCH_INTERVAL_S)
+            except Exception as e:
+                logger.error("Fetching the firmware releases failed", exc_info=e)
             if self.connected:
                 try:
                     address = self.client.get_setting(SettingType.SHELF_ADDRESS)

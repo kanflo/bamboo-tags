@@ -17,6 +17,7 @@ import configparser
 import logging
 import os
 import pathlib
+import re
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,10 @@ SHELF_CRASH_FILE = "shelf_crash.json"
 SHELF_COUNTERS_FILE = "shelf_counters.json"
 READER_COUNTERS_FILE = "reader_counters.json"
 FIRMWARE_DIR = "firmware"
+FIRMWARE_RELEASES_FILE = "firmware_releases.json"
+
+# [firmware] source: where shelf firmware comes from, see firmwarereleases.py
+FIRMWARE_SOURCES = ("github", "local")
 
 
 @dataclass
@@ -61,6 +66,11 @@ class BambooConfig:
     # [shelflog] UDP receiver of the shelf's (ESP32) log
     shelflog_address: str = "0.0.0.0"
     shelflog_port: int = 5555
+
+    # [firmware] github: the published releases of github_repo are also downloaded to the firmware
+    # folder. local: only the files put in the firmware folder are offered.
+    firmware_source: str = "github"
+    firmware_github_repo: str = "kanflo/bamboo-tags"
 
     @property
     def settings_file(self) -> str:
@@ -97,6 +107,11 @@ class BambooConfig:
         """Firmware for OTA updates of the shelf, served from /firmware/ of the REST API"""
         return os.path.join(self.data_dir, FIRMWARE_DIR)
 
+    @property
+    def firmware_releases_file(self) -> str:
+        """The firmware files downloaded from GitHub releases, and their releases"""
+        return os.path.join(self.data_dir, FIRMWARE_RELEASES_FILE)
+
 
 cfg = BambooConfig()
 
@@ -115,6 +130,8 @@ _OPTIONS: dict[tuple[str, str], str] = {
     ("snitch", "port"): "snitch_port",
     ("shelflog", "address"): "shelflog_address",
     ("shelflog", "port"): "shelflog_port",
+    ("firmware", "source"): "firmware_source",
+    ("firmware", "github_repo"): "firmware_github_repo",
 }
 
 
@@ -162,6 +179,10 @@ def load(path: str | None) -> BambooConfig:
                     raise ValueError(f"[{file_section}] {option} must be an integer, got '{value}'")
             else:
                 setattr(cfg, attr, str(pathlib.Path(value).expanduser()) if attr in _PATHS else value)
+    if cfg.firmware_source not in FIRMWARE_SOURCES:
+        raise ValueError(f"[firmware] source must be one of {', '.join(FIRMWARE_SOURCES)}, got '{cfg.firmware_source}'")
+    if cfg.firmware_source == "github" and not re.fullmatch(r"[\w.-]+/[\w.-]+", cfg.firmware_github_repo):
+        raise ValueError(f"[firmware] github_repo must be owner/name, eg. kanflo/bamboo-tags, got '{cfg.firmware_github_repo}'")
     # Refuse to start rather than quietly start over with empty settings or a new database
     lines: list[str] = []
     for section, option, value in moved:

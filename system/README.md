@@ -70,6 +70,10 @@ All data files (settings, filament database, last written tag and the firmware f
 shelf) are in `data_dir` in `[general]`, `shelfbackend/data` by default. Back that folder up.
 The settings include the Bambu Cloud token.
 
+The web app downloads the shelf firmware of the published GitHub releases to `firmware/` in
+`data_dir`, see `[firmware]` in the sample config. `source = local` turns that off, eg. for a
+backend that runs your own builds.
+
 Run `make install` again after changing the unit files, followed by `make restart` if
 the services are running. After changing code `make restart` is enough.
 
