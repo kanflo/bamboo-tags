@@ -6,10 +6,11 @@ value, footprint and datasheet. Hierarchical sheets are not followed.
 
 With --parts, the order data in a CSV file (value, footprint, tme, mpn, url, note) is
 added to the lines with the same value and footprint. Rows that match no line, such as the power
-supply, are listed under "Other parts".
+supply, are listed under "Other parts". Boards that go on this one, given with --board, get a
+section each.
 
     python3 hw/kicad_bom.py hw/filament-shelf/filament-shelf.kicad_sch --parts hw/filament-shelf/tme-parts.csv \
-        --order-note "..." > hw/filament-shelf/bom.md
+        --board hw/filament-shelf-yd-esp32-s3/filament-shelf-yd-esp32-s3.kicad_sch > hw/filament-shelf/bom.md
 
 hw/filament-shelf/Makefile has the command used for the shelf.
 """
@@ -59,21 +60,10 @@ def tme_cell(part: dict[str, str]) -> str:
     return f"[{part['tme']}]({part['url']})" if part.get("url") else part["tme"]
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Write a grouped BOM in Markdown from a KiCad schematic")
-    parser.add_argument("schematic", help="The .kicad_sch file")
-    parser.add_argument("--parts", help="CSV file with the order data of the parts")
-    parser.add_argument("--order-note", help="Text shown above the table, eg. where the order data comes from")
-    args = parser.parse_args()
-    path: str = args.schematic
+def board_rows(path: str) -> dict[tuple[str, str, str], list[str]]:
+    """The references of the parts on the board, by value, footprint and datasheet"""
     with open(path, "r") as f:
         root = parse(f.read())
-    parts: dict[tuple[str, str], dict[str, str]] = {}
-    if args.parts:
-        with open(args.parts, "r", newline="") as f:
-            for row in csv.DictReader(f):
-                parts[(row["value"], row["footprint"])] = row
-
     groups: dict[tuple[str, str, str], list[str]] = defaultdict(list)
     for symbol in children(root, "symbol"):
         lib_id = children(symbol, "lib_id")[0][1]
@@ -88,17 +78,13 @@ def main():
         if datasheet == "~":
             datasheet = ""
         groups[(props.get("Value", ""), footprint, datasheet)].append(ref)
+    return groups
 
+
+def print_board(groups: dict[tuple[str, str, str], list[str]], parts: dict[tuple[str, str], dict[str, str]],
+                used: set[tuple[str, str]]):
+    """The table of one board, adds the order data it used to used"""
     rows = sorted(groups.items(), key=lambda item: ref_key(min(item[1], key=ref_key)))
-    used: set[tuple[str, str]] = set()
-    print(f"# BOM of {os.path.basename(path).removesuffix('.kicad_sch')}")
-    print()
-    sources = f"`{os.path.basename(path)}`" + (f" and `{os.path.basename(args.parts)}`" if args.parts else "")
-    print(f"Generated from {sources} by `hw/kicad_bom.py`, do not edit by hand.")
-    print()
-    if args.order_note:
-        print(args.order_note)
-        print()
     if parts:
         print("| Qty | References | Value | Footprint | TME | Manufacturer part | Note |")
         print("| ---: | --- | --- | --- | --- | --- | --- |")
@@ -134,6 +120,43 @@ def main():
     print()
     print(f"{sum(len(r) for r in groups.values())} parts in {lines} lines.")
 
+
+def name(path: str) -> str:
+    return os.path.basename(path).removesuffix(".kicad_sch")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Write a grouped BOM in Markdown from a KiCad schematic")
+    parser.add_argument("schematic", help="The .kicad_sch file")
+    parser.add_argument("--board", action="append", default=[], metavar="SCHEMATIC",
+                        help="The .kicad_sch file of a board that goes on this one, listed in a section of its own")
+    parser.add_argument("--parts", help="CSV file with the order data of the parts")
+    parser.add_argument("--order-note", help="Text shown above the table, eg. where the order data comes from")
+    args = parser.parse_args()
+    path: str = args.schematic
+    parts: dict[tuple[str, str], dict[str, str]] = {}
+    if args.parts:
+        with open(args.parts, "r", newline="") as f:
+            for row in csv.DictReader(f):
+                parts[(row["value"], row["footprint"])] = row
+
+    used: set[tuple[str, str]] = set()
+    print(f"# BOM of {name(path)}")
+    print()
+    schematics = [path, *args.board]
+    sources = ", ".join(f"`{os.path.basename(s)}`" for s in schematics) + (f" and `{os.path.basename(args.parts)}`" if args.parts else "")
+    print(f"Generated from {sources} by `hw/kicad_bom.py`, do not edit by hand.")
+    print()
+    if args.order_note:
+        print(args.order_note)
+        print()
+    print_board(board_rows(path), parts, used)
+    for board in args.board:
+        print()
+        print(f"## {name(board)}")
+        print()
+        print_board(board_rows(board), parts, used)
+
     other = [part for key, part in parts.items() if key not in used]
     if other:
         print()
@@ -143,7 +166,6 @@ def main():
         print("| --- | --- | --- | --- |")
         for part in other:
             print(f"| {part['value']} | {tme_cell(part)} | {part.get('mpn', '')} | {part.get('note', '')} |")
-
 
 if __name__ == "__main__":
     main()

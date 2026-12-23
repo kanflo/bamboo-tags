@@ -1,6 +1,6 @@
 # BOM of filament-shelf
 
-Generated from `filament-shelf.kicad_sch` and `tme-parts.csv` by `hw/kicad_bom.py`, do not edit by hand.
+Generated from `filament-shelf.kicad_sch`, `filament-shelf-yd-esp32-s3.kicad_sch` and `tme-parts.csv` by `hw/kicad_bom.py`, do not edit by hand.
 
 | Qty | References | Value | Footprint | TME | Manufacturer part | Note |
 | ---: | --- | --- | --- | --- | --- | --- |
@@ -21,12 +21,19 @@ Generated from `filament-shelf.kicad_sch` and `tme-parts.csv` by `hw/kicad_bom.p
 
 31 parts in 14 lines.
 
+## filament-shelf-yd-esp32-s3
+
+| Qty | References | Value | Footprint | TME | Manufacturer part | Note |
+| ---: | --- | --- | --- | --- | --- | --- |
+| 1 | J2 | Conn_02x12_Odd_Even | PinHeader_2x12_P2.54mm_Horizontal | [1-826634-2](https://www.tme.eu/en/details/1-826634-2/pin-headers/te-connectivity/) | TE 1-826634-2 | Angled 2x12 male header, plugs into J6 of the shelf PCB. |
+| 1 | U1 | YD-ESP32-S3 | YD-ESP32-S3 |  | VCC-GND Studio YD-ESP32-S3 | The shelf's ESP32-S3 board. Also sold by its module's name, ESP32-S3-WROOM-1-N16R8: get the variant with 2x22 pins and two USB-C connectors, see [the ESP32-S3 board](../../docs/esp32/README.md). From [Amazon](https://www.amazon.se/s?k=ESP32-S3-WROOM-1-N16R8) for example, no affiliation. |
+
+2 parts in 2 lines.
+
 ## Other parts
 
 | Part | TME | Manufacturer part | Note |
 | --- | --- | --- | --- |
 | 5V power supply | [POS05100A-H](https://www.tme.eu/en/details/pos05100a-h/plug-in-power-supplies/pos/) | POS POS05100A-H | 5 V 1 A plug-in supply with a 5.5/2.1 mm plug, for J1. |
-| ESP32 adapter header | [1-826634-2](https://www.tme.eu/en/details/1-826634-2/pin-headers/te-connectivity/) | TE 1-826634-2 | Angled 2x12 male header for the adapter board in filament-shelf-yd-esp32-s3, plugs into J6. |
-| YD-ESP32-S3 board |  | VCC-GND Studio YD-ESP32-S3 | The shelf's ESP32-S3, goes on the adapter board in filament-shelf-yd-esp32-s3. Also sold by its module's name, ESP32-S3-WROOM-1-N16R8: get the variant with 2x22 pins and two USB-C connectors, see [the ESP32-S3 board](../../docs/esp32/README.md). From [Amazon](https://www.amazon.se/s?k=ESP32-S3-WROOM-1-N16R8) for example, no affiliation. |
 | RC522 reader |  | MFRC522 module | 4 needed, plug into J2–J5. From [Amazon](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) for example, no affiliation. |
 | NTAG 213 stickers (lots of them :) |  | NTAG213 NFC tag | One per filament box. From [Amazon](https://www.amazon.se/s?k=NTAG213) for example, no affiliation. |
