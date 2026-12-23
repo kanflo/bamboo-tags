@@ -27,5 +27,6 @@ Generated from `filament-shelf.kicad_sch` and `tme-parts.csv` by `hw/kicad_bom.p
 | --- | --- | --- | --- |
 | 5V power supply | [POS05100A-H](https://www.tme.eu/en/details/pos05100a-h/plug-in-power-supplies/pos/) | POS POS05100A-H | 5 V 1 A plug-in supply with a 5.5/2.1 mm plug, for J1. |
 | ESP32 adapter header | [1-826634-2](https://www.tme.eu/en/details/1-826634-2/pin-headers/te-connectivity/) | TE 1-826634-2 | Angled 2x12 male header for the adapter board in filament-shelf-yd-esp32-s3, plugs into J6. |
+| YD-ESP32-S3 board |  | VCC-GND Studio YD-ESP32-S3 | The shelf's ESP32-S3, goes on the adapter board in filament-shelf-yd-esp32-s3. From [Amazon](https://www.amazon.se/s?k=YD-ESP32-S3) for example, no affiliation. |
 | RC522 reader |  | MFRC522 module | 4 needed, plug into J2–J5. From [Amazon](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) for example, no affiliation. |
 | NTAG 213 stickers (lots of them :) |  | NTAG213 NFC tag | One per filament box. From [Amazon](https://www.amazon.se/s?k=NTAG213) for example, no affiliation. |
