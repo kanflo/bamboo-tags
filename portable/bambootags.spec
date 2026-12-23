@@ -15,6 +15,7 @@ if not (BAMBU_LAB / "pybambu").is_dir():
     raise SystemExit("The ha-bambulab submodule is missing, run: git submodule update --init shelfbackend/ha-bambulab")
 
 MAC = sys.platform == "darwin"
+WINDOWS = sys.platform == "win32"
 # Made by icons/make_icons.py
 ICONS = ROOT / "portable" / "icons"
 VERSION = os.environ.get("BAMBOOTAGS_VERSION", "development build")
@@ -48,6 +49,10 @@ for file in (stage / "pybambu").rglob("*"):
 
 # NiceGUI has its JavaScript in the package and imports its elements when they are used
 nicegui_datas, binaries, hiddenimports = collect_all("nicegui")
+if WINDOWS:
+    # The tray icon, see portable_win.py. pystray picks its backend when it is imported.
+    datas.append((str(ICONS / "BambooTags.ico"), "."))
+    hiddenimports.append("pystray._win32")
 
 a = Analysis(
     [str(stage / "app_portable.py")],
@@ -61,10 +66,10 @@ exe = EXE(
     PYZ(a.pure), a.scripts, [("X utf8", None, "OPTION")],
     exclude_binaries=True,
     name="BambooTags",
-    # The window shows the addresses and stops the services when it is closed. The macOS app has a
-    # menu bar item instead, see portable_mac.py.
-    console=not MAC,
-    icon=None if MAC else str(ICONS / "BambooTags.ico"),
+    # No window: the Windows exe has a tray icon (portable_win.py), the macOS app a menu bar item
+    # (portable_mac.py)
+    console=False,
+    icon=str(ICONS / "BambooTags.ico") if WINDOWS else None,
     # The identity of a certificate in the keychain, see macos/Makefile. Else signed ad hoc.
     codesign_identity=os.environ.get("BAMBOOTAGS_CODESIGN_IDENTITY") or None,
     # Needed by Python with the hardened runtime, which PyInstaller turns on with an identity

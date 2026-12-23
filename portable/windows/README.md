@@ -2,7 +2,8 @@
 
 `BambooTags.exe` runs the backend on a Windows computer, without installing anything. It starts the
 same services as systemd does on a Raspberry Pi, starts them again if they crash and opens the web
-app in the browser. The launcher is `shelfbackend/app_portable.py`.
+app in the browser. It has no window, only an icon in the tray (the notification area of the
+taskbar). Click the icon to open the web app, its menu also shows the data folder and quits. The launcher is `shelfbackend/app_portable.py`.
 
 ## Using it
 
@@ -11,7 +12,8 @@ app in the browser. The launcher is `shelfbackend/app_portable.py`.
 2. Start `BambooTags.exe`. Windows may warn that the publisher is unknown, the exe is not signed.
 3. Allow access when Windows Firewall asks. The shelf calls the computer on TCP port 8000 and sends
    its log to UDP port 5555, phones use the web app on TCP port 8080.
-4. Close the window to stop.
+4. To stop, choose Quit Bamboo Tags in the menu of the tray icon. Windows may hide new icons under
+   the ^ arrow of the tray, drag the icon out of there to keep it in sight.
 
 **Stop the backend on the Raspberry Pi first**, if you have one. A new installation uses the shelf
 it finds on the network, which then stops calling the Pi.

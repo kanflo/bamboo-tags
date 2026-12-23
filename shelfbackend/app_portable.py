@@ -45,6 +45,8 @@ WEB_START_TIMEOUT = 60.0
 FROZEN: bool = getattr(sys, "frozen", False)
 # The macOS app has a menu bar item instead of a terminal window, see portable_mac.py
 MAC_APP: bool = FROZEN and sys.platform == "darwin"
+# The Windows exe has a tray icon instead of a console window, see portable_win.py
+WIN_APP: bool = FROZEN and sys.platform == "win32"
 MAC_FOLDER = "~/Library/Application Support/BambooTags"
 
 
@@ -305,13 +307,18 @@ def launch(folder: Path, browser: bool):
               f"  Web app:  {web_url()}\n"
               f"  Data:     {os.path.abspath(cfg.data_dir)}\n"
               f"  Logs:     {os.path.abspath(cfg.log_dir)}\n\n"
-              f"{'Quit in the menu bar' if MAC_APP else 'Close this window'} or press Ctrl+C to stop.", flush=True)
+              f"Press Ctrl+C to stop.", flush=True)
         if browser:
             threading.Thread(target=open_browser_when_ready, name="browser", daemon=True).start()
         if MAC_APP:
             import portable_mac
             # Does not return, the program ends with the app
             portable_mac.run(launcher.poll, launcher.stop, web_url(), folder)
+        if WIN_APP:
+            import portable_win
+            # Returns after Quit, having stopped the services
+            portable_win.run(launcher.poll, launcher.stop, web_url(), folder)
+            return
         try:
             while True:
                 launcher.poll()
@@ -340,9 +347,9 @@ def main():
         if MAC_APP:
             import portable_mac
             portable_mac.show_error("Bamboo Tags cannot start", str(e))
-        elif FROZEN and sys.platform == "win32" and sys.stdin is not None and sys.stdin.isatty():
-            # Started by a double click, the window closes when the program ends
-            input("\nPress Enter to close.")
+        elif WIN_APP:
+            import portable_win
+            portable_win.show_error("Bamboo Tags cannot start", str(e))
         sys.exit(1)
 
 

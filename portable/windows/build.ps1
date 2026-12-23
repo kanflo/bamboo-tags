@@ -20,7 +20,7 @@ Invoke-Checked git submodule update --init shelfbackend/ha-bambulab
 if (-not (Test-Path $python)) {
     Invoke-Checked py -3.12 -m venv $venv
 }
-Invoke-Checked $python -m pip install --disable-pip-version-check -r shelfbackend\requirements.txt pyinstaller==6.22.3
+Invoke-Checked $python -m pip install --disable-pip-version-check -r shelfbackend\requirements.txt pyinstaller==6.22.3 pystray==0.19.5
 
 $commit = (Invoke-Checked git log -1 --format=%h).Trim()
 $date = (Invoke-Checked git log -1 --format=%cd --date=format:%Y-%m-%d).Trim()
