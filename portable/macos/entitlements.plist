@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The entitlements of the app when it is signed with a certificate, see Makefile. PyInstaller
+     then turns on the hardened runtime, which needs these for Python. -->
+<plist version="1.0">
+<dict>
+	<!-- Python and its libraries are signed with a certificate without a Team ID (self-signed),
+	     the hardened runtime would refuse to load them -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+	<!-- ctypes and PyObjC make callbacks in memory they write code to -->
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+</dict>
+</plist>

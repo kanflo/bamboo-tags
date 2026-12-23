@@ -67,6 +67,8 @@ exe = EXE(
     icon=None if MAC else str(ICONS / "BambooTags.ico"),
     # The identity of a certificate in the keychain, see macos/Makefile. Else signed ad hoc.
     codesign_identity=os.environ.get("BAMBOOTAGS_CODESIGN_IDENTITY") or None,
+    # Needed by Python with the hardened runtime, which PyInstaller turns on with an identity
+    entitlements_file=str(ROOT / "portable" / "macos" / "entitlements.plist") if MAC else None,
     upx=False,
 )
 folder = COLLECT(exe, a.binaries, a.datas, name="BambooTags", upx=False)
