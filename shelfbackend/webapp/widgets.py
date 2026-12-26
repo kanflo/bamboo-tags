@@ -32,7 +32,15 @@ body:not(.body--dark) { background: #f4f5f3; }
 .header-chip .q-chip__icon { color: inherit; }
 .attention-badge { min-height: 12px; height: 12px; width: 12px; padding: 0; top: 3px; right: 3px; border: 2px solid #fff; }
 .attention-dot { display: inline-block; width: 10px; height: 10px; border-radius: 9999px; background: var(--q-negative); flex-shrink: 0; }
-.header-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 36px; pointer-events: none; }
+/* The sides of the header share the room beside the logo equally, which centers it. It moves aside
+   for a wide side instead of overlapping it, and is hidden when the title and buttons need the room. */
+.header-side { flex: 1 1 0; }
+.header-side:last-child { min-width: max-content; }
+.header-logo { height: 36px; flex: none; pointer-events: none; }
+@media (max-width: 767px) {
+  .header-logo { display: none; }
+  .header-side:last-child { flex: none; }
+}
 .slot-card { transition: box-shadow .2s; }
 .slot-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
 """
@@ -53,15 +61,14 @@ def frame(title: str = "", back: bool = False) -> Frame:
     ui.add_css(CSS)
 
     with ui.header(elevated=True).classes("p-0"), ui.column().classes("w-full gap-0"):
-        with ui.row().classes("w-full items-center gap-2 no-wrap px-3 py-2 relative"):
-            # Centered in the header, hidden on phones where the title and buttons need the room
-            ui.element("img").props(f'src="{STATIC_URL}/logo.svg" alt="Bamboo Tags"').classes("header-logo gt-xs")
-            if back:
-                ui.button(icon="arrow_back", on_click=lambda: ui.navigate.to("/")).props("flat round color=white")
-            with ui.row().classes("items-center gap-2 no-wrap min-w-0 flex-1"):
+        with ui.row().classes("w-full items-center gap-2 no-wrap px-3 py-2"):
+            with ui.row().classes("header-side items-center gap-2 no-wrap min-w-0"):
+                if back:
+                    ui.button(icon="arrow_back", on_click=lambda: ui.navigate.to("/")).props("flat round color=white")
                 title_label = ui.label(title).classes("text-h6 ellipsis min-w-0")
                 after_title = ui.row().classes("items-center gap-2 no-wrap")
-            right = ui.row().classes("items-center gap-1 no-wrap")
+            ui.element("img").props(f'src="{STATIC_URL}/logo.svg" alt="Bamboo Tags"').classes("header-logo")
+            right = ui.row().classes("header-side items-center justify-end gap-1 no-wrap")
         banner = ui.label("⚠ Lost connection to the backend, reconnecting…") \
             .classes("w-full bg-negative text-white text-center font-bold p-2")
     banner.visible = link.connection_lost
