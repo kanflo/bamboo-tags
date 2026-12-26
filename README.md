@@ -24,6 +24,17 @@ The shelf has one arm per AMS slot, each with a green and a red LED at its tip. 
 | ![The shelf PCB and tag readers in the printed parts](docs/bambootags-2.png) | ![The shelf PCB with the ESP32-S3 board and four tag readers](docs/bambootags-1.png) |
 | The shelf PCB runs along the back and out along each arm to the LEDs, held by the 3D printed parts. | The YD-ESP32-S3 board in the middle and the four MFRC522 tag readers, one per slot. |
 
+## The web app
+
+![The shelf overview in the web app: four slots with their filament and how much is left](docs/web/shelf.png)
+
+The start page shows the filament in each slot, with a ring for how much is left of the roll. The pencil opens the tag editor.
+
+| Tag editor | Filament list | Settings |
+| --- | --- | --- |
+| ![Editing the tag in slot 1](docs/web/tag-editor.png) | ![The filament list with maker, type and weight](docs/web/filaments.png) | ![The shelf, printer and Bambu Cloud settings](docs/web/settings.png) |
+| Type, maker, color, temperatures and K factors, written to the tag by the shelf. | All tagged rolls, with what is left of them and the slot they are in. | The shelf's address, name and firmware updates, the printer and Bambu Cloud. |
+
 ## Shopping list
 
 - A YD-ESP32-S3 board, which plugs into the shelf PCB through the adapter in `hw/filament-shelf-yd-esp32-s3/`. It is also sold as [ESP32-S3-WROOM-1-N16R8](https://www.amazon.se/s?k=ESP32-S3-WROOM-1-N16R8), the name of its module: get the variant with 2x22 pins and two USB-C connectors, see [the ESP32-S3 board](docs/esp32/README.md).
