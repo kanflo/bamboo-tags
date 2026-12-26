@@ -102,6 +102,6 @@ To run the backend on a Windows computer or a Mac instead, see [portable/windows
 | `shelfbackend/` | The backend services and the web app (`webapp/`). The printer library pybambu comes from [ha-bambulab](https://github.com/greghesp/ha-bambulab), a submodule in `shelfbackend/ha-bambulab/` |
 | `system/` | systemd units, polkit rule and the sample config |
 | `portable/` | Build files of the portable version of the backend, for Windows and macOS |
-| `hw/` | KiCad designs of the shelf PCB, the ESP32-S3 adapter and the first Pico W based shelf |
+| `hw/` | KiCad designs of the shelf PCB and the ESP32-S3 adapter |
 | `mech/` | The 3D printable parts and a drill guide for the shelf |
 | `docs/` | Design notes and datasheets |
