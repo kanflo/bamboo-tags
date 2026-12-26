@@ -94,6 +94,13 @@ To run the backend on a Windows computer or a Mac instead, see [portable/windows
 
 `make test` runs the backend tests in `shelfbackend/tests/` with pytest. It makes a venv of its own, `shelfbackend/venvtest`, on first use, so the services don't get pytest. It needs Python 3.10 or later; on a system whose `python3` is older, give another with `make test PYTHON=python3.12`. [shelfbackend/tests/README.md](shelfbackend/tests/README.md) has more, including how to run single tests.
 
+## Upgrading the shelf
+
+The backend downloads new shelf firmware from the [official releases](https://github.com/kanflo/bamboo-tags/releases) by itself, it looks for it every 6 hours. When there is a newer version than the one the shelf runs, the web app shows a red dot on Settings. Nothing is installed until you choose to: click **Firmware version** in Settings, and the ESP32 in the shelf is upgraded over WiFi. See [Updating over the air](esp32-tags/README.md#updating-over-the-air) for the details.
+
+> [!NOTE]
+> A shelf only installs firmware signed with the same key as the firmware it runs. If you built the firmware yourself, with your own key, the official releases cannot be installed over WiFi. Flash one over USB to switch to them, or set `source = local` under `[firmware]` in the config file to only be offered your own builds. See [Signed firmware](esp32-tags/README.md#signed-firmware).
+
 ## Repository layout
 
 | Folder | Contents |
