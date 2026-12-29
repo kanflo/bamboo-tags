@@ -25,3 +25,11 @@ def build_version() -> str:
         return (Path(__file__).parent / "version.txt").read_text(encoding="utf-8").strip()
     except OSError:
         return "unknown"
+
+
+def tray_icon() -> Path:
+    """The icon in the macOS menu bar and the Windows tray: next to the program in the build (see
+    portable/bambootags.spec), else from portable/icons/ of the source"""
+    folder = Path(__file__).resolve().parent
+    bundled = folder / "TrayIcon.png"
+    return bundled if bundled.exists() else folder.parent / "portable" / "icons" / "TrayIcon.png"

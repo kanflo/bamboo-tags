@@ -13,7 +13,7 @@ the browser. The launcher is `shelfbackend/app_portable.py`, its menu `shelfback
    neither the shelf nor the printer. It is changed in System Settings > Privacy & Security > Local
    Network. If the firewall is on, also allow incoming connections: the shelf calls the Mac on TCP
    port 8000 and sends its log to UDP port 5555, phones use the web app on TCP port 8080.
-4. The app is the 🎋 in the menu bar, not in the Dock. Its menu opens the web app, shows the data
+4. The app is the green T icon in the menu bar, not in the Dock. Its menu opens the web app, shows the data
    folder and quits.
 
 **Stop the backend on the Raspberry Pi first**, if you have one. A new installation uses the shelf

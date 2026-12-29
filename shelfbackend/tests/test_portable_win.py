@@ -75,7 +75,6 @@ class TestTray(unittest.TestCase):
         self.assertIn("http://localhost:8080", FakeIcon.instance.title)
         self.assertEqual(FakeIcon.instance.image.size, (256, 256))
 
-
     def test_hint_at_the_first_start_only(self):
         for first_start, expected in ((True, 1), (False, 0)):
             threading.Timer(0.05, lambda: FakeIcon.instance.stop()).start()

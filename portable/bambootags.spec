@@ -38,6 +38,8 @@ datas = [
     (str(stage / "version.txt"), "."),
     (str(ROOT / "system" / "bambootags.conf"), "."),
     (str(stage / "webapp" / "static"), "webapp/static"),
+    # The menu bar item or tray icon, see portable.tray_icon()
+    (str(ICONS / "TrayIcon.png"), "."),
     # Read from the folder above pybambu, as in ha-bambulab
     (str(BAMBU_LAB / "filaments_detail.json"), "."),
     (str(BAMBU_LAB / "manifest.json"), "."),
@@ -50,8 +52,7 @@ for file in (stage / "pybambu").rglob("*"):
 # NiceGUI has its JavaScript in the package and imports its elements when they are used
 nicegui_datas, binaries, hiddenimports = collect_all("nicegui")
 if WINDOWS:
-    # The tray icon, see portable_win.py. pystray picks its backend when it is imported.
-    datas.append((str(ICONS / "BambooTags.ico"), "."))
+    # For the tray icon, see portable_win.py. pystray picks its backend when it is imported.
     hiddenimports.append("pystray._win32")
 
 a = Analysis(

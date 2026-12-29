@@ -4,7 +4,6 @@ window, the icon's menu opens the web app and the data folder and quits."""
 
 import ctypes
 import os
-import sys
 import threading
 from pathlib import Path
 from typing import Callable
@@ -12,22 +11,14 @@ from typing import Callable
 import pystray  # pyright: ignore[reportMissingImports]
 from PIL import Image
 
+import portable
+
 # Seconds between checks of the services
 POLL_INTERVAL = 0.5
 # Shown at the first start, the program has no window and Windows may hide the icon
 FIRST_START_TITLE = "Bamboo Tags runs in the tray"
-FIRST_START_TEXT = ("Click the bamboo icon to open the web app, quit Bamboo Tags in its menu. If the icon is "
+FIRST_START_TEXT = ("Click the green T icon to open the web app, quit Bamboo Tags in its menu. If the icon is "
                     "hidden under the ^ arrow, drag it to the taskbar to keep it in sight.")
-ICON_FILE = "BambooTags.ico"
-
-
-def icon_image() -> Image.Image:
-    """The app icon, next to the program in the build (see portable/bambootags.spec), else from
-    portable/icons/ of the source"""
-    bundled = Path(getattr(sys, "_MEIPASS", "")) / ICON_FILE
-    source = Path(__file__).resolve().parent.parent / "portable" / "icons" / ICON_FILE
-    # Pillow opens the largest image of the .ico, Windows scales it to the tray
-    return Image.open(bundled if bundled.exists() else source)
 
 
 def run(poll: Callable[[], None], stop: Callable[[], None], url: str, folder: Path, first_start: bool = False):
@@ -67,7 +58,7 @@ def run(poll: Callable[[], None], stop: Callable[[], None], url: str, folder: Pa
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Bamboo Tags", quit_app),
     )
-    icon = pystray.Icon("BambooTags", icon_image(), f"Bamboo Tags\n{url}", menu)
+    icon = pystray.Icon("BambooTags", Image.open(portable.tray_icon()), f"Bamboo Tags\n{url}", menu)
     try:
         # Runs poll_services in a thread of its own, returns when the icon is stopped
         icon.run(setup=poll_services)

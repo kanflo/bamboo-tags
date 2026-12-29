@@ -7,13 +7,17 @@ from typing import Callable
 
 import objc  # pyright: ignore[reportMissingImports]
 from AppKit import (  # pyright: ignore[reportMissingImports]
-    NSAlert, NSApplication, NSApplicationActivationPolicyAccessory, NSMenu, NSMenuItem, NSStatusBar,
+    NSAlert, NSApplication, NSApplicationActivationPolicyAccessory, NSImage, NSMenu, NSMenuItem, NSStatusBar,
     NSVariableStatusItemLength, NSWorkspace,
 )
 from Foundation import NSURL, NSObject, NSTimer  # pyright: ignore[reportMissingImports]
 
+import portable
+
 # Seconds between checks of the services
 POLL_INTERVAL = 0.5
+# The icon in points, the menu bar is 22 or higher
+ICON_SIZE = 18
 
 
 class AppDelegate(NSObject):
@@ -32,7 +36,9 @@ class AppDelegate(NSObject):
             item.setTarget_(self)
         # Kept in self, the item goes away with its last reference
         self.status_item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
-        self.status_item.button().setTitle_("🎋")
+        icon = NSImage.alloc().initWithContentsOfFile_(str(portable.tray_icon()))
+        icon.setSize_((ICON_SIZE, ICON_SIZE))
+        self.status_item.button().setImage_(icon)
         self.status_item.button().setToolTip_("Bamboo Tags")
         self.status_item.setMenu_(menu)
         self.timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
