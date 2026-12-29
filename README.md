@@ -7,6 +7,8 @@
 
 # Bamboo Tags for your AMS equipped Bambu Lab printer
 
+**[www.bambootags.com](https://www.bambootags.com)**
+
 The RFID tags on the Bambu Lab filament is a great idea but the filament is a tad bit pricy isn't it?
 
 For obvious reasons, Bambu Lab will never disclose the format and encryption used on their tags for us to create our own (the reason is spelled "business model"). While there have been efforts in decoding the tags, a home made tag could easily be killed with the next firmware upgrade.
@@ -17,7 +19,7 @@ Luckily, the AMS can be configured using Bambu Studio which means that this door
 
 ![The assembled shelf](docs/bambootags-3.png)
 
-The shelf has one arm per AMS slot, each with a green and a red LED at its tip. Behind the back panel, a tag reader stands up behind each slot.
+The shelf has five arms. The four from the left have a green and a red LED each, one pair per AMS slot, with light guides out to the tip of the arm. Behind the back panel, a tag reader stands up behind each slot. See [Building the shelf](#building-the-shelf) for how it is put together.
 
 | Inside the shelf | The electronics |
 | --- | --- |
@@ -41,8 +43,46 @@ The start page shows the filament in each slot, with a ring for how much is left
 - 4x [MFRC522 NFC tag readers](https://www.amazon.se/s?k=arduino+rfid+mfrc522+spi) and a bunch of [NTAG213 NFC tags](https://www.amazon.se/s?k=NTAG213) (Amazon links, no affiliation).
 - The parts for the shelf PCB and the ESP32 adapter board, see the [BOM](hw/filament-shelf/bom.md).
 - 4x [acrylic rods](https://www.amazon.se/dp/B0DL59BF82), 3 mm x 30 cm, the light guides of the LEDs (Amazon link, no affiliation).
+- A board for the shelf itself, for example MDF, 242 x 402 mm.
+- The 3D printed parts, see [Building the shelf](#building-the-shelf).
+- Screws:
+
+  | Screw | Quantity | Fastens |
+  | --- | --- | --- |
+  | M3x6 | 2 | The PCB to the PCB base |
+  | M3x10 | 8 | The light guide clamps |
+  | M3x12, self-tapping | 8 | The PCB base to the board |
+  | M3x16 | 8 | The cover to the PCB base |
+
 - The two PCBs, ready to order from a PCB maker: the [shelf PCB gerbers](hw/filament-shelf/gerbers/filament-shelf-gerbers-v1.zip) and the [ESP32 adapter gerbers](hw/filament-shelf-yd-esp32-s3/gerbers/filament-shelf-yd-esp32-s3-gerbers-v1.zip).
 - A computer on the same network as the printer to run the backend: a Raspberry Pi or an Ubuntu PC, where it runs as systemd services (see [system/](system/README.md)), or a Windows computer or Mac, which run the portable version (see [Windows](portable/windows/README.md) and [macOS](portable/macos/README.md)). The AMS slots are only synced while it runs.
+
+## Building the shelf
+
+The shelf is a board cut to shape, with the 3D printed parts screwed on top of it: the PCB base, which holds the shelf PCB and the light guides, and the cover.
+
+[Bamboo Tags.3mf](mech/Bamboo%20Tags.3mf) has all the parts, on five plates for a Bambu Lab P1S. Open it in Bambu Studio:
+
+| Plate | Parts |
+| --- | --- |
+| PCB Base Left, PCB Base Right | The PCB base, in two halves |
+| Cover Left, Cover Right | The cover, in two halves |
+| Light Guide Clamps | 4 inner and 4 outer clamps, one of each per arm with LEDs |
+
+The [drill guide](mech/Shelf%20Drill%20Guide.pdf) shows the shape of the board, where to drill and which screw goes where:
+
+[![The drill guide: the outline of the board with its five arms, and colored dots for the screws](docs/drill-guide.png)](mech/Shelf%20Drill%20Guide.pdf)
+
+1. Print the drill guide on A3 paper, at actual size (100 %, not "fit to page").
+2. Cut the board to the outline of the guide, with the small cut for the power cable at the back.
+3. Tape the guide on top of the board and make a dimple with an awl in the center of each **white** circle. Remove the guide and drill the eight holes with a 2.5 mm drill. The colored dots are not drilled, those screws go into the printed parts.
+4. Fasten the PCB base to the board with the self-tapping M3x12 screws (white).
+5. Fasten the shelf PCB to the PCB base with the M3x6 screws (yellow).
+6. Cut the acrylic rods into eight light guides, two from each rod. Lay them in the grooves of the PCB base, from the LEDs to the tips of the arms, and fasten them with the clamps and the M3x10 screws (red). The fifth arm has no LEDs and no light guides.
+
+   > **Note:** The distance from the LED to the outside of the cover's tip is about 155 mm. The exact length depends on how the LEDs are soldered, so measure on your shelf before you cut. Two pieces from a 30 cm rod are just under 150 mm each: place them flush with the tip and leave the small gap at the LED.
+
+7. Plug in the tag readers and the ESP32 board, then fasten the cover with the M3x16 screws (green).
 
 ## Theory of operation
 
@@ -110,5 +150,5 @@ The backend downloads new shelf firmware from the [official releases](https://gi
 | `system/` | systemd units, polkit rule and the sample config |
 | `portable/` | Build files of the portable version of the backend, for Windows and macOS |
 | `hw/` | KiCad designs of the shelf PCB and the ESP32-S3 adapter |
-| `mech/` | The 3D printable parts and a drill guide for the shelf |
+| `mech/` | The 3D printable parts and a drill guide for the shelf, see [Building the shelf](#building-the-shelf) |
 | `docs/` | Design notes and datasheets |
