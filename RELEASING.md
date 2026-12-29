@@ -16,7 +16,7 @@ release, which is public only when it is published.
 
 ## Each release
 
-1. Commit everything and push `master` to GitHub.
+1. Commit everything and push `main` to GitHub.
 2. Build the firmware from that commit in an ESP-IDF shell. It is signed with
    `esp32-tags/keys/signing_key.pem` by the build, see
    [Signed firmware](esp32-tags/README.md#signed-firmware):

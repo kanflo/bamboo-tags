@@ -314,7 +314,7 @@ def run_git(*args: str, timeout: float = 10) -> subprocess.CompletedProcess[str]
 
 
 def git_version() -> str:
-    """The branch, commit and commit date of the checkout, eg. "master 54bf674 2026-11-17 14:32",
+    """The branch, commit and commit date of the checkout, eg. "main 54bf674 2026-11-17 14:32",
     with "(modified)" if there are uncommitted changes. The build in the portable version."""
     if portable.PORTABLE:
         return portable.build_version()
