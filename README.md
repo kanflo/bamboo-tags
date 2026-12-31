@@ -86,6 +86,8 @@ The [drill guide](mech/Shelf%20Drill%20Guide.pdf) shows the shape of the board, 
 
 ## Theory of operation
 
+Place the tag on the side of the box that faces the back panel of the shelf, about 35 mm from the bottom of the box. That puts it in front of the tag reader.
+
 When you put a roll of filament in the AMS and its tagged box in the matching slot on the shelf, the shelf reads the tag and sends it to the backend. The backend sets up the AMS slot with the filament type and color. When that is done, it tells the shelf, which shows the slot as synced on its LED.
 
 If a tag is blank, you can write it from the web app with the filament in the box: maker, type, color, temperatures, K factor and, for a fresh roll, its weight.
